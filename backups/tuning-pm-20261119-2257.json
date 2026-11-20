@@ -1,0 +1,17 @@
+{
+ "moment_min": 6,
+ "pause": {
+  "lacy": {
+   "until": 1795127203.429374,
+   "why": "3 of 3 rendered clips rejected; the skips show banned NSFW scenes, map-tab screens, weak score-5 moments and spoken-only beats with no visible payoff"
+  },
+  "montanablack88": {
+   "until": 1795133059.552032,
+   "why": "3 of 3 VOD stories rejected: German-only speech and captions, face detected in 1/8 frames on two, a real-world room instead of GTA footage on one, and no payoff"
+  },
+  "kaicenat": {
+   "until": 1795136218.859204,
+   "why": "6 of 6 gate skips were unfixable: real-life restaurant, bedroom and strip-club NSFW, character-creator menus, and chat-only jokes with no GTA 6 payoff"
+  }
+ }
+}

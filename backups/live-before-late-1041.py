@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""Live clipper: record up to --max streams from a watchlist into a rolling buffer, watch their chat,
+and render a Seam-style clip whenever chat explodes.
+
+  .venv/bin/python pipeline/live.py ludwig kaicenat xqc yt:IShowSpeed caseoh_ [--max 4] [--minutes 0]
+  (plain name = Twitch login, yt:HANDLE = YouTube channel @HANDLE; order = priority)
+  Every 2 min the slot picker records the top --max live channels, GTA 6 streams first.
+  On a spike the clip is cut at once (before the 4-min buffer rotates), scored, and renders best-first.
+
+Per channel: streamlink -> ffmpeg 6 s segments (last 4 min kept on disk, rest auto-deleted)
+             anonymous chat -> spike detector (talk vs game) -> render queue (one render at a time).
+"""
+import argparse, glob, json, os, queue, re, shutil, signal, subprocess, sys, threading, time
+from datetime import datetime
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from chat import Chat, YTChat, SpikeDetector  # noqa: E402
+from facecam import find_cam  # noqa: E402
+from score import moment_score, audio_points, MIN_SCORE  # noqa: E402
+from audiospike import AudioSpike  # noqa: E402  (2nd trigger: the streamer's own big reactions)
+
+PY = os.path.join(ROOT, ".venv", "bin", "python")
+STREAMLINK = os.path.join(ROOT, ".venv", "bin", "streamlink")
+SEG = 6          # seconds per buffer segment
+KEEP = 240       # seconds of buffer kept per channel
+PRE = 42   # seconds before the chat spike (renderer trims to the story)
+POST = 9   # seconds after: the reaction + chat flood
+POST_TALK = 24  # talk/story moments: chat spikes mid-story, the explanation + payoff come later (18 Nov: Kai/Lucia cut off)
+
+
+POST_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", "live", "post.json")
+
+
+def post_for(ev):
+    """Seconds recorded after the spike. Tunable live in output/live/post.json {"game": 18, "talk": 24}, no restart.
+    18 Nov: Kai/CaseOh clips ended before the payoff with 9 s."""
+    try:
+        cfg = json.load(open(POST_FILE))
+    except Exception:
+        cfg = {}
+    k = "talk" if ev.get("type") == "talk" else "game"
+    return float(cfg.get(k, POST_TALK if k == "talk" else 18))
+
+
+def pre_for():
+    """Seconds recorded BEFORE the spike (context). output/live/post.json {"pre": 70}; default PRE."""
+    try:
+        return float(json.load(open(POST_FILE)).get("pre", PRE))
+    except Exception:
+        return PRE
+
+QUALITY = os.environ.get("QUALITY", "1080p60,1080p,best")  # slow Wi-Fi: QUALITY=720p60,720p,best (~half the bandwidth)
+AUDIO_MIN_CHAT = 5  # chat points (of 60) an audio moment needs: chat reacted in the 15 s after it
+MAX_LAG = float(os.environ.get("MAX_LAG_MIN", 40)) * 60  # drop moments still unrendered after this
+
+
+def _iou(a, b):
+    ax, ay, aw, ah = a; bx, by, bw, bh = b
+    ix = max(0, min(ax + aw, bx + bw) - max(ax, bx)); iy = max(0, min(ay + ah, by + bh) - max(ay, by))
+    u = aw * ah + bw * bh - ix * iy
+    return ix * iy / u if u else 0.0
+
+
+def _cam_ok(c):
+    return bool(c) and c[2] >= 160 and c[3] >= 140 and 0.9 <= c[2] / c[3] <= 2.2
+
+
+def stable_cam(src, prev=None):
+    """Facecam only if two halves of the clip agree on it (18 Nov: single detections sometimes landed on a tree or a
+    HUD sliver and got cached for 10 min, which showed up as random zooms). Disagreement keeps the last good box."""
+    try:
+        d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
+                                 capture_output=True, text=True).stdout.strip())
+    except ValueError:
+        d = 0.0
+    a, b = (find_cam(src, 0.0, d / 2), find_cam(src, d / 2, d)) if d > 8 else (find_cam(src), None)
+    if _cam_ok(a) and _cam_ok(b) and _iou(a, b) >= 0.3:
+        return tuple(int(round((x + y) / 2)) & ~1 for x, y in zip(a, b)), "confirmed"
+    if prev and _cam_ok(prev):
+        return prev, f"unsure ({a} vs {b}), keeping last good"
+    if d <= 8 and _cam_ok(a):
+        return a, "short clip, single check"
+    return None, f"unsure ({a} vs {b})"
+
+
+CAMS_FILE = os.path.join(ROOT, "output", "live", "cams.json")
+
+
+def load_cams(max_age=6 * 3600):
+    """Last good facecam per channel, kept across restarts (18 Nov 23:40: a restart wiped CaseOh's box, his next
+    detection was 'unsure' with no fallback, so his clips came out without his face)."""
+    try:
+        d = json.load(open(CAMS_FILE))
+        return {c: tuple(v["rect"]) for c, v in d.items() if time.time() - v.get("ts", 0) < max_age and v.get("rect")}
+    except Exception:
+        return {}
+
+
+def save_cam(ch, rect):
+    try:
+        d = json.load(open(CAMS_FILE)) if os.path.exists(CAMS_FILE) else {}
+        d[ch] = {"rect": list(rect), "ts": time.time()}
+        tmp = CAMS_FILE + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, CAMS_FILE)
+    except Exception as e:
+        log(f"[{ch}] could not save facecam: {e}")
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def is_yt(ch):
+    return ch.startswith("yt:")
+
+
+def name(ch):
+    return ch[3:] if is_yt(ch) else ch
+
+
+def stream_url(ch):
+    return f"https://www.youtube.com/@{name(ch)}/live" if is_yt(ch) else f"twitch.tv/{ch}"
+
+
+GTA6 = re.compile(r"grand theft auto vi\b|\bgta ?(6|vi)\b", re.I)
+
+
+def choose(live, watch, slots, group=(), group_max=0):
+    """GTA 6 streams first, then watchlist order; at most `group_max` channels from `group` (e.g. the German
+    streamers for the DE channel), so they get one slot without pushing the English streamers out."""
+    ranked = sorted(live, key=lambda c: (not live[c][0], watch.index(c)))
+    chosen, used = [], 0
+    for c in ranked:
+        if len(chosen) >= slots:
+            break
+        if c in group:
+            if used >= group_max:
+                continue
+            used += 1
+        chosen.append(c)
+    return set(chosen)
+
+
+def slot_picker(watch, recs, slots, every=120, group=(), group_max=0):
+    """Every 2 min: which watchlist channels are live, and is it GTA 6? Record the best `slots` of them:
+    GTA 6 streams first, then watchlist order. Twitch via Helix (.env keys); YouTube via yt-dlp.
+    Without working Helix keys every Twitch channel counts as live and the first `slots` are recorded."""
+    try:
+        from twitch_api import Helix
+        helix = Helix()
+    except Exception as e:
+        helix = None
+        log(f"slot picker: no Twitch API ({e}); recording the first {slots} channels in order")
+    while True:
+        live = {}  # ch -> (is_gta, what)
+        tw = [c for c in watch if not is_yt(c)]
+        if helix and tw:
+            try:
+                for login, s in helix.live(tw).items():
+                    gta = bool(GTA6.search(f"{s.get('game_name') or ''} {s.get('title') or ''}"))  # category or title
+                    live[login.lower()] = (gta, f"{s.get('game_name')} {s.get('viewer_count', 0):,}{' GTA6' if gta else ''}")
+            except Exception as e:
+                log(f"slot picker: Helix failed ({e}), keeping current slots")
+                time.sleep(every)
+                continue
+        elif tw:
+            live.update({c: (False, "?") for c in tw})
+        for c in watch:
+            if is_yt(c):
+                try:
+                    r = subprocess.run(["yt-dlp", "--no-warnings", "--js-runtimes", "node", "--print", "%(live_status)s|%(title)s",
+                                        "--playlist-items", "1", stream_url(c)], capture_output=True, text=True, timeout=60)
+                    st, _, title = r.stdout.strip().partition("|")
+                except subprocess.TimeoutExpired:
+                    st, title = ("is_live", "?") if recs[c].on else ("", "")  # keep a running slot on a slow check
+                if st == "is_live":
+                    live[c] = (bool(GTA6.search(title)), title[:40])
+        chosen = choose(live, watch, slots, group, group_max) if group else set(
+            sorted(live, key=lambda c: (not live[c][0], watch.index(c)))[:slots])
+        for c in watch:
+            recs[c].set(c in chosen, live.get(c, (False, ""))[1])
+        time.sleep(every)
+
+
+class Recorder:
+    def __init__(self, ch, buf_root, on=True):
+        self.ch, self.dir = ch, os.path.join(buf_root, ch.replace(":", "_"))
+        os.makedirs(self.dir, exist_ok=True)
+        self.proc = None
+        self.on = on
+        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._clean, daemon=True).start()
+
+    def set(self, on, what=""):
+        if on == self.on:
+            return
+        self.on = on
+        log(f"[{self.ch}] {'▶ recording slot' if on else '■ slot freed'} {what}")
+        if not on and self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+    def _run(self):
+        while True:
+            if not self.on:
+                time.sleep(2)
+                continue
+            cmd = (f"'{STREAMLINK}' --twitch-disable-ads --stdout '{stream_url(self.ch)}' {QUALITY} 2>/dev/null | "
+                   f"ffmpeg -v error -i - -c copy -map 0:v:0 -map 0:a:0 -f segment -segment_time {SEG} "
+                   f"-reset_timestamps 1 -strftime 1 '{self.dir}/%s.ts'")
+            self.proc = subprocess.Popen(cmd, shell=True, start_new_session=True)
+            self.proc.wait()
+            if self.on:
+                log(f"[{self.ch}] stream ended/offline, retrying in 60 s")
+                for _ in range(30):
+                    if not self.on:
+                        break
+                    time.sleep(2)
+
+    @staticmethod
+    def _mtime(f):
+        """Segment mtime, or None if the cleaner (or a restart) deleted it between glob and stat."""
+        try:
+            return os.path.getmtime(f)
+        except FileNotFoundError:
+            return None
+
+    def _clean(self):
+        while True:
+            for f in glob.glob(os.path.join(self.dir, "*.ts")):
+                m = self._mtime(f)
+                if m is not None and time.time() - m > KEEP:
+                    try:
+                        os.remove(f)
+                    except FileNotFoundError:
+                        pass
+            time.sleep(10)
+
+    def live(self):
+        segs = glob.glob(os.path.join(self.dir, "*.ts"))
+        times = [m for m in map(self._mtime, segs) if m is not None]
+        return bool(times) and time.time() - max(times) < 20
+
+    def cut(self, t0, t1, out):
+        """Concat the finished segments that overlap [t0, t1] (wall clock) into one file."""
+        segs = sorted((int(os.path.basename(f)[:-3]), f) for f in glob.glob(os.path.join(self.dir, "*.ts")))
+        pick = [f for st, f in segs if st + SEG > t0 and st < t1
+                and (m := self._mtime(f)) is not None and time.time() - m > 1]
+        if len(pick) < 3:
+            return None
+        lst = out + ".txt"
+        open(lst, "w").write("".join(f"file '{f}'\n" for f in pick))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out])
+        os.remove(lst)
+        start_wall = int(os.path.basename(pick[0])[:-3])
+        return out, max(0.0, t0 - start_wall)
+
+
+def chat_reaction(chat, t, after=15):
+    """Chat numbers for an audio moment: messages in the 15 s after it vs the 3 min before (chat reacts late)."""
+    try:
+        recent = chat.window(t, t + after)
+        base = [len(chat.window(x, x + after)) for x in range(int(t - 180), int(t - after), int(after))]
+        mu = sum(base) / len(base) if base else 0
+        react = sum(1 for m in recent if re.search(r"(?i)lmao|lol|😂|💀|😭|kek|omega|^w+$|no way|bro|holy|what|\?\?\?|!!!", m))
+        return {"ratio": round(len(recent) / max(mu, 0.5), 1), "msgs": len(recent), "react": react}
+    except Exception:
+        return {}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("channels", nargs="+")
+    ap.add_argument("--out", default=os.path.join(ROOT, "output", "live"))
+    ap.add_argument("--buf", default=os.path.join(ROOT, ".buffer"))
+    ap.add_argument("--minutes", type=float, default=0, help="stop after N minutes (0 = run forever)")
+    ap.add_argument("--max", type=int, default=4, help="recording slots (MacBook Air: 4); the rest of the watchlist waits")
+    ap.add_argument("--test-clip", type=float, default=0, help="force one clip on the first live channel after N s (pipeline test)")
+    ap.add_argument("--min-score", type=int, default=MIN_SCORE,
+                    help="moment score 0-100 (chat 60 + audio 40) needed to render; below -> raw clip in low/, no render, no Haiku")
+    ap.add_argument("--langs", default="", help="also make translated versions for the DE channel, e.g. de "
+                    "(CLIP.de.mp4 ...). Rendered by a second worker only while no English render is waiting")
+    ap.add_argument("--lang-min-score", type=int, default=70, help="only translate clips with at least this score")
+    ap.add_argument("--native", default="", help="comma list of non-English streamers (e.g. German ones for the DE "
+                    "channel): at most --native-max of them record at once, and all their clips get translated versions")
+    ap.add_argument("--native-max", type=int, default=1)
+    ap.add_argument("--audio-min-score", type=int, default=40,
+                    help="score needed for an AUDIO-triggered moment (streamer reaction, no chat spike); 0 = audio trigger off")
+    a = ap.parse_args()
+    langs = [l for l in a.langs.split(",") if l and l != "en"]
+    chans = list(dict.fromkeys(c if is_yt(c) else c.lower() for c in a.channels))
+    os.makedirs(a.out, exist_ok=True)
+
+    watch = chans  # priority order = the order you type them
+    recs = {c: Recorder(c, a.buf, on=False) for c in watch}
+    dets = {c: SpikeDetector(YTChat(name(c)) if is_yt(c) else Chat(c)) for c in watch}  # chat is cheap: read all
+    cams = {}  # channel -> (rect, found_at)
+    last_good = load_cams()  # channel -> rect, survives restarts
+    if last_good:
+        log(f"facecams from before the restart: {', '.join(f'{c}={r}' for c, r in last_good.items())}")
+    auds = {c: AudioSpike(recs[c].dir, per_hour=4) for c in watch}  # 18 Nov 23:35: 6/h flooded (Trymacs 4 in 15 min)  # streamer screams / laughing fits chat missed
+    chat_at = {c: [] for c in watch}   # chat spike times (moment clock), to drop audio duplicates
+    audio_at = {c: [] for c in watch}  # audio moments that were cut, to drop chat duplicates
+    jobs = queue.PriorityQueue()  # (-score, seq, ch, ev, src, off, cj): best moment renders first
+    seq = iter(range(10 ** 9))
+    logf = os.path.join(a.out, "clips.jsonl")
+    log(f"watchlist {', '.join(watch)} → record the top {a.max} live (GTA 6 first) → {a.out}")
+    native = {c if is_yt(c) else c.lower() for c in a.native.split(",") if c}
+    if native:
+        log(f"native-language group (max {a.native_max} slot): {', '.join(sorted(native))}")
+    threading.Thread(target=slot_picker, args=(watch, recs, a.max), kwargs={"group": native, "group_max": a.native_max},
+                     daemon=True).start()
+
+    busy = threading.Event()  # set while an English render runs
+    tjobs = queue.PriorityQueue()  # (-score, seq, ch, out, kit): translations, best clip first
+
+    def worker():
+        while True:
+            _, _, ch, ev, src, off, cj = jobs.get()
+            busy.set()
+            try:
+                render(ch, ev, src, off, cj)
+            except Exception as e:  # one bad clip must never kill the live loop
+                log(f"[{ch}] render crashed: {e}")
+            finally:
+                busy.clear()
+                jobs.task_done()
+
+    def translator():
+        """DE versions from the kit the English render left behind. Yields to English renders (speed first)."""
+        while True:
+            _, _, ch, out, kit = tjobs.get()
+            try:
+                while busy.is_set() or jobs.qsize():
+                    time.sleep(2)
+                t0 = time.time()
+                r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), "--from-kit", kit, "--langs", ",".join(langs), "--keep-kit"],
+                                   capture_output=True, text=True)
+                made = [ln.split(": ", 1)[1].split("  banner")[0] for ln in r.stdout.splitlines() if ln.startswith("done [")]
+                for m in made:
+                    subprocess.run([PY, os.path.join(HERE, "thumbs.py"), m], capture_output=True)
+                fails = [ln for ln in (r.stdout + r.stderr).splitlines() if "skipped" in ln or "failed" in ln]
+                log(f"[{ch}] 🌍 {len(made)}/{len(langs)} translated ({time.time()-t0:.0f}s): "
+                    + (", ".join(os.path.basename(m) for m in made) or "none") + (f"  ⚠️ {fails[-1][:120]}" if fails else ""))
+            except Exception as e:
+                log(f"[{ch}] translation crashed: {e}")
+            finally:  # the kit stays: review.py deletes it once the clip's review is final (second chance)
+                tjobs.task_done()
+
+    def prepare(ch, ev):
+        """Runs right after the spike (own thread): cut the source from the ring buffer BEFORE it rotates out,
+        snapshot the chat, score it, then queue the render. Renders can lag minutes behind; the cut can't."""
+        try:
+            wait = ev["t"] + post_for(ev) + SEG + 2 - time.time()
+            if wait > 0:
+                time.sleep(wait)  # let the post-roll segments finish
+            audio = ev.get("source") == "audio"
+            if audio:
+                if any(ev["t"] - 25 <= t <= ev["t"] + 30 for t in chat_at[ch]):
+                    log(f"[{ch}] 🔊 audio moment +{ev['jump_db']} dB already caught by a chat spike, skipped")
+                    return
+                ev.update(chat_reaction(dets[ch].chat, ev["t"]))  # did chat react in the 15 s after?
+                audio_at[ch].append(ev["t"])
+            elif any(ev["t"] - 30 <= t <= ev["t"] for t in audio_at[ch]):
+                log(f"[{ch}] chat spike is the same moment as an audio clip already cut, skipped")
+                return
+            stamp = datetime.fromtimestamp(ev["t"]).strftime("%H%M%S")
+            day = datetime.now().strftime("%Y-%m-%d")
+            odir = os.path.join(a.out, day, name(ch))
+            os.makedirs(odir, exist_ok=True)
+            src = os.path.join(a.buf, f"{name(ch)}_{stamp}_src.mp4")
+            pre = ev.setdefault("pre", pre_for())
+            got = recs[ch].cut(ev["t"] - pre, ev["t"] + post_for(ev), src)
+            if not got:
+                log(f"[{ch}] not enough buffer for this moment, skipped")
+                return
+            src, off = got
+            sc = moment_score(ev, src, off, pre + post_for(ev), spike=pre)
+            if audio:  # the trigger measured against the stream's last 2 min; the clip window may itself be loud
+                a_pts = max(sc["audio"], round(audio_points(ev["jump_db"]), 1))
+                sc.update(audio=a_pts, score=round(sc["chat"] + a_pts), jump_db=max(sc["jump_db"] or 0, ev["jump_db"]))
+            ev["score"] = sc["score"]
+            need = a.audio_min_score if audio else a.min_score
+            # 18 Nov 23:35: audio clips with NO chat reaction were the weakest (Trymacs chat 0.0, all rejected)
+            quiet_chat = audio and sc["chat"] < AUDIO_MIN_CHAT
+            if not ev.get("forced") and (sc["score"] < need or quiet_chat):
+                low = os.path.join(odir, "low")
+                os.makedirs(low, exist_ok=True)
+                keep = os.path.join(low, f"{stamp}_s{sc['score']:02d}.mp4")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{off:.2f}", "-i", src, "-t", str(pre + post_for(ev)),
+                                "-c", "copy", keep])
+                os.remove(src)
+                log(f"[{ch}] ⏭  {'🔊 chat did not react, ' if quiet_chat else ''}score {sc['score']} < {need} {'(audio) ' if audio else ''}(chat {sc['chat']} + audio {sc['audio']}), "
+                    f"not rendered → {keep}")
+                with open(logf, "a") as f:
+                    f.write(json.dumps({"channel": ch, "file": keep, "skipped": True, **sc, "z": ev["z"],
+                                        "source": ev.get("source", "chat"),
+                                        "ratio": ev["ratio"], "moment": ev["t"]}) + "\n")
+                return
+            t_win = ev["t"] - pre
+            cj = os.path.join(a.buf, f"{name(ch)}_{stamp}_chat.json")
+            json.dump([[m[0] - t_win, m[2], m[3], m[1]] for m in dets[ch].chat.window_full(t_win - 30, ev["t"] + post_for(ev))], open(cj, "w"))
+            prio = 999 if ev.get("forced") else sc["score"]
+            jobs.put((-prio, next(seq), ch, ev, src, off, cj))
+            log(f"[{ch}] {'🔊 ' if audio else ''}score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → render queue ({jobs.qsize()} waiting)")
+        except Exception as e:
+            log(f"[{ch}] cut failed: {e}")
+
+    def render(ch, ev, src, off, cj):
+        try:  # post-mortem (postmortem.py) may pause a streamer whose clips keep failing for unfixable reasons
+            from postmortem import paused
+            if paused(ch):
+                log(f"[{ch}] ⏸ paused by the post-mortem (output/live/tuning.json), moment skipped")
+                for f in (src, cj):
+                    if os.path.exists(f):
+                        os.remove(f)
+                return
+        except Exception:
+            pass
+        if time.time() - ev["t"] > MAX_LAG:  # queue backed up (peak, hot Mac): a late copy of a moment loses to faster clippers
+            log(f"[{ch}] ⏭ dropped stale moment ({(time.time() - ev['t']) / 60:.0f} min old, score {ev.get('score', '?')})")
+            for f in (src, cj):
+                if os.path.exists(f):
+                    os.remove(f)
+            return
+        if True:
+            pre = ev.setdefault("pre", pre_for())
+            stamp = datetime.fromtimestamp(ev["t"]).strftime("%H%M%S")
+            odir = os.path.join(a.out, datetime.fromtimestamp(ev["t"]).strftime("%Y-%m-%d"), name(ch))
+            if ch not in cams or time.time() - cams[ch][1] > 600:
+                found, why = stable_cam(src, cams.get(ch, (None, 0))[0] or last_good.get(ch))
+                cams[ch] = (found, time.time())
+                if found:
+                    last_good[ch] = found
+                    save_cam(ch, found)
+                log(f"[{ch}] facecam: {found or 'none found → gameplay only'} ({why})")
+            cam = cams[ch][0]
+            # no facecam: render_seam keeps every shot on the gameplay (no centre-zoom guess, 18 Nov)
+            out = os.path.join(odir, f"{stamp}.mp4")
+            want_langs = bool(langs) and (ev.get("forced") or ch in native or (ev.get("score") or 0) >= a.lang_min_score)
+            kit = os.path.splitext(out)[0] + ".kit"  # always kept: review.py re-renders from it for a second chance
+            t0 = time.time()
+            r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)) if cam else "none",
+                                "--start", f"{off:.2f}", "--len", str(pre + post_for(ev)), "--type", "auto", "--hint", ev["type"],
+                                "--chat", cj, "--spike", str(pre), "--streamer", name(ch),
+                                "--link", f"youtube.com/@{name(ch)}" if is_yt(ch) else f"twitch.tv/{ch}", "--out", out]
+                               + ["--kit", kit],
+                               capture_output=True, text=True)
+            os.remove(src)
+            os.remove(cj)
+            for d in glob.glob(os.path.join(odir, "seam_*")):
+                shutil.rmtree(d, ignore_errors=True)
+            if r.returncode == 3:  # context gate (moment.py): understood the moment, nothing a stranger would laugh at
+                shutil.rmtree(kit, ignore_errors=True)
+                log(f"[{ch}] ⏭ context gate skipped it: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else '?'}")
+                return
+            if r.returncode:
+                log(f"[{ch}] render failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else '?'}")
+                return
+            subprocess.run([PY, os.path.join(HERE, "thumbs.py"), out], capture_output=True)  # free local thumbnail, ~1 s
+            hook = next((ln[8:] for ln in r.stdout.splitlines() if ln.startswith("banner: ")), "")
+            kind = next((ln[6:] for ln in r.stdout.splitlines() if ln.startswith("type: ")), ev["type"])
+            ev["type"] = kind
+            lag = time.time() - ev["t"]
+            log(f"[{ch}] ✅ {ev['type']} clip ready in {lag:.0f}s after the moment (render {time.time()-t0:.0f}s): {out}  hook: {hook}")
+            with open(logf, "a") as f:
+                f.write(json.dumps({"channel": ch, "file": out, "type": ev["type"], "hook": hook, "score": ev.get("score"), "z": ev["z"],
+                                    "source": ev.get("source", "chat"),
+                                    "ratio": ev["ratio"], "moment": ev["t"], "ready": time.time()}) + "\n")
+            if want_langs and os.path.isdir(kit):
+                tjobs.put((-(ev.get("score") or 0), next(seq), ch, out, kit))
+
+    def audio_loop():
+        """Second trigger, own thread so decoding never delays chat checks: loud streamer reaction, no chat needed."""
+        while True:
+            for c in watch:
+                if not recs[c].live():
+                    auds[c].hist.clear()
+                    continue
+                try:
+                    ev = auds[c].check()
+                except Exception as e:
+                    log(f"[{c}] audio trigger error: {e}")
+                    continue
+                if ev and c in cams and not cams[c][0]:
+                    log(f"[{c}] 🔊 audio spike +{ev['jump_db']} dB skipped: no usable facecam for this channel "
+                        "(its clips fail the layout check)")
+                    continue
+                if ev:
+                    log(f"[{c}] 🔊 audio spike +{ev['jump_db']} dB burst / +{ev['streak_db']} dB streak → cutting "
+                        f"(checks chat in {post_for(ev):.0f}s)")
+                    threading.Thread(target=prepare, args=(c, ev), daemon=True).start()
+            time.sleep(3)
+
+    threading.Thread(target=worker, daemon=True).start()
+    if a.audio_min_score:
+        threading.Thread(target=audio_loop, daemon=True).start()
+        log(f"audio trigger on: streamer reactions >= +10 dB (1 s) or +7 dB (3 s), max 4/h per channel, "
+            f"min score {a.audio_min_score}, chat must react (>= {AUDIO_MIN_CHAT} chat pts), only channels with a facecam")
+    if langs:
+        threading.Thread(target=translator, daemon=True).start()
+        log(f"translated versions: {', '.join(langs)} for clips scoring ≥ {a.lang_min_score} (after English renders)")
+    end = time.time() + a.minutes * 60 if a.minutes else float("inf")
+    last_status = 0
+    t_start, forced = time.time(), False
+    while time.time() < end:
+        time.sleep(1)
+        if a.test_clip and not forced and time.time() - t_start > a.test_clip:
+            c = next((c for c in watch if recs[c].live()), None)
+            if c:
+                forced = True
+                log(f"[{c}] 🧪 forced test clip → queued")
+                ev = {"t": time.time(), "z": 0, "ratio": 0, "msgs": 0, "clip_calls": 0, "type": "talk", "chat": [], "forced": True}
+                threading.Thread(target=prepare, args=(c, ev), daemon=True).start()
+        for c in watch:
+            if not recs[c].live():
+                continue
+            ev = dets[c].check()
+            if ev:
+                chat_at[c] = [t for t in chat_at[c] if ev["t"] - t < 600] + [ev["t"]]
+                log(f"[{c}] 🔥 chat spike z={ev['z']} x{ev['ratio']} ({ev['type']}) → cutting  |  {' / '.join(ev['chat'][-4:])[:160]}")
+                threading.Thread(target=prepare, args=(c, ev), daemon=True).start()
+        if time.time() - last_status > 120:
+            last_status = time.time()
+            log("status: " + ", ".join(f"{c}={'REC' if recs[c].live() else ('on' if recs[c].on else 'off')}" for c in watch)
+                + f", render queue={jobs.qsize()}")
+    log("time limit reached, waiting for queued renders…")
+    time.sleep(POST_TALK + SEG + 15)  # let in-flight cuts reach the queue
+    jobs.join()  # wait until the last render has really finished
+    shutil.rmtree(a.buf, ignore_errors=True)
+    os.system("pkill -f 'streamlink --twitch-disable-ads --stdout' >/dev/null 2>&1")
+    os.system("pkill -f 'sub-langs live_chat -o .*/ytchat_' >/dev/null 2>&1")  # YouTube chat readers
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,693 @@
+#!/usr/bin/env python3
+"""Auto-post finished clips to the YouTube channel @liveshorts_gamez000 (Shorts) with their thumbnails.
+
+  .venv/bin/python pipeline/publish.py auth                 # one-time: sign in in the browser, checks the channel
+  .venv/bin/python pipeline/publish.py queue                # what is waiting (approved / not yet approved)
+  .venv/bin/python pipeline/publish.py approve all          # or: approve <clip.mp4> ... / approve --min-score 60
+  .venv/bin/python pipeline/publish.py run                  # upload everything approved now (paced, see --gap)
+  .venv/bin/python pipeline/publish.py watch                # loop forever: pick up new approved clips every 60 s
+  .venv/bin/python pipeline/publish.py watch --auto --min-score 60   # no manual review (spoiler risk, see WORKFLOW §4)
+  .venv/bin/python pipeline/publish.py watch --launch       # GTA 6 launch: gap/cap change by time window (schedule.json)
+  .venv/bin/python pipeline/publish.py mode sleep           # going to bed: auto-post only score ≥ 75, slower pace
+  .venv/bin/python pipeline/publish.py mode awake           # back: approved clips only again
+  .venv/bin/python pipeline/publish.py status --launch      # current window, cap used, next allowed upload, streak
+  .venv/bin/python pipeline/publish.py auth --account de    # every command takes --account en|de (accounts.json)
+
+Reads the clip logs that live.py and vod.py write (output/live/clips.jsonl, output/vod/clips.jsonl), skips
+low-score/skipped clips, and takes title/description/tags from each clip's .txt sidecar (BANNER/CAPTION/TAGS).
+After the upload it waits until YouTube has processed the video, then calls thumbnails.set with CLIP.thumb.jpg
+from thumbs.py (made on the fly if missing, recompressed under 2 MB).
+State: output/youtube/approved.txt (one clip path per line) and output/youtube/posted.jsonl (never posts twice).
+Secrets: .secrets/youtube_client_secret.json (you download it from Google Cloud) + .secrets/youtube_token.json.
+"""
+import argparse, glob, json, os, re, subprocess, sys, time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PY = sys.executable
+SECRETS = os.path.join(ROOT, ".secrets")
+CLIENT = os.path.join(SECRETS, "youtube_client_secret.json")
+TOKEN = os.path.join(SECRETS, "youtube_token.json")
+STATE = os.path.join(ROOT, "output", "youtube")
+APPROVED = os.path.join(STATE, "approved.txt")
+POSTED = os.path.join(STATE, "posted.jsonl")
+LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl")]
+CHANNEL = "@liveshorts_gamez000"
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+GAMING = "20"
+MAX_THUMB = 2 * 1024 * 1024
+ROOT_STATE = STATE                               # shared by all accounts:
+MODE = os.path.join(ROOT_STATE, "mode.txt")           # "awake" or "sleep" (publish.py mode sleep|awake)
+SCHEDULE = os.path.join(ROOT_STATE, "schedule.json")  # launch windows, re-read every loop, edit it live
+ACCOUNTS_FILE = os.path.join(ROOT_STATE, "accounts.json")
+# One entry per channel. "channel" '' = locked to whatever channel you pick at the first `auth --account X`.
+# "streamers": if set, auto/sleep mode only posts clips from these streamers (approved clips always qualify).
+# Non-English accounts upload CLIP.<lang>.mp4 (+ .<lang>.txt / .<lang>.thumb.jpg) when that translated version exists.
+ACCOUNTS = {
+    "en": {"channel": CHANNEL, "lang": "en", "streamers": []},
+    "de": {"channel": "", "lang": "de", "streamers": []},
+}
+ACCOUNT = "en"
+PACIFIC, CET = ZoneInfo("America/Los_Angeles"), ZoneInfo("Europe/Berlin")
+SLEEP = {"auto": True, "min_score": 75, "gap": 35}  # hands-free while you sleep: strict score, slow pace
+# GTA 6 launch, times in CET. A window sets gap (min), cap (uploads per YouTube quota day) and optionally
+# auto/min_score. Outside every window the command-line --gap/--daily-max apply.
+def _us_peak_days(first, days):
+    """After launch day: post in step with the US audience (US = biggest Shorts market, CPM ~3x EU).
+    US evening 18-23 ET = 00:00-05:00 CET, after school/work from 15:00 ET = 21:00 CET; weekends start ~12:00 ET.
+    Caps are cumulative per YouTube quota day (resets 09:00 CET), so the day windows only use a small share."""
+    from datetime import timedelta
+    out, d0 = [], datetime.strptime(first, "%Y-%m-%d")
+    for i in range(days):
+        d, n = d0 + timedelta(days=i), d0 + timedelta(days=i + 1)
+        wk = (d + timedelta(hours=15)).weekday() >= 5  # the US afternoon of this quota day falls on Sat/Sun
+        f = lambda x, h: f"{x:%Y-%m-%d} {h}"
+        peak0 = "18:00" if wk else "21:00"
+        out += [
+            {"name": "EU day / US asleep", "start": f(d, "09:00"), "end": f(d, "15:00"), "gap": 45, "cap": 3},
+            {"name": "US morning + EU evening", "start": f(d, "15:00"), "end": f(d, peak0), "gap": 30, "cap": 7},
+            {"name": "US PEAK (after school → evening ET)", "start": f(d, peak0), "end": f(n, "05:00"), "gap": 12, "cap": 20},
+            {"name": "US West Coast late", "start": f(n, "05:00"), "end": f(n, "09:00"), "gap": 25, "cap": 24},
+        ]
+    return out
+
+
+LAUNCH = [
+    {"name": "pre-launch (keep budget for the peak)", "start": "2026-11-18 09:00", "end": "2026-11-19 01:30", "gap": 25, "cap": 10},
+    {"name": "PEAK: Speed + US unlock", "start": "2026-11-19 01:30", "end": "2026-11-19 09:00", "gap": 10, "cap": 30},
+    # launch day: everyone is posting GTA 6, so speed wins; keep budget for the first US evening with the game
+    {"name": "launch day (EU)", "start": "2026-11-19 09:00", "end": "2026-11-19 21:00", "gap": 15, "cap": 12},
+    {"name": "launch day US PEAK", "start": "2026-11-19 21:00", "end": "2026-11-20 05:00", "gap": 10, "cap": 26},
+    {"name": "launch day US West Coast", "start": "2026-11-20 05:00", "end": "2026-11-20 09:00", "gap": 20, "cap": 30},
+] + _us_peak_days("2026-11-20", 10)  # Fri 20 Nov → Mon 30 Nov 09:00 CET
+
+
+def log(*a):
+    tag = f"[{ACCOUNT}]" if ACCOUNT != "en" else ""
+    print(datetime.now().strftime("%H:%M:%S"), *((tag,) if tag else ()), *a, flush=True)
+
+
+# ---------- accounts ----------
+
+def load_accounts():
+    os.makedirs(ROOT_STATE, exist_ok=True)
+    if not os.path.exists(ACCOUNTS_FILE):
+        with open(ACCOUNTS_FILE, "w") as fh:
+            json.dump(ACCOUNTS, fh, indent=2)
+    try:
+        acc = json.load(open(ACCOUNTS_FILE, encoding="utf-8"))
+    except ValueError as e:
+        sys.exit(f"{ACCOUNTS_FILE} is not valid JSON: {e}")
+    return {k: {**ACCOUNTS.get(k, {"channel": "", "lang": k, "streamers": []}), **v} for k, v in acc.items()}
+
+
+def save_account(name, **kw):
+    acc = load_accounts()
+    acc[name].update(kw)
+    with open(ACCOUNTS_FILE, "w") as fh:
+        json.dump(acc, fh, indent=2)
+
+
+def account_paths(name):
+    """en keeps the original files; other accounts get output/youtube/<name>/ and their own token."""
+    state = ROOT_STATE if name == "en" else os.path.join(ROOT_STATE, name)
+    token = os.path.join(SECRETS, "youtube_token.json" if name == "en" else f"youtube_token_{name}.json")
+    return state, token
+
+
+def use_account(name):
+    global ACCOUNT, STATE, APPROVED, POSTED, TOKEN
+    acc = load_accounts()
+    if name not in acc:
+        sys.exit(f"unknown account {name!r}; known: {', '.join(acc)} (add more in {ACCOUNTS_FILE})")
+    ACCOUNT = name
+    STATE, TOKEN = account_paths(name)
+    APPROVED, POSTED = os.path.join(STATE, "approved.txt"), os.path.join(STATE, "posted.jsonl")
+    os.makedirs(STATE, exist_ok=True)
+    return acc[name]
+
+
+def posted_elsewhere():
+    """Clip files already posted by any other account (same clip on two channels = duplicate-content spam)."""
+    out = set()
+    for name in load_accounts():
+        if name == ACCOUNT:
+            continue
+        state, _ = account_paths(name)
+        out |= {p["file"] for p in read_jsonl(os.path.join(state, "posted.jsonl")) if p.get("video_id")}
+    return out
+
+
+def variant(f, lang):
+    """CLIP.<lang>.mp4 if a translated render exists for this account's language, else None."""
+    if lang == "en":
+        return None
+    v = f"{os.path.splitext(f)[0]}.{lang}.mp4"
+    return v if os.path.exists(v) else None
+
+
+# ---------- clips + state ----------
+
+def read_jsonl(p):
+    if not os.path.exists(p):
+        return []
+    out = []
+    for ln in open(p, encoding="utf-8"):
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            pass
+    return out
+
+
+def clips():
+    """Rendered clips from the pipeline logs, newest first (one entry per file)."""
+    seen, out = set(), []
+    for p in LOGS:
+        for c in read_jsonl(p):
+            f = c.get("file")
+            if not f or c.get("skipped") or f in seen or not os.path.exists(f):
+                continue
+            seen.add(f)
+            out.append(c)
+    return sorted(out, key=lambda c: c.get("ready") or os.path.getmtime(c["file"]), reverse=True)
+
+
+def approved():
+    return {ln.strip() for ln in open(APPROVED)} - {""} if os.path.exists(APPROVED) else set()
+
+
+def posted():
+    return {p["file"]: p for p in read_jsonl(POSTED) if p.get("video_id")}
+
+
+def sidecar(f):
+    meta = {}
+    txt = os.path.splitext(f)[0] + ".txt"
+    if os.path.exists(txt):
+        for ln in open(txt, encoding="utf-8"):
+            m = re.match(r"^([A-Z]+):\s*(.*)$", ln.strip())
+            if m:
+                meta[m.group(1)] = m.group(2)
+            elif ln.strip():
+                meta.setdefault("EXTRA", []).append(ln.strip())
+    return meta
+
+
+def streamer_link(ch):
+    """Full clickable link for clips rendered before .txt files had a LINK line (live.py logs yt:HANDLE for YouTube)."""
+    if not ch or ch == "streamer":
+        return ""
+    return f"https://www.youtube.com/@{ch[3:]}" if ch.startswith("yt:") else f"https://www.twitch.tv/{ch}"
+
+
+def build_meta(c, lang):
+    m = sidecar(c["file"])
+    # TITLE = searchable "quote... - Streamer" (render_seam v5); older clips only have the BANNER
+    hook = (m.get("TITLE") or m.get("BANNER") or c.get("hook") or "GTA 6 moment").strip()
+    tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
+    if "shorts" not in [t.lower() for t in tags]:
+        tags.append("shorts")
+    title = hook if "#shorts" in hook.lower() else f"{hook} #shorts"
+    if len(title) > 100:
+        title = hook[: 100 - 9].rstrip() + "… #shorts"
+    title = title.replace("<", "").replace(">", "")  # YouTube rejects angle brackets
+    streamer = streamer_of(c)
+    credit = " ".join(m.get("EXTRA", [])) or f"🎥 @{streamer}"
+    # old VOD clips have no LINK line and live in output/vod/<video id>/: credit the source VOD itself
+    link = m.get("LINK") or c.get("vod") or streamer_link(c.get("channel") or streamer)
+    if link:
+        credit += f"\nWatch the full stream: {link}"
+    desc = "\n\n".join(x for x in [m.get("CAPTION", ""), credit, " ".join("#" + t for t in tags)] if x)
+    return {
+        "snippet": {"title": title, "description": desc[:4900].replace("<", "").replace(">", ""),
+                    "tags": [t for t in tags][:15], "categoryId": GAMING,
+                    "defaultLanguage": lang, "defaultAudioLanguage": lang},
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False, "embeddable": True},
+    }
+
+
+def thumb_for(f):
+    """CLIP.thumb.jpg from thumbs.py, made if missing, re-encoded until it is under YouTube's 2 MB cap."""
+    t = os.path.splitext(f)[0] + ".thumb.jpg"
+    if not os.path.exists(t):
+        subprocess.run([PY, os.path.join(HERE, "thumbs.py"), f], capture_output=True)
+    if not os.path.exists(t):
+        return None
+    if os.path.getsize(t) <= MAX_THUMB:
+        return t
+    small = os.path.splitext(f)[0] + ".thumb.yt.jpg"
+    for q in (4, 7, 10, 14):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", t, "-q:v", str(q), small])
+        if os.path.exists(small) and os.path.getsize(small) <= MAX_THUMB:
+            return small
+    return None
+
+
+# ---------- YouTube ----------
+
+def service(interactive=False):
+    from google.oauth2.credentials import Credentials
+    from google.auth.transport.requests import Request
+    from googleapiclient.discovery import build
+    creds = Credentials.from_authorized_user_file(TOKEN, SCOPES) if os.path.exists(TOKEN) else None
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    if not creds or not creds.valid:
+        if not interactive:
+            sys.exit("Not signed in. Run: .venv/bin/python pipeline/publish.py auth")
+        if not os.path.exists(CLIENT):
+            sys.exit(f"Missing {CLIENT}. See the setup steps in WORKFLOW.md (YouTube auto-posting).")
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        creds = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES).run_local_server(port=0, prompt="consent")
+    os.makedirs(SECRETS, exist_ok=True)
+    with open(TOKEN, "w") as fh:
+        fh.write(creds.to_json())
+    os.chmod(TOKEN, 0o600)
+    return build("youtube", "v3", credentials=creds, cache_discovery=False)
+
+
+def my_channel(yt):
+    r = yt.channels().list(part="snippet", mine=True).execute()
+    if not r.get("items"):
+        sys.exit("This Google account has no YouTube channel.")
+    s = r["items"][0]["snippet"]
+    return r["items"][0]["id"], s.get("customUrl", ""), s.get("title", "")
+
+
+def check_channel(yt, want):
+    cid, handle, title = my_channel(yt)
+    for name, acc in load_accounts().items():
+        if name != ACCOUNT and acc.get("channel") and acc["channel"].lower() == handle.lower():
+            sys.exit(f"Signed in to {handle}, which is the {name!r} account's channel. Delete {TOKEN} and run "
+                     f"`publish.py auth --account {ACCOUNT}` again, picking the {ACCOUNT} channel.")
+    if want and handle.lower() != want.lower():
+        sys.exit(f"Signed in to {handle or title} ({cid}), not {want}. Run `publish.py auth` and pick the "
+                 f"{want} channel (brand account) in the Google sign-in screen.")
+    return cid, handle
+
+
+def upload(yt, f, body):
+    from googleapiclient.http import MediaFileUpload
+    req = yt.videos().insert(part="snippet,status", body=body,
+                             media_body=MediaFileUpload(f, mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True))
+    resp, tries = None, 0
+    while resp is None:
+        try:
+            _, resp = req.next_chunk()
+        except Exception as e:  # network blips: resumable upload continues where it stopped
+            tries += 1
+            if tries > 5 or "quotaExceeded" in str(e) or "uploadLimitExceeded" in str(e):
+                raise
+            time.sleep(5 * tries)
+    return resp["id"]
+
+
+def wait_processed(yt, vid, timeout=420):
+    end = time.time() + timeout
+    while time.time() < end:
+        it = yt.videos().list(part="processingDetails,status", id=vid).execute().get("items", [])
+        if it:
+            st = it[0].get("processingDetails", {}).get("processingStatus")
+            if st in ("succeeded", "failed", "terminated"):
+                return st, it[0]["status"]
+        time.sleep(15)
+    return "timeout", {}
+
+
+def set_thumb(yt, vid, t):
+    from googleapiclient.http import MediaFileUpload
+    from googleapiclient.errors import HttpError
+    try:
+        yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(t, mimetype="image/jpeg")).execute()
+        return "ok"
+    except HttpError as e:
+        reason = re.search(r'"reason":\s*"(\w+)"', e.content.decode(errors="ignore") if e.content else "")
+        return f"error {e.resp.status} {reason.group(1) if reason else ''}".strip()
+
+
+# ---------- commands ----------
+
+def cmd_auth(a):
+    yt = service(interactive=True)
+    cid, handle, title = my_channel(yt)
+    log(f"signed in → {title} {handle} ({cid})")
+    check_channel(yt, a.channel)  # exits if it's the wrong channel or another account's channel
+    if not a.channel:
+        save_account(ACCOUNT, channel=handle)
+        log(f"account {ACCOUNT!r} is now locked to {handle}; it will refuse any other channel")
+
+
+REVIEW_LOG = os.path.join(ROOT_STATE, "review.jsonl")   # pipeline/review.py (3-agent gate)
+REVIEW_GATE = os.path.join(ROOT_STATE, "review_gate.txt")
+
+
+def review_passed():
+    """None if the gate is off, else the set of clips all three reviewers approved (last verdict wins)."""
+    if not (os.path.exists(REVIEW_GATE) and open(REVIEW_GATE).read().strip() == "on"):
+        return None
+    last = {r["file"]: r.get("passed") for r in read_jsonl(REVIEW_LOG) if r.get("file")}
+    return {f for f, ok in last.items() if ok}
+
+
+def pending(a):
+    ok, done, other = approved(), posted(), posted_elsewhere()
+    gate = review_passed()
+    only = {x.lower().removeprefix("yt:") for x in getattr(a, "streamers", []) or []}
+    lang = getattr(a, "lang", "en")
+    # streamers another account claims (e.g. German streamers for DE) are never auto-posted here (approve by hand)
+    claimed = {x.lower().removeprefix("yt:") for k, v in load_accounts().items() if k != ACCOUNT
+               for x in v.get("streamers", [])} - only
+    out = []
+    for c in clips():
+        if c["file"] in done:
+            continue
+        if c["file"] in other and not variant(c["file"], lang):
+            continue  # already on another channel and no translated version: never post it twice
+        score = c.get("score")
+        age_h = (time.time() - (c.get("ready") or os.path.getmtime(c["file"]))) / 3600
+        auto_ok = (a.auto and score is not None and score >= a.min_score
+                   and (not getattr(a, "max_age", 0) or age_h <= a.max_age)  # never auto-post stale/unscored
+                   and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
+                   # DE: auto-post only translated renders or the account's own (native-language) streamers
+                   and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
+                   and (gate is None or c["file"] in gate))  # review gate on: auto never skips the 3 reviewers
+        good = c["file"] in ok or auto_ok
+        out.append((c, good))
+    return out
+
+
+def cmd_queue(a):
+    done = posted()
+    rows = pending(effective(a))
+    for c, good in rows:
+        m = sidecar(c["file"])
+        print(f"{'✅ ready ' if good else '⏸  review'}  s{c.get('score', '–')!s:>3}  {os.path.relpath(c['file'], ROOT)}  "
+              f"| {m.get('BANNER') or c.get('hook', '')}")
+    print(f"\n{sum(g for _, g in rows)} ready, {sum(not g for _, g in rows)} need approval, {len(done)} already posted")
+
+
+def cmd_approve(a):
+    os.makedirs(STATE, exist_ok=True)
+    have = approved()
+    if a.files == ["all"] or a.min_score is not None and not a.files:
+        add = [c["file"] for c, _ in pending(a) if a.min_score is None or (c.get("score") or 0) >= a.min_score]
+    else:
+        add = [os.path.abspath(f) for f in a.files]
+    new = [f for f in add if f not in have and os.path.exists(f)]
+    with open(APPROVED, "a") as fh:
+        fh.writelines(f + "\n" for f in new)
+    log(f"approved {len(new)} clip(s)")
+
+
+def post_one(yt, c, a):
+    f = c["file"]
+    v = variant(f, a.lang)
+    if v:
+        c = {**c, "file": v}
+    elif a.lang != "en":
+        log(f"note: no {a.lang} version of {os.path.basename(f)}; posting the English render")
+    body = build_meta(c, a.lang)
+    up = c["file"]
+    if a.dry_run:
+        log(f"[dry-run] would upload {os.path.relpath(up, ROOT)}\n   title: {body['snippet']['title']}\n"
+            f"   tags: {body['snippet']['tags']}\n   thumb: {thumb_for(up)}")
+        return True
+    log(f"⬆️  uploading {os.path.relpath(f, ROOT)} — {body['snippet']['title']}")
+    vid = upload(yt, up, body)
+    rec = {"file": f, "video_id": vid, "url": f"https://youtube.com/shorts/{vid}", "title": body["snippet"]["title"],
+           "at": time.time(), "streamer": streamer_of(c), "uploaded": up}
+    with open(POSTED, "a") as fh:  # write first, so a crash below never causes a double post
+        fh.write(json.dumps(rec) + "\n")
+    proc, status = wait_processed(yt, vid)
+    if status.get("privacyStatus") == "private":
+        log("⚠️  YouTube kept this video PRIVATE. Usually that means the Google Cloud API project has not passed "
+            "YouTube's API audit yet (see WORKFLOW.md). Uploads keep working but stay private until then.")
+    t = thumb_for(up)
+    th = set_thumb(yt, vid, t) if t and not a.no_thumb else "skipped"
+    if th.startswith("error 403"):
+        log("⚠️  thumbnail refused (403): the channel needs phone verification (youtube.com/verify), or custom "
+            "Shorts thumbnails are not enabled for it yet. The video itself is live.")
+    rec.update({"processing": proc, "privacy": status.get("privacyStatus"), "thumb": th, "event": "done"})
+    with open(POSTED, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
+    log(f"✅ {rec['url']}  processing={proc}  privacy={status.get('privacyStatus')}  thumbnail={th}")
+    return th
+
+
+def posts():
+    """One record per posted file (first write wins), oldest first."""
+    out = {}
+    for p in read_jsonl(POSTED):
+        if p.get("video_id") and p["file"] not in out:
+            out[p["file"]] = p
+    return sorted(out.values(), key=lambda p: p.get("at", 0))
+
+
+def last_post_time():
+    ps = posts()
+    return ps[-1].get("at", 0) if ps else 0
+
+
+def quota_day_start(now=None):
+    """YouTube quota resets at midnight Pacific (09:00 CET, 08:00 for the week US/EU DST differ)."""
+    now = datetime.fromtimestamp(now or time.time(), PACIFIC)
+    return now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def posts_today():
+    """Uploads since the last YouTube quota reset (not since local midnight)."""
+    start = quota_day_start()
+    return sum(1 for p in posts() if p.get("at", 0) >= start)
+
+
+def streamer_of(c):
+    ch = c.get("channel") or c.get("streamer")
+    if not ch and c.get("file"):
+        # VOD clips sit in output/vod/<video id>/, so take the name from the "🎥 @name" credit line instead
+        at = re.search(r"🎥 @([\w.-]+)", " ".join(sidecar(c["file"]).get("EXTRA", [])))
+        ch = at.group(1) if at else os.path.basename(os.path.dirname(c["file"]))
+    ch = ch or "streamer"
+    return (ch[3:] if ch.startswith("yt:") else ch).lower()
+
+
+def streak():
+    """(streamer, how many of the latest uploads in a row are from them)."""
+    ps = posts()
+    if not ps:
+        return None, 0
+    names = [streamer_of(p) for p in ps]
+    n = 0
+    for s in reversed(names):
+        if s != names[-1]:
+            break
+        n += 1
+    return names[-1], n
+
+
+def get_mode():
+    try:
+        return open(MODE).read().strip() or "awake"
+    except OSError:
+        return "awake"
+
+
+def load_schedule():
+    if not os.path.exists(SCHEDULE):
+        os.makedirs(STATE, exist_ok=True)
+        with open(SCHEDULE, "w") as fh:
+            json.dump(LAUNCH, fh, indent=2, ensure_ascii=False)
+    try:
+        return json.load(open(SCHEDULE, encoding="utf-8"))
+    except ValueError as e:
+        log(f"⚠️  {SCHEDULE} is not valid JSON ({e}); using the built-in launch schedule")
+        return LAUNCH
+
+
+def window(now=None):
+    now = datetime.fromtimestamp(now or time.time(), CET)
+    for w in load_schedule():
+        start = datetime.strptime(w["start"], "%Y-%m-%d %H:%M").replace(tzinfo=CET)
+        end = datetime.strptime(w["end"], "%Y-%m-%d %H:%M").replace(tzinfo=CET)
+        if start <= now < end:
+            return w
+    return None
+
+
+def effective(a):
+    """Settings for right now: command line, then the launch window (--launch), then sleep mode on top."""
+    e = argparse.Namespace(**vars(a))
+    e.label = "manual"
+    if a.launch:
+        w = window()
+        if w:
+            e.label = w["name"]
+            e.gap = w.get("gap", e.gap)
+            e.daily_max = w.get("cap", e.daily_max)
+            if "auto" in w:
+                e.auto = w["auto"]
+            if "min_score" in w:
+                e.min_score = w["min_score"]
+        else:
+            e.label = "outside launch windows"
+    if get_mode() == "sleep":
+        e.label += " + SLEEP"
+        e.auto = True
+        e.min_score = max(SLEEP["min_score"], e.min_score or 0)
+        e.gap = max(SLEEP["gap"], e.gap)
+    return e
+
+
+def pick(rows, a):
+    """Newest ready clip, but avoid a run of more than --max-streak uploads from one streamer.
+    If only that streamer has clips ready, post it anyway after twice the gap."""
+    ready = [c for c, good in rows if good]
+    if not ready:
+        return None, 0
+    last, n = streak()
+    if a.max_streak and n >= a.max_streak:
+        other = [c for c in ready if streamer_of(c) != last]
+        if other:
+            return other[0], a.gap
+        return ready[0], a.gap * 2
+    return ready[0], a.gap
+
+
+def drain(yt, a):
+    """Post ready clips, newest first, respecting gap, the quota-day cap and the streamer streak.
+    Returns number posted, or -1 when YouTube says the quota/upload limit is hit."""
+    n, done = 0, set()
+    while True:
+        e = effective(a)
+        rows = [(c, g) for c, g in pending(e) if c["file"] not in done]
+        c, gap = pick(rows, e)
+        if not c:
+            break
+        if posts_today() + (n if a.dry_run else 0) >= e.daily_max:
+            log(f"cap {e.daily_max} for this quota day reached [{e.label}], next reset "
+                f"{datetime.fromtimestamp(quota_day_start() + 86400, CET):%a %H:%M} CET")
+            break
+        wait = last_post_time() + gap * 60 - time.time()
+        if wait > 0 and not a.dry_run:
+            if a.cmd == "run" and not a.wait:
+                log(f"next post allowed in {wait/60:.0f} min (gap {gap:g} [{e.label}]); rerun later or add --wait")
+                break
+            if a.cmd == "watch":
+                break  # the watch loop comes back
+            time.sleep(wait)
+        done.add(c["file"])
+        try:
+            th = post_one(yt, c, e)
+        except Exception as ex:
+            msg = str(ex)
+            log(f"❌ upload failed: {msg[:300]}")
+            if "quotaExceeded" in msg or "uploadLimitExceeded" in msg:
+                log("YouTube quota/upload limit hit — pausing until it resets (midnight Pacific = 09:00 CET).")
+                return -1
+            continue
+        if th and str(th).startswith("error 403"):
+            a.no_thumb = True  # don't burn calls on every clip
+        n += 1
+        if a.cmd == "watch" or a.dry_run and n >= 5:
+            break  # watch: one per loop so the gap is re-checked; dry-run: show the next few
+    return n
+
+
+def cmd_run(a):
+    yt = None if a.dry_run else service()
+    if yt:
+        check_channel(yt, a.channel)
+    log(f"posted {drain(yt, a)} clip(s)")
+
+
+def cmd_mode(a):
+    m = (a.files or [""])[0]
+    if m not in ("sleep", "awake"):
+        sys.exit(f"mode is {get_mode()}. Use: publish.py mode sleep | mode awake")
+    os.makedirs(STATE, exist_ok=True)
+    open(MODE, "w").write(m + "\n")
+    gate = " that passed the 3-agent review" if review_passed() is not None else ""
+    log(f"mode → {m}" + (f" (auto-post clips{gate} with score ≥ {SLEEP['min_score']}, ≥ {SLEEP['gap']} min apart)"
+                         if m == "sleep" else " (only clips you approve, plus --auto if you set it)"))
+
+
+def cmd_status(a):
+    e = effective(a)
+    print(f"account: {ACCOUNT} → {a.channel or '(not signed in yet)'}  lang {a.lang}"
+          + (f"  streamers {', '.join(a.streamers)}" if a.streamers else ""))
+    last, n = streak()
+    nxt = max(0, last_post_time() + e.gap * 60 - time.time())
+    print(f"window : {e.label}\nmode   : {get_mode()}\ngap    : {e.gap:g} min (next upload allowed in {nxt/60:.0f} min)\n"
+          f"cap    : {posts_today()}/{e.daily_max} this quota day (resets "
+          f"{datetime.fromtimestamp(quota_day_start() + 86400, CET):%a %H:%M} CET)\n"
+          f"auto   : {'on, min score ' + str(e.min_score) if e.auto else 'off (approved clips only)'}\n"
+          f"streak : {n} in a row from {last or '–'} (max {a.max_streak})")
+
+
+def cmd_watch(a):
+    yt = service()
+    cid, handle = check_channel(yt, a.channel)
+    log(f"watching for clips [{ACCOUNT}] → {handle}" + (" with the launch schedule" if a.launch else ""))
+    label = None
+    while True:
+        e = effective(a)
+        if e.label != label:
+            label = e.label
+            log(f"▶ {label}: gap {e.gap:g} min, cap {e.daily_max}/quota day, "
+                f"{'AUTO min-score ' + str(e.min_score) if e.auto else 'approved clips only'}")
+        try:
+            if drain(yt, a) == -1:
+                time.sleep(1800)
+        except Exception as ex:  # network drop, API 5xx, expired sign-in: never let the watcher die at peak
+            msg = f"{type(ex).__name__}: {ex}"
+            if "invalid_grant" in msg or "RefreshError" in msg:
+                log(f"❌ YouTube sign-in expired/revoked → run `publish.py auth --account {ACCOUNT}` now. Retrying in 10 min.")
+                time.sleep(600)
+            else:
+                log(f"⚠️  watch error ({msg[:160]}), retrying in 2 min")
+                time.sleep(120)
+            try:
+                yt = service()
+            except BaseException as ex2:  # service() calls sys.exit when signed out
+                log(f"   still not signed in ({ex2})")
+            continue
+        time.sleep(a.every)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["auth", "queue", "approve", "run", "watch", "mode", "status"])
+    ap.add_argument("files", nargs="*", help="approve: clip paths or 'all'; mode: sleep | awake")
+    ap.add_argument("--account", default="en", help="en | de (see output/youtube/accounts.json)")
+    ap.add_argument("--channel", default=None, help="refuse to post unless signed in to this handle "
+                    "(default: the account's channel from accounts.json)")
+    ap.add_argument("--auto", action="store_true", help="skip manual approval: post every clip with score ≥ --min-score")
+    ap.add_argument("--min-score", type=int, default=None)
+    ap.add_argument("--gap", type=float, default=15, help="minutes between uploads (default 15)")
+    ap.add_argument("--daily-max", type=int, default=20, help="max uploads per day (default 20)")
+    ap.add_argument("--launch", action="store_true",
+                    help="use the GTA 6 launch windows in output/youtube/schedule.json (gap + cap change by time)")
+    ap.add_argument("--max-age", type=float, default=6, help="auto: only clips rendered in the last N hours (0 = any)")
+    ap.add_argument("--max-streak", type=int, default=3, help="max uploads in a row from one streamer (0 = off)")
+    ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
+    ap.add_argument("--lang", default=None, help="default: the account's language")
+    ap.add_argument("--wait", action="store_true", help="run: sleep through --gap instead of stopping")
+    ap.add_argument("--no-thumb", action="store_true", help="don't set custom thumbnails")
+    ap.add_argument("--dry-run", action="store_true", help="show what would be posted, no sign-in, no upload")
+    a = ap.parse_args()
+    if a.auto and a.min_score is None:
+        a.min_score = 60
+    acc = use_account(a.account)
+    a.channel = acc.get("channel", "") if a.channel is None else a.channel
+    a.lang = a.lang or acc.get("lang", a.account)
+    a.streamers = acc.get("streamers", [])
+    if a.cmd in ("run", "watch") and not a.dry_run and not a.channel:
+        sys.exit(f"account {a.account!r} has no channel yet. Run: publish.py auth --account {a.account}")
+    {"auth": cmd_auth, "queue": cmd_queue, "approve": cmd_approve, "run": cmd_run, "watch": cmd_watch,
+     "mode": cmd_mode, "status": cmd_status}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

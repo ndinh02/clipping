@@ -1,0 +1,294 @@
+"""Find a streamer's facecam: the face that stays in the same spot across frames.
+
+.venv/bin/python pipeline/facecam.py VIDEO  ->  prints x,y,w,h (or 'none')
+"""
+import json, os, subprocess, sys, time
+import cv2
+import numpy as np
+
+CASCADE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+
+
+def frames(video, n=12, t0=0.0, t1=None):
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
+                               capture_output=True, text=True).stdout or 0)
+    t1 = dur if t1 is None else min(t1, dur)
+    for i in range(n):
+        t = t0 + (t1 - t0) * (i + 0.5) / n
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", video, "-frames:v", "1", "-f", "image2pipe",
+                              "-vcodec", "png", "-"], capture_output=True).stdout
+        img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
+        if img is not None:
+            yield img
+
+
+def find_panel(imgs, min_score=0.35, contains=None):
+    """Fallback for cams cropped so tightly the eyes are cut off (Jynxzi): the cam overlay is a rectangle in a frame
+    corner whose inner border stays put across frames while the game behind it changes. Returns (x,y,w,h), score.
+    With contains=(x, y) (a face centre) it returns the TIGHTEST valid panel around that point instead of the biggest."""
+    H, W = imgs[0].shape[:2]
+    acc = np.zeros((H, W), np.float32)
+    grays = []
+    for img in imgs:
+        g = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (3, 3), 0)
+        grays.append(g)
+        acc += cv2.dilate(cv2.Canny(g, 40, 120), np.ones((5, 5), np.uint8)) > 0
+    P = (acc / len(imgs) >= 0.75).astype(np.float32)  # edges present in >= 75% of frames
+    best = None
+    for fx in (False, True):
+        for fy in (False, True):
+            Q = P[::-1 if fy else 1, ::-1 if fx else 1]  # flip so the candidate corner is bottom-left
+            row = np.cumsum(Q, axis=1)                    # row[y, x] = edge px in row y, columns 0..x
+            col = np.cumsum(Q[::-1], axis=0)[::-1]        # col[y, x] = edge px in column x, rows y..H-1
+            ys = np.arange(H)[:, None]
+            xs = np.arange(W)[None, :]
+            top = row / (xs + 1)                          # top border of rect (0..x, y..H)
+            side = col / (H - ys)                         # right border
+            score = np.minimum(top, side)
+            ok = ((xs >= 0.15 * W) & (xs <= 0.5 * W) & (H - ys >= 0.15 * H) & (H - ys <= 0.6 * H) &
+                  ((xs + 1) / (H - ys) >= 0.8) & ((xs + 1) / (H - ys) <= 2.4))
+            if contains:
+                px = W - 1 - contains[0] if fx else contains[0]
+                py = H - 1 - contains[1] if fy else contains[1]
+                ok &= (xs >= px) & (ys <= py)
+                area = np.where(ok & (score >= min_score), (xs + 1.0) * (H - ys), np.inf)
+                y, x = np.unravel_index(np.argmin(area), area.shape)
+                if not np.isfinite(area[y, x]):
+                    continue
+                w, h = x + 1, H - y
+                cand = ((W - w) if fx else 0, 0 if fy else y, w, h)
+                if best is None or w * h < best[0]:
+                    best = (w * h, cand, score[y, x])
+                continue
+            score = np.where(ok, score, 0)
+            y, x = np.unravel_index(np.argmax(score), score.shape)
+            if score[y, x] < min_score:
+                continue
+            w, h = x + 1, H - y
+            rx, ry = (W - w) if fx else 0, (0 if fy else y)
+            # the cam must show something moving (a person), not a static HUD box
+            motion = np.mean([np.abs(a[ry:ry + h, rx:rx + w].astype(np.int16) - b[ry:ry + h, rx:rx + w]).mean()
+                              for a, b in zip(grays, grays[1:])])
+            rank = score[y, x] * np.sqrt(w * h / (W * H))  # cams are big; small HUD/chat boxes lose ties
+            if motion < 2 or (best and rank <= best[0]):
+                continue
+            best = (rank, (rx, ry, w, h), score[y, x])
+    return (tuple(int(v) & ~1 for v in best[1]), float(best[2])) if best else (None, 0.0)
+
+
+def minimap(r, W, H):
+    """GTA's minimap is a static bordered box with moving content in the bottom-left corner, exactly what
+    find_panel looks for. 18 Nov: xQc clips came out with the minimap where his face should be."""
+    return bool(r) and r[0] < 0.06 * W and r[1] >= 0.72 * H and r[2] <= 0.3 * W
+
+
+def find_cam(video, t0=0.0, t1=None):
+    r, W, H = _find_cam(video, t0, t1)
+    if r and W and minimap(r, W, H):
+        return None  # never crop the GTA minimap as the "face"
+    return r
+
+
+def _find_cam(video, t0=0.0, t1=None):
+    hits, size = [], None
+    imgs = list(frames(video, n=16, t0=t0, t1=t1))
+    fallback = find_panel(imgs)[0] if imgs else None  # used only if no face is found
+    W, H = (imgs[0].shape[1], imgs[0].shape[0]) if imgs else (0, 0)
+    if imgs and minimap(fallback, W, H):
+        fallback = None
+    for img in imgs:
+        size = img.shape[1], img.shape[0]
+        g = cv2.equalizeHist(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+        for (x, y, w, h) in CASCADE.detectMultiScale(g, 1.1, 6, minSize=(int(size[1] * 0.06),) * 2):
+            hits.append((x + w / 2, y + h / 2, w))
+    if not hits or size is None:
+        return fallback, W, H
+    # the facecam face is the cluster that shows up in most frames (game faces move around)
+    best = max(hits, key=lambda a: sum(1 for b in hits if abs(a[0] - b[0]) < a[2] * 0.5 and abs(a[1] - b[1]) < a[2] * 0.5))
+    cl = [b for b in hits if abs(best[0] - b[0]) < best[2] * 0.5 and abs(best[1] - b[1]) < best[2] * 0.5]
+    if len(cl) < max(3, int(0.18 * len(imgs))):  # xQc looks down a lot: 3 of 12 frames was a real face, not noise
+        return fallback, W, H
+    cx, cy, fw = (float(np.median([c[i] for c in cl])) for i in range(3))
+    w, h = fw * 2.4, fw * 1.95  # head + shoulders, roughly the 9:8 bottom half of the split
+    x, y = cx - w / 2, cy - fw * 0.9
+    x, y = max(0, min(x, size[0] - w)), max(0, min(y, size[1] - h))
+    panel = find_panel(imgs, min_score=0.25, contains=(int(cx), int(cy)))[0]
+    if panel and panel[0] <= cx < panel[0] + panel[2] and panel[1] <= cy < panel[1] + panel[3]:
+        # face found inside a detected cam panel: keep the crop inside the panel (no game strip above the head)
+        x0, y0 = max(x, panel[0]), max(y, panel[1])
+        x1, y1 = min(x + w, panel[0] + panel[2]), min(y + h, panel[1] + panel[3])
+        # 18 Nov: a too-tight 'panel' (an edge inside the cam) clipped xQc/Speed to a 96 px strip through the face.
+        # Only trust the clamp if it still leaves a head-and-shoulders shape.
+        if (y1 - y0) >= 0.7 * h and (x1 - x0) >= 0.6 * w:
+            x, y, w, h = x0, y0, x1 - x0, y1 - y0
+    return tuple(int(round(v)) & ~1 for v in (x, y, w, h)), W, H
+
+
+# ---------------------------------------------------------------- corner facecam + face gate
+# Post-mortem 18 Nov 23:31 (research/POSTMORTEM-LOG.md): trymacs-style keyed / small corner cams were missed (a face on
+# an in-game TV won the cluster vote, live.py then said "unsure" -> no cam -> blurred no_cam fill, which never passed
+# review). Now render_seam checks the cam on 8 frames of the clip window at 2x, searches the corners when it fails,
+# caches the box per streamer, and skips the clip (exit 3) when no face shows up in >= 4/8 frames.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.join(ROOT, "output", "live", "facecam_cache.json")
+PROFILE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
+CORNERS = (("br", (0.50, 0.40, 1.0, 1.0)), ("bl", (0.0, 0.40, 0.50, 1.0)),  # (x0, y0, x1, y1) as frame fractions
+           ("tr", (0.50, 0.0, 1.0, 0.60)), ("tl", (0.0, 0.0, 0.50, 0.60)))
+
+
+YUNET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "yunet.onnx")
+
+
+def _yunet():
+    if not hasattr(_yunet, "d"):
+        try:
+            _yunet.d = cv2.FaceDetectorYN.create(YUNET, "", (320, 320), 0.7) if os.path.exists(YUNET) else None
+        except Exception:
+            _yunet.d = None  # old OpenCV / broken model: Haar fallback
+    return _yunet.d
+
+
+def faces_2x(img, box):
+    """Faces inside box (x, y, w, h in source px), detected on a 2x upscale so small corner cams still register.
+    -> [(cx, cy, fw)] in source px."""
+    H, W = img.shape[:2]
+    x, y, w, h = (int(v) for v in box)
+    x, y = max(0, x), max(0, y)
+    w, h = min(W - x, w), min(H - y, h)
+    if w < 24 or h < 24:
+        return []
+    m = max(48, int(H * 0.045 * 2))  # >= ~4.5 % of the frame height: smaller "faces" are HUD noise
+    big = cv2.resize(img[y:y + h, x:x + w], (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)
+    det = _yunet()
+    if det is not None:  # DNN detector: 8/8 on CaseOh (beard + beanie + headset) where Haar found 3/8
+        det.setInputSize((big.shape[1], big.shape[0]))
+        _, fs = det.detect(big)
+        return [(x + (f[0] + f[2] / 2) / 2, y + (f[1] + f[3] / 2) / 2, f[2] / 2)
+                for f in (fs if fs is not None else []) if f[2] >= m * 0.6]
+    g = cv2.equalizeHist(cv2.cvtColor(big, cv2.COLOR_BGR2GRAY))
+    found = list(CASCADE.detectMultiScale(g, 1.12, 5, minSize=(m, m)))
+    if not found:  # streamers look at a second monitor / at chat a lot: try side faces (the cascade only knows one side)
+        found = list(PROFILE.detectMultiScale(g, 1.12, 5, minSize=(m, m)))
+        gw = g.shape[1]
+        found += [(gw - fx - fw, fy, fw, fh) for (fx, fy, fw, fh) in PROFILE.detectMultiScale(cv2.flip(g, 1), 1.12, 5, minSize=(m, m))]
+    return [(x + (fx + fw / 2) / 2, y + (fy + fh / 2) / 2, fw / 2) for (fx, fy, fw, fh) in found]
+
+
+def head_box(cx, cy, fw, W, H):
+    """Head + shoulders around a face, never smaller than render_seam.cam_usable allows (it gets upscaled)."""
+    w = max(fw * 2.4, 0.13 * W, 200)
+    h = w / 1.23
+    x, y = cx - w / 2, cy - fw * 0.9
+    x, y = max(0, min(x, W - w)), max(0, min(y, H - h))
+    return tuple(int(round(v)) & ~1 for v in (x, y, min(w, W), min(h, H)))
+
+
+def face_frames(imgs, box, margin=0.15):
+    """Frames with a face whose centre lies inside box (searched with a small margin around it)."""
+    x, y, w, h = box
+    mx, my = w * margin, h * margin
+    hits = 0
+    for img in imgs:
+        fs = faces_2x(img, (x - mx, y - my, w + 2 * mx, h + 2 * my))
+        hits += any(x <= cx < x + w and y <= cy < y + h for cx, cy, _ in fs)
+    return hits
+
+
+def corner_cam(imgs, need):
+    """Search each corner quadrant at 2x for a face that stays put (the corner facecam). -> (box, frames, corner)."""
+    if not imgs:
+        return None, 0, ""
+    H, W = imgs[0].shape[:2]
+    best = (None, 0, "")
+    for name, (fx0, fy0, fx1, fy1) in CORNERS:
+        reg = (int(fx0 * W), int(fy0 * H), int((fx1 - fx0) * W), int((fy1 - fy0) * H))
+        per = [faces_2x(img, reg) for img in imgs]
+        hits = [(i, f) for i, fs in enumerate(per) for f in fs]
+        if not hits:
+            continue
+        near = lambda a, b: abs(a[0] - b[0]) < a[2] * 0.6 and abs(a[1] - b[1]) < a[2] * 0.6
+        anchor = max((f for _, f in hits), key=lambda a: len({i for i, b in hits if near(a, b)}))
+        cl = [(i, b) for i, b in hits if near(anchor, b)]
+        n = len({i for i, _ in cl})
+        if n > best[1]:
+            cx, cy, fw = (float(np.median([b[k] for _, b in cl])) for k in range(3))
+            best = (head_box(cx, cy, fw, W, H), n, name)
+        if best[1] >= need and name in ("br", "bl"):
+            break  # bottom corners are where cams live; skip the top search once one is solid
+    return best
+
+
+def _cache():
+    try:
+        return json.load(open(CACHE))
+    except Exception:
+        return {}
+
+
+def cached(streamer, max_age=6 * 3600):
+    c = _cache().get((streamer or "").lower())
+    return tuple(c["rect"]) if c and time.time() - c.get("ts", 0) < max_age and c.get("rect") else None
+
+
+def remember(streamer, rect, hits):
+    if not streamer:
+        return
+    try:
+        d = _cache()
+        d[streamer.lower()] = {"rect": [int(v) for v in rect], "ts": time.time(), "hits": hits}
+        tmp = CACHE + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, CACHE)
+    except Exception:
+        pass
+
+
+def parse(cam):
+    try:
+        r = tuple(int(v) for v in str(cam).split(","))
+        return r if len(r) == 4 and r[2] > 0 and r[3] > 0 else None
+    except ValueError:
+        return None
+
+
+def check_cam(video, t0=0.0, t1=None, cam=None, streamer="", n=8, need=4):
+    """Face gate for render_seam. Tries the given cam, then the streamer's cached box, then a 2x corner search;
+    the best box with a face in >= need of n frames wins (and is cached for the streamer).
+    -> {"rect": (x,y,w,h) | None, "hits": int, "n": frames read, "how": str}"""
+    imgs = list(frames(video, n=n, t0=t0, t1=t1))
+    if not imgs:
+        return {"rect": parse(cam), "hits": 0, "n": 0, "how": "no frames read"}
+    H, W = imgs[0].shape[:2]
+    best = {"rect": None, "hits": 0, "n": len(imgs), "how": "no face"}
+    # given box (live.py's panel-clamped crop) first, then the streamer's cached box, then the 2x corner search.
+    # A given/cached box sitting mid-frame is double-checked against the corners: 18 Nov, a face on an in-game TV in
+    # the middle of a trymacs cutscene won the vote while his real cam sat bottom-right.
+    cands = []
+    for rank, how, r in ((2, "given", parse(cam)), (1, "cached", cached(streamer))):
+        if r and not minimap(r, W, H) and r not in [c[2] for c in cands]:
+            cands.append((face_frames(imgs, r), rank, r, how))
+    top = max(cands) if cands else None
+    mid = lambda r: 0.3 * W < r[0] + r[2] / 2 < 0.7 * W and 0.25 * H < r[1] + r[3] / 2 < 0.75 * H
+    if not top or top[0] < need or mid(top[2]):
+        box, h, corner = corner_cam(imgs, need)
+        if box:
+            cands.append((h, 3 if top and mid(top[2]) else 0, box, f"corner {corner}"))
+    if not cands:
+        return best
+    h, _, r, how = max(cands)
+    if h >= need:
+        remember(streamer, r, f"{h}/{len(imgs)}")
+        return {"rect": r, "hits": h, "n": len(imgs), "how": how}
+    best.update(hits=h, how=f"{how}: too few faces")
+    return best
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--check":  # facecam.py --check VIDEO [STREAMER] [T0 T1]
+        v = sys.argv[2]
+        s = sys.argv[3] if len(sys.argv) > 3 else ""
+        t0, t1 = (float(sys.argv[4]), float(sys.argv[5])) if len(sys.argv) > 5 else (0.0, None)
+        print(check_cam(v, t0, t1, streamer=s))
+        sys.exit(0)
+    r = find_cam(sys.argv[1])
+    print(",".join(map(str, r)) if r else "none")

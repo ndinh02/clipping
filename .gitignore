@@ -1,0 +1,28 @@
+# secrets — never commit
+.env
+.env.*
+.secrets/
+**/*token*.json
+**/*client_secret*.json
+panel_key.txt
+
+# environment / caches
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# media + runtime data (tens of GB)
+output/
+.buffer/
+keep/
+*.mp4
+*.mkv
+*.ts
+*.wav
+*.m4a
+
+# local session data
+cost-tracker/
+*.bak
+*.bak-*

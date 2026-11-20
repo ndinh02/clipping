@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Auto-post finished clips to Instagram as Reels, through Instagram's official Content Publishing API.
+
+  .venv/bin/python pipeline/publish_ig.py auth           # one-time: paste App ID / App Secret / token (see WORKFLOW.md)
+  .venv/bin/python pipeline/publish_ig.py check          # token works? which account? API posts used in the last 24 h
+  .venv/bin/python pipeline/publish_ig.py queue          # what would go out next
+  .venv/bin/python pipeline/publish_ig.py run            # post what is due now (one per --gap)
+  .venv/bin/python pipeline/publish_ig.py watch          # loop forever (launch.sh service "instagram")
+  .venv/bin/python pipeline/publish_ig.py run --dry-run  # show what would be posted, no sign-in, no upload
+
+What gets posted: clips the YouTube account (--follow, default en) has already published PUBLIC. Those already passed
+your approval / the 3-agent review gate, so Instagram never gets a clip YouTube didn't. Newest first, only clips
+YouTube posted in the last --max-age hours, never the same clip twice.
+Caption: CLIP.ig.txt from render_seam (CLIP.<lang>.ig.txt for a non-English --follow account), trimmed to Instagram's
+rules: max 5 hashtags (cap since Dec 2025), max 2200 characters.
+Pacing: --gap minutes between posts (default 20) and --daily-max per rolling 24 h (default 20). Instagram's own API
+cap is 100 posts / 24 h; posting dozens of near-identical clips a day is what gets reach throttled, so stay well under.
+
+How it uploads: Facebook-Login flavour of the API (graph.facebook.com + rupload.facebook.com resumable upload). That is
+the only official way to send a LOCAL video file; the Instagram-Login flavour needs the video at a public URL.
+Needs: an Instagram Professional account (Creator or Business) linked to a Facebook Page, and a Meta app you own
+(development mode is enough for your own account). Permissions: instagram_basic, instagram_content_publish,
+pages_show_list, pages_read_engagement.
+Secrets: .secrets/instagram.json (chmod 600, never printed). State: output/instagram/posted.jsonl.
+"""
+import argparse, getpass, json, os, re, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SECRET = os.path.join(ROOT, ".secrets", "instagram.json")
+STATE = os.path.join(ROOT, "output", "instagram")
+POSTED = os.path.join(STATE, "posted.jsonl")
+YT = os.path.join(ROOT, "output", "youtube")
+API = "v27.0"
+GRAPH = f"https://graph.facebook.com/{API}"
+RUPLOAD = f"https://rupload.facebook.com/ig-api-upload/{API}"
+MAX_CAPTION, MAX_TAGS = 2200, 5
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), "[ig]", *a, flush=True)
+
+
+def read_jsonl(p):
+    out = []
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            for ln in fh:
+                try:
+                    out.append(json.loads(ln))
+                except ValueError:
+                    pass
+    return out
+
+
+def append(rec):
+    os.makedirs(STATE, exist_ok=True)
+    with open(POSTED, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
+
+
+# ---------- auth ----------
+
+def secret():
+    if not os.path.exists(SECRET):
+        sys.exit("not signed in: run  .venv/bin/python pipeline/publish_ig.py auth")
+    with open(SECRET) as fh:
+        return json.load(fh)
+
+
+def api(method, path, token, **params):
+    import requests
+    try:   # token in a header, and network errors re-raised without the URL: secrets never reach a log line
+        r = requests.request(method, f"{GRAPH}/{path.lstrip('/')}", params=params, timeout=60,
+                             headers={"Authorization": f"OAuth {token}"})
+    except requests.RequestException as ex:
+        raise RuntimeError(f"{path}: network error ({type(ex).__name__})") from None
+    try:
+        j = r.json()
+    except ValueError:
+        j = {"error": {"message": r.text[:300]}}
+    if r.status_code >= 400 or "error" in j:
+        e = j.get("error", {})
+        raise RuntimeError(f"{path}: {e.get('message', r.status_code)} (code {e.get('code')}/{e.get('error_subcode')})")
+    return j
+
+
+def save_secret(ig_id, username, page, token, app_id):
+    os.makedirs(os.path.dirname(SECRET), exist_ok=True)
+    fd = os.open(SECRET, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump({"ig_user_id": ig_id, "username": username, "page": page, "token": token, "app_id": app_id,
+                   "saved": time.time()}, fh)
+    print(f"✅ saved: @{username} → {os.path.relpath(SECRET, ROOT)}")
+
+
+def auth_unified(clipboard=False):
+    """Newer apps: 'API setup with Unified login' → Generate access tokens. The token is a system-user token
+    (never expires, no Facebook Page needed); /me is the system user, the IG accounts come from assigned_instagram_accounts."""
+    tok = "" if clipboard else getpass.getpass("Access token from 'Generate access tokens' (hidden; or copy it and just press Enter): ").strip()
+    if not tok:   # some terminals block paste into a hidden prompt → read the clipboard instead
+        import subprocess
+        tok = subprocess.run(["pbpaste"], capture_output=True, text=True).stdout.strip()
+        print(f"(read {len(tok)} characters from the clipboard)")
+    if not tok.startswith(("EA", "IG")) or " " in tok or len(tok) < 40:
+        sys.exit("That doesn't look like an access token (it should start with EA or IG). Copy it again and retry.")
+    accts = api("GET", "me/assigned_instagram_accounts", tok, fields="id,username").get("data", [])
+    if not accts:
+        sys.exit("This token sees no Instagram account. Accept the Instagram Tester invite (instagram.com → Settings →\n"
+                 "Website permissions → Apps and websites → Tester invites), then generate the token again.")
+    for i, x in enumerate(accts):
+        print(f"  {i + 1}. @{x.get('username')}")
+    pick = accts[0] if len(accts) == 1 else accts[int(input("Which account? ").strip()) - 1]
+    save_secret(pick["id"], pick.get("username"), None, tok, None)
+
+
+def cmd_auth(a):
+    print("Instagram sign-in (details in WORKFLOW.md → Instagram auto-posting). Nothing you paste is printed or logged.\n"
+          "  1 = new apps: Use cases → Instagram → 'API setup with Unified login' → Generate access tokens\n"
+          "  2 = older apps: Graph API Explorer user token + App ID/Secret (needs a linked Facebook Page)\n")
+    if getattr(a, "clipboard", False) or input("Which kind of token? [1/2] ").strip() != "2":
+        auth_unified(getattr(a, "clipboard", False))
+        return cmd_check(a)
+    app_id = input("App ID: ").strip()
+    app_secret = getpass.getpass("App Secret (hidden): ").strip()
+    short = getpass.getpass("User token from Graph API Explorer (hidden): ").strip()
+    long_user = api("GET", "oauth/access_token", short, grant_type="fb_exchange_token", client_id=app_id,
+                    client_secret=app_secret, fb_exchange_token=short)["access_token"]
+    pages = api("GET", "me/accounts", long_user, fields="name,access_token,instagram_business_account{id,username}")
+    linked = [p for p in pages.get("data", []) if p.get("instagram_business_account")]
+    if not linked:
+        sys.exit("No Facebook Page with a linked Instagram Professional account was found for this token.\n"
+                 "Link them (Instagram app → Settings → Account type and tools / Accounts Center), and make sure the "
+                 "token has pages_show_list + instagram_basic.")
+    for i, p in enumerate(linked):
+        print(f"  {i + 1}. @{p['instagram_business_account'].get('username')}  (Page: {p['name']})")
+    pick = linked[0] if len(linked) == 1 else linked[int(input("Which account? ").strip()) - 1]
+    ig = pick["instagram_business_account"]
+    # a Page token made from a long-lived user token does not expire (until the password / app access changes)
+    save_secret(ig["id"], ig.get("username"), pick["name"], pick["access_token"], app_id)
+    cmd_check(a)
+
+
+def cmd_check(a):
+    s = secret()
+    me = api("GET", s["ig_user_id"], s["token"], fields="username,media_count")
+    lim = api("GET", f"{s['ig_user_id']}/content_publishing_limit", s["token"], fields="config,quota_usage")
+    d = (lim.get("data") or [{}])[0]
+    total = (d.get("config") or {}).get("quota_total", "?")
+    print(f"@{me.get('username')} · {me.get('media_count')} posts · "
+          f"API posts in last 24 h: {d.get('quota_usage', '?')}/{total}")
+
+
+# ---------- what to post ----------
+
+def yt_posted(acc):
+    path = os.path.join(YT if acc == "en" else os.path.join(YT, acc), "posted.jsonl")
+    out = {}
+    for r in read_jsonl(path):
+        if r.get("event") == "done" and r.get("privacy") == "public" and r.get("file"):
+            out.setdefault(r["file"], r)
+    return out
+
+
+def ig_posted():
+    """file -> latest record. A 'publishing' line without 'done' = a crash mid-publish: never retried blindly."""
+    out = {}
+    for r in read_jsonl(POSTED):
+        out[r["file"]] = r
+    return out
+
+
+def lang_of(acc):
+    try:
+        with open(os.path.join(YT, "accounts.json")) as fh:
+            return json.load(fh).get(acc, {}).get("lang", acc)
+    except (OSError, ValueError):
+        return "en"
+
+
+def caption_for(r, lang):
+    base = os.path.splitext(r.get("uploaded") or r["file"])[0]
+    if base.endswith(f".{lang}"):
+        base = base[: -len(lang) - 1]
+    cands = ([f"{base}.{lang}.ig.txt"] if lang != "en" else []) + [f"{base}.ig.txt"]
+    text = next((open(p, encoding="utf-8").read() for p in cands if os.path.exists(p)), None)
+    if text is None:   # older clip: fall back to the YouTube title
+        text = re.sub(r"\s*#shorts\b", "", r.get("title", "GTA 6"), flags=re.I) + "\n\n#gta6 #gaming"
+    seen = []
+
+    def keep(m):   # Instagram counts at most 5 hashtags; drop the rest instead of failing the post
+        t = m.group(2).lower()
+        if t in seen or len(seen) >= MAX_TAGS:
+            return m.group(1)
+        seen.append(t)
+        return m.group(0)
+    text = re.sub(r"(^|\s)#(\w+)", keep, text)
+    text = re.sub(r"[ \t]+\n", "\n", re.sub(r"(?<=\S) {2,}", " ", text)).strip()
+    return text[:MAX_CAPTION]
+
+
+_LEN = {}
+
+
+def video_secs(path):
+    if path not in _LEN:
+        import subprocess
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                             capture_output=True, text=True).stdout.strip()
+        try:
+            _LEN[path] = float(out)
+        except ValueError:
+            _LEN[path] = 0.0
+    return _LEN[path]
+
+
+def due(a):
+    done = ig_posted()
+    now = time.time()
+    rows = []
+    for f, r in yt_posted(a.follow).items():
+        if f in done:
+            continue
+        if a.max_age and now - r["at"] > a.max_age * 3600:
+            continue
+        if now - r["at"] < a.delay * 60:
+            continue
+        video = r.get("uploaded") or f
+        if not os.path.exists(video):
+            continue
+        # this account's resumable upload is rejected ("ProcessingFailedError") above ~43 s (tested 20 Nov): skip, don't retry forever
+        if getattr(a, "max_secs", 0) and video_secs(video) > a.max_secs:
+            continue
+        rows.append({**r, "video": video})
+    return sorted(rows, key=lambda r: r["at"], reverse=True)
+
+
+def recent_posts(hours=24):
+    t = time.time() - hours * 3600
+    return [r for r in ig_posted().values() if r.get("event") in ("done", "publishing") and r.get("t", 0) >= t]
+
+
+# ---------- upload ----------
+
+COVERS = os.path.join(ROOT, "output", "instagram", "covered")
+
+
+def with_cover(video):
+    """Instagram takes a Reel's cover from a frame of the video (an image cover needs a public URL), so burn the
+    big-text cover CLIP.thumb.jpg (what YouTube already uses) onto the very first frame, 1/30 s, and the grid /
+    Reels tab show it. Falls back to the plain video if there is no cover or ffmpeg fails."""
+    import subprocess
+    thumb = os.path.splitext(video)[0] + ".thumb.jpg"
+    if not os.path.exists(thumb):
+        return video
+    os.makedirs(COVERS, exist_ok=True)
+    out = os.path.join(COVERS, os.path.relpath(video, ROOT).replace(os.sep, "_"))
+    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(video):
+        return out
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-t", "1", "-i", thumb, "-filter_complex",
+           "[1:v]scale=1080:1920,format=yuv420p[c];[0:v][c]overlay=enable='lt(n,1)'[v]", "-map", "[v]", "-map", "0:a?",
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy",
+           "-movflags", "+faststart", out]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode or not os.path.exists(out):
+        log(f"⚠️  cover frame failed, posting without it: {r.stderr.strip()[:150]}")
+        return video
+    return out
+
+
+def upload_reel(s, video, caption):
+    import requests
+    c = api("POST", f"{s['ig_user_id']}/media", s["token"], media_type="REELS", upload_type="resumable",
+            caption=caption)
+    cid = c["id"]
+    size = os.path.getsize(video)
+    try:
+        with open(video, "rb") as fh:
+            r = requests.post(c.get("uri") or f"{RUPLOAD}/{cid}", data=fh, timeout=600, headers={
+                "Authorization": f"OAuth {s['token']}", "offset": "0", "file_size": str(size)})
+        ok = r.status_code < 400 and r.json().get("success")
+    except (requests.RequestException, ValueError) as ex:
+        raise RuntimeError(f"upload failed ({type(ex).__name__})") from None
+    if not ok:
+        raise RuntimeError(f"upload failed: {r.status_code} {r.text[:200]}")
+    for _ in range(40):   # ~10 min; Reels usually finish in 30-90 s
+        st = api("GET", cid, s["token"], fields="status_code,status")
+        code = st.get("status_code")
+        if code == "FINISHED":
+            return cid
+        if code in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram processing {code}: {st.get('status')}")
+        time.sleep(15)
+    raise RuntimeError("Instagram still processing after 10 min; container left unpublished")
+
+
+def post_one(r, a):
+    cap = caption_for(r, lang_of(a.follow))
+    rel = os.path.relpath(r["video"], ROOT)
+    if a.dry_run:
+        log(f"[dry-run] would post {rel}\n" + "\n".join("     | " + ln for ln in cap.splitlines()))
+        return True
+    s = secret()
+    log(f"⬆️  {rel}")
+    cid = upload_reel(s, r["video"] if a.no_cover else with_cover(r["video"]), cap)
+    base = {"file": r["file"], "video": r["video"], "streamer": r.get("streamer"), "container": cid, "t": time.time()}
+    append({**base, "event": "publishing"})   # written first: a crash after this never double-posts
+    mid = api("POST", f"{s['ig_user_id']}/media_publish", s["token"], creation_id=cid)["id"]
+    link = api("GET", mid, s["token"], fields="permalink").get("permalink", "")
+    # privacy/at/url/video_id/event keep the posted.jsonl shape crsubmit.py reads
+    append({**base, "event": "done", "media_id": mid, "video_id": mid, "url": link, "privacy": "public",
+            "at": base["t"], "t": time.time()})
+    log(f"✅ {link}")
+    return True
+
+
+def drain(a):
+    """Post at most one clip if pacing allows. Returns seconds until the next allowed post."""
+    recent = recent_posts()
+    if len(recent) >= a.daily_max:
+        return 600
+    last = max((r["t"] for r in recent), default=0)
+    wait = a.gap * 60 - (time.time() - last)
+    if wait > 0 and not a.dry_run:
+        return wait
+    rows = due(a)
+    if not rows:
+        return a.every
+    post_one(rows[0], a)
+    return a.every if a.dry_run else a.gap * 60
+
+
+def cmd_queue(a):
+    rows = due(a)
+    r24 = recent_posts()
+    print(f"posted in last 24 h: {len(r24)}/{a.daily_max} · waiting: {len(rows)}")
+    for r in rows[:15]:
+        print(f"  {time.strftime('%H:%M', time.localtime(r['at']))}  {r.get('streamer', '?'):<16} "
+              f"{os.path.relpath(r['video'], ROOT)}")
+    stuck = [r for r in ig_posted().values() if r.get("event") == "publishing"]
+    for r in stuck:
+        print(f"  ⚠️  unconfirmed publish (check Instagram): {os.path.relpath(r['video'], ROOT)}")
+
+
+def cmd_run(a):
+    if a.dry_run:
+        for r in due(a)[: a.daily_max]:
+            post_one(r, a)
+        return
+    wait = drain(a)
+    if wait > a.every:
+        log(f"next post allowed in {wait / 60:.0f} min")
+
+
+def cmd_watch(a):
+    log(f"watching: Instagram follows YouTube [{a.follow}] · gap {a.gap:g} min · max {a.daily_max}/24 h")
+    if not a.dry_run:
+        secret()
+    while True:
+        try:
+            wait = drain(a)
+        except Exception as ex:   # network drop / API error: never let the watcher die at peak
+            msg = str(ex)
+            if "code 190" in msg:
+                log(f"❌ Instagram token expired/revoked → run `publish_ig.py auth`. Retrying in 10 min. ({msg[:120]})")
+                wait = 600
+            elif "2207042" in msg or "code 9/" in msg:
+                log("⚠️  Instagram's 24 h publishing limit reached; waiting 30 min")
+                wait = 1800
+            else:
+                log(f"⚠️  {msg[:200]} — retrying in 3 min")
+                wait = 180
+        time.sleep(max(a.every, min(wait, 1800)))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["auth", "check", "queue", "run", "watch"])
+    ap.add_argument("--follow", default="en", help="YouTube account whose public posts are mirrored (default en)")
+    ap.add_argument("--gap", type=float, default=20, help="minutes between Instagram posts (default 20)")
+    ap.add_argument("--daily-max", type=int, default=20, help="max posts per rolling 24 h (default 20)")
+    ap.add_argument("--max-age", type=float, default=12, help="only clips YouTube posted in the last N hours (0 = any)")
+    ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
+    ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
+    ap.add_argument("--max-secs", type=float, default=42, help="skip clips longer than N s (this account's uploads fail above ~43 s; 0 = no limit)")
+    ap.add_argument("--no-cover", action="store_true", help="post the clip as is, without the big-text cover frame")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--clipboard", action="store_true", help="auth: take the new-app token from the clipboard, no prompts")
+    a = ap.parse_args()
+    {"auth": cmd_auth, "check": cmd_check, "queue": cmd_queue, "run": cmd_run, "watch": cmd_watch}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
