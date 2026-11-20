@@ -36,18 +36,22 @@ def retitle(f, dry):
     rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
     kit = base + ".kit"
     cut = os.path.join(kit, "cut.mp4") if os.path.exists(os.path.join(kit, "cut.mp4")) else f
+    import topic
+    category = topic.clip_category(f, streamer)
+    lb = topic.label(category) if topic.is_game(category) else ""   # game clips must keep the game name in the title
     tmp = tempfile.mkdtemp(prefix="retitle_")
     try:
         new, rep = titler.write(cut, rj.get("words", []), rj.get("chat", []), streamer or (rj.get("meta") or {}).get("streamer", ""),
-                                tmp, (rj.get("meta") or {}).get("brief"), draft=old)
+                                tmp, (rj.get("meta") or {}).get("brief"), draft=old, category=category)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if rep.get("error") or not new.get("title"):
         return f"failed ({rep.get('error')})"
     print(f"  {os.path.relpath(f, ROOT)}\n    was: {old['title']}\n    now: {new['title']}", flush=True)
     bad = [k for k in titler.FIELDS if PROFANE.search(new.get(k) or "")]
-    if "GTA 6" not in new["title"] or bad:   # the reviewers' rule + the cover shows this text: keep the old one
-        return f"kept old title ({'no GTA 6' if 'GTA 6' not in new['title'] else 'profanity in ' + ', '.join(bad)})"
+    no_game = bool(lb) and lb.lower() not in new["title"].lower()
+    if no_game or bad:   # the reviewers' rule + the cover shows this text: keep the old one
+        return f"kept old title ({'no ' + lb if no_game else 'profanity in ' + ', '.join(bad)})"
     if dry:
         return "dry-run"
     shutil.copy(base + ".txt", base + ".txt.before-retitle2")

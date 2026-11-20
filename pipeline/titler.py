@@ -29,7 +29,9 @@ FIELDS = ("title", "banner", "caption", "pin")
 BIG = ("kai", "cenat", "speed", "ishowspeed", "caseoh")  # fan bases big enough to lead with the name
 DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseOh", "caseoh_": "CaseOh", "xqc": "xQc",
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
-           "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut"}  # folder name -> how a title writes it
+           "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
+           "nickmercs": "NICKMERCS", "tfue": "Tfue", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
+           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69"}  # folder name -> how a title writes it
 
 
 def duration(f):
@@ -83,7 +85,7 @@ def _rules():
         return ""
 
 
-def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected):
+def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category=""):
     name = streamer or "streamer"
     big = any(b in name.lower() for b in BIG)
     name = DISPLAY.get(name.lower(), name)   # 'kaicenat' -> 'Kai Cenat' (the folder name is lowercase)
@@ -93,10 +95,13 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected):
              "only claim what is ALSO in the frames or the transcript below; a VISIBLE event in the frames is enough, "
              "he does not have to say it):\n"
              f"  SETUP: {brief.get('setup', '')}\n  BEAT: {brief.get('beat', '')}\n  WHY IT WORKS: {brief.get('why', '')}\n")
+    import topic
+    lb = topic.label(category)
+    gm = lb and topic.is_game(category)   # game stream: the game name belongs in the title
     return (
-        "You write the upload text for a GTA 6 livestream Short. Our #1 rejection (43 of 114) is TITLE MISMATCH: "
-        "titles that promise something the clip never shows or says (a 'first mission', a helicopter chase, 4 wanted "
-        "stars, a shark, an NPC quitting his job). Reviewers watch the clip and read the transcript, then compare. "
+        f"You write the upload text for a Short from {topic.what(category)}. Our #1 rejection is TITLE MISMATCH: "
+        "titles that promise something the clip never shows or says (a 'first mission', a chase, a boss kill, "
+        "a stranger's reaction that never happens). Reviewers watch the clip and read the transcript, then compare. "
         "Your text must survive that check AND make a stranger want to watch.\n\n"
         f"Streamer: {name}.\n" + look +
         f"TRANSCRIPT OF THE FINAL CLIP (same clock as the frames; speech-to-text, rough):\n\"{tr or '(no speech)'}\"\n\n"
@@ -111,24 +116,29 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected):
         "must be in the VIDEO SCAN / STORY / transcript, worded the same way; never from chat or the brief alone; never "
         "'until this happened' / 'wait for it' payoffs. Leave out details you don't need (a color is only worth "
         "naming when it IS the joke):\n"
-        "- title: max 70 chars, max 1 emoji, and it MUST contain the exact phrase 'GTA 6'. It has to be about "
-        + name + " himself: what HE says, does or gets wrong (his own line, his reaction, his mistake, his claim). "
-        "A generic game event that could sit on any streamer's clip ('GTA 6 car crashes off the highway') is WRONG: "
+        "- title: max 70 chars, max 1 emoji" + (f", and it MUST contain the exact phrase '{lb}'" if gm else "")
+        + ". It has to be about " + name + " himself: what HE says, does or gets wrong (his own line, his reaction, "
+        "his mistake, his claim). A generic event that could sit on any streamer's clip ('car crashes off the "
+        "highway') is WRONG: "
         "it hides who this is and why it is funny (owner 20 Nov: 'not Kai related, too generic, focus on what Kai did "
-        "or said'). Name the person and the human beat, then the game thing only if it fits. NEVER put profanity, "
+        "or said'). Name the person and the human beat, then the game/topic thing only if it fits. NEVER put profanity, "
         "slurs or insults in the title (a quoted f-word is still on the cover): pick a clean line he said, or describe "
         "what he did instead of quoting him. Only claims that are in "
         "what_happens / the transcript. "
         + (f"{name} has a big fan base, so the title STARTS with the name and has NO ' - {name}' ending: "
-           f"'{name} swears he is a good driver in GTA 6 😭', '{name} blames GTA 6 for his own driving 💀', "
-           f"'{name}: \"no matter what I'm always bad at this\" GTA 6 😭' (examples of the SHAPE, never copy their facts). "
-           f"If he says a line: put it in quotes, verbatim, with the name and GTA 6 around it. "
+           f"'{name} swears he is a good driver" + (f" in {lb}" if gm else "") + " 😭', "
+           f"'{name}: \"no matter what I'm always bad at this\"" + (f" {lb}" if gm else "") + " 😭' (examples of the "
+           "SHAPE, never copy their facts). If he says a line: put it in quotes, verbatim, with the name"
+           + (f" and {lb}" if gm else "") + " around it. "
            if big else
-           f"Shape: 'GTA 6' + what he did/said + a short Gen Z punch, then ' - {name}', e.g. "
-           "'GTA 6 had him begging the police for mercy... - xQc' (shape only). If the main_event is a line he says: a "
-           f"half-sentence he really says ending in '...', but 'GTA 6' must still appear, then ' - {name}'. ")
-        + "If you are not sure WHAT the event is, title his reaction ('"
-        + (f"{name} has no words for GTA 6 😭" if big else f"GTA 6 had him speechless 😭 - {name}")
+           (f"Shape: '{lb}' + what he did/said + a short Gen Z punch, then ' - {name}', e.g. "
+            f"'{lb} had him begging for mercy... - {name}' (shape only). If the main_event is a line he says: a "
+            f"half-sentence he really says ending in '...', but '{lb}' must still appear, then ' - {name}'. "
+            if gm else
+            f"Shape: what he did/said (or what happened to him) + a short Gen Z punch, then ' - {name}', e.g. "
+            f"'he did NOT expect that answer 😭 - {name}' (shape only). If the main_event is a line he says: a "
+            f"half-sentence he really says ending in '...', then ' - {name}'. "))
+        + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
         "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"
         "- pin: max 12 words, a side to take / rate it / the question from the post description.\n"
@@ -142,12 +152,17 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected):
 # (story, caption, title, claim check, all 3 reviewers) works from, so they stop disagreeing (xqc 201407: editor+writer
 # said 'pink car', visual reviewer 'purple', blind text reviewer 'white' from his blanket -> rejected).
 
-def scan_prompt(pic, ts, dur, seen=""):
+def scan_prompt(pic, ts, dur, seen="", category=""):
+    import topic
+    main = (f"the GAME ({topic.label(category)} gameplay)" if topic.is_game(category) and topic.label(category) else
+            "the GAME or MAIN VIEW (gameplay, or on IRL / Just Chatting streams the street, guests or the video he "
+            "watches)")
     return (
-        f"Use the Read tool to look at {pic}: 12 frames of a GTA 6 livestream Short, left->right, top row first, at "
-        f"seconds {', '.join(f'{t:.0f}' for t in ts)} of {dur:.0f}s. You only DESCRIBE, you write no titles.\n"
-        "The video is a vertical stack or a layout with the streamer's FACECAM (a real person in a room) and the GAME "
-        "(GTA 6 gameplay). Keep them apart: the person's clothes, blanket, room or lights are FACECAM, never the game.\n"
+        f"Use the Read tool to look at {pic}: 12 frames of a Short from {topic.what(category)}, left->right, top row "
+        f"first, at seconds {', '.join(f'{t:.0f}' for t in ts)} of {dur:.0f}s. You only DESCRIBE, you write no titles.\n"
+        f"The video is a vertical stack or a layout with the streamer's FACECAM (a real person in a room) and {main}. "
+        "Keep them apart: the person's clothes, blanket, room or lights are FACECAM, never the game. (On an IRL stream "
+        "the whole frame may be the camera: then describe the scene.)\n"
         + (f"A reviewer who also watched it said (trust it where your frames are unclear): {seen}\n" if seen else "") +
         "Rules: only what is visible; name a color only when it is unmistakable, otherwise say the object without a "
         "color; no guesses about what happens between frames; if something is unclear say 'unclear'.\n"
@@ -172,11 +187,11 @@ def scan_text(s):
             f"FACECAM (the streamer, not the game): {s.get('facecam', '')}. TIMELINE: {tl}")[:2400]
 
 
-def story_prompt(scan, tr, name, brief, context, seen="", owner=""):
+def story_prompt(scan, tr, name, brief, context, seen="", owner="", category=""):
     b = (f"EDITOR'S NOTE (from before the cut, a hint only): {brief.get('setup', '')} {brief.get('beat', '')} "
          f"{brief.get('why', '')}\n" if brief and brief.get("why") else "")
     return (
-        f"Combine what the video SHOWS with what {name} SAYS into the story of this GTA 6 Short.\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
+        f"Combine what the video SHOWS with what {name} SAYS into the story of this Short ({_topic_what(category)}).\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
         f"VIDEO SCAN (ground truth for everything visible; made first, from the frames):\n{scan or '(no scan)'}\n\n"
         + (f"WHAT THE REVIEWER SAW (ground truth too): {seen}\n\n" if seen else "")
         + f"WHAT HE SAYS (transcript, same clock, rough speech-to-text):\n\"{tr or '(no speech)'}\"\n\n" + b
@@ -191,9 +206,9 @@ def story_prompt(scan, tr, name, brief, context, seen="", owner=""):
         '"best_line": "his single best clean line, verbatim from the transcript, or none"}')
 
 
-def caption_prompt(story, name, owner=""):
+def caption_prompt(story, name, owner="", category=""):
     return (
-        f"Write the POST DESCRIPTION (YouTube/TikTok caption) for this GTA 6 Short of {name}.\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
+        f"Write the POST DESCRIPTION (YouTube/TikTok caption) for this Short of {name} ({_topic_what(category)}).\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
         "STORY (ground truth):\n"
         f"{story}\n\nOne SHORT lowercase line about the main moment (max 15 words, not a retelling) + one question to "
         "farm comments, 1-2 emoji, Gen Z voice, max 160 characters in total. "
@@ -219,7 +234,21 @@ def _usable(d, streamer):
     return bool(t) and len(t) <= 80
 
 
-def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner=""):
+def _topic_what(category):
+    import topic
+    return topic.what(category)
+
+
+def fallback_title(name, big, category=""):
+    """The safe 'his reaction' title when nothing better can be verified."""
+    import topic
+    lb = topic.title_label(category)
+    if big:
+        return f"{name} has no words for {lb} 😭" if lb else f"{name} has no words 😭"
+    return f"{lb} had him speechless 😭 - {name}" if lb else f"he was left speechless 😭 - {name}"
+
+
+def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category=""):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
     draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises."""
     draft = {k: (draft or {}).get(k, "") for k in FIELDS}
@@ -238,7 +267,7 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         scan = {}
         if pic:
             try:
-                scan = _parse(llm.claude_lean(scan_prompt(pic, ts, dur, seen), MODEL, cwd=tmp, timeout=150))
+                scan = _parse(llm.claude_lean(scan_prompt(pic, ts, dur, seen, category), MODEL, cwd=tmp, timeout=150))
                 steps["scan"] = MODEL
             except Exception as e:
                 steps["scan"] = f"failed: {str(e)[:80]}"
@@ -246,7 +275,7 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         rep["on_screen"] = scan.get("on_screen", "")
         # 2. STORY = scan + what he says (text only, free GLM first)
         try:
-            st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner), "story")
+            st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner, category), "story")
         except Exception as e:
             st, steps["story"] = {}, f"failed: {str(e)[:80]}"
         story = str(st.get("story") or "") or rep["scan"] or (f"(no scan) he says: {tr[:600]}" if tr else "")
@@ -254,7 +283,7 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                    human_beat=st.get("human_beat", ""), best_line=st.get("best_line", ""))
         # 3. POST DESCRIPTION from the story
         try:
-            cp, steps["caption"] = _ask_json(caption_prompt(story, name, owner), "caption")
+            cp, steps["caption"] = _ask_json(caption_prompt(story, name, owner, category), "caption")
             if str(cp.get("caption") or "").strip():
                 out["caption"] = str(cp["caption"]).strip().strip('"')
         except Exception as e:
@@ -266,7 +295,8 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                 f"POST DESCRIPTION (step 3): {out['caption']}\n\n")
         try:
             d, steps["title"] = _ask_json(build_prompt(look, tr, ch, streamer, brief, context, dtxt,
-                                                   ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or "")), "title")
+                                                   ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or ""),
+                                                   category), "title")
         except Exception as e:
             d, rep["error"] = {}, str(e)[:200]
         rep["model"] = " > ".join(f"{k}:{v}" for k, v in steps.items())
@@ -289,9 +319,9 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         import titlecheck
         f0 = {"TITLE": out["title"], "BANNER": out["banner"], "PIN": out["pin"]}
         # 20 Nov (visuals first): the editor's frame brief is evidence too, so a visible crash he never names survives
-        f1, vr = titlecheck.verify(f0, tr_cut, brief, seen, streamer, notes=notes)
+        f1, vr = titlecheck.verify(f0, tr_cut, brief, seen, streamer, notes=notes, category=category)
         if vr.get("changed"):  # the rewrite is new text: check it once more before trusting it
-            f2, vr2 = titlecheck.verify(f1, tr_cut, brief, seen, streamer, notes=notes)
+            f2, vr2 = titlecheck.verify(f1, tr_cut, brief, seen, streamer, notes=notes, category=category)
             vr["recheck"] = {"claims": vr2.get("claims"), "changed": vr2.get("changed")}
             bad = [c for c in vr2.get("claims") or [] if not c["ok"]]
             if bad:
@@ -305,13 +335,13 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         if not titlecheck.quote_ok(out["title"], tr_cut):  # misquote ('always gotta push it' was never said)
             fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), streamer)
             vr["misquote"] = out["title"]
-            out["title"] = fb or f"GTA 6 had {streamer or 'him'} speechless 😭 - {streamer or 'streamer'}"
+            out["title"] = fb or fallback_title(streamer or "streamer", False, category)
         rep["verify"] = vr
     except Exception as e:
         rep["verify"] = {"error": str(e)[:200]}
     # never ship an empty title
     who = streamer or "streamer"
-    out["title"] = out["title"] or f"GTA 6 got {who} like 😭 - {who}"
+    out["title"] = out["title"] or fallback_title(who, False, category)
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 
@@ -328,8 +358,9 @@ def main():
     kit = base + ".kit"
     cut = os.path.join(kit, "cut.mp4") if os.path.exists(os.path.join(kit, "cut.mp4")) else f
     tmp = tempfile.mkdtemp(prefix="titler_")
+    import topic
     new, rep = write(cut, rj.get("words", []), rj.get("chat", []), streamer or (rj.get("meta") or {}).get("streamer", ""),
-                     tmp, (rj.get("meta") or {}).get("brief"), draft=old)
+                     tmp, (rj.get("meta") or {}).get("brief"), draft=old, category=topic.clip_category(f, streamer))
     print(json.dumps({"cut": cut, "old": old, "new": new, "report": rep}, indent=1, ensure_ascii=False))
 
 

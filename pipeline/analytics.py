@@ -174,9 +174,9 @@ ROLES = [
     (r"reviewer 2 of 3: TEXT", "Reviewer 2 · text", "run"),
     (r"reviewer 3 of 3: DOES IT MAKE SENSE", "Reviewer 3 · sense", "run"),
     (r"^Reply with exactly: OK", "Health check (preflight)", "run"),
-    (r"^You edit viral GTA stream clips", "Clip writer (title/banner/caption)", "run"),
+    (r"^You edit viral (GTA stream|livestream) clips", "Clip writer (title/banner/caption)", "run"),
     (r"^You write TikTok/Reels hooks", "Hook writer (old version)", "run"),
-    (r"^Translate a viral GTA", "Translator (DE)", "run"),
+    (r"^Translate a viral (GTA|livestream)", "Translator (DE)", "run"),
     (r"hourly learning agent|shorts-learning-loop", "Learning loop (hourly)", "run"),
     (r"sprint-(morning|evening)", "Sprint scheduled task", "build"),
 ]

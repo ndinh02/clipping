@@ -2,7 +2,7 @@
 """Free local thumbnails for finished shorts (no AI image credits), gameplay-first, WCAG-checked.
 
   .venv/bin/python pipeline/thumbs.py output/live              # every short under a folder
-  .venv/bin/python pipeline/thumbs.py clip.mp4 --title "BRO BROKE GTA 6" --alts 2
+  .venv/bin/python pipeline/thumbs.py clip.mp4 --title "BRO BROKE THE GAME" --alts 2
 
 Frame (ffmpeg + numpy only): the game is the hero. Every sampled frame is classified by render_seam layout (its hard edges)
   game  = blurred fill + sharp gameplay band (rows 550-1370)   -> hero source rows 556-1250
@@ -39,7 +39,7 @@ HYPE = set("bro bruh crazy insane broke broken bug bugged glitch lag tpose dead 
 
 # palette (hex RGB). Nothing at 0/255, text colours pass WCAG AA on the scrim.
 TEXT = "FBF6EC"    # warm off-white, easier at night than #FFFFFF
-ACCENT = "FFC24A"  # amber; replaces GTA pink (pink on mid-tones failed 4.5:1)
+ACCENT = "FFC24A"  # amber; replaces the old pink (pink on mid-tones failed 4.5:1)
 INK = "1C1F25"     # stroke / pill / scrim charcoal instead of pure black
 SCRIM = "15181E"
 ALPHAS = (0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.92)
@@ -410,7 +410,7 @@ def main():
             if os.path.exists(base + ".thumb.jpg") and not a.force:
                 continue
             title, streamer = meta(f)
-            title = clean_title(a.title or title or "GTA 6 MOMENT")
+            title = clean_title(a.title or title or "WAIT FOR IT")
             streamer = a.streamer if a.streamer is not None else streamer
             ranked, banner_h = analyse(f, 12 + a.alts)
             # a caption label inside a gameplay hero means the layout guess was wrong: take the next frame

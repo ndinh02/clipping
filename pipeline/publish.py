@@ -7,7 +7,7 @@
   .venv/bin/python pipeline/publish.py run                  # upload everything approved now (paced, see --gap)
   .venv/bin/python pipeline/publish.py watch                # loop forever: pick up new approved clips every 60 s
   .venv/bin/python pipeline/publish.py watch --auto --min-score 60   # no manual review (spoiler risk, see WORKFLOW §4)
-  .venv/bin/python pipeline/publish.py watch --launch       # GTA 6 launch: gap/cap change by time window (schedule.json)
+  .venv/bin/python pipeline/publish.py watch --launch       # event mode: gap/cap change by time window (schedule.json)
   .venv/bin/python pipeline/publish.py mode sleep           # going to bed: auto-post only score ≥ 75, slower pace
   .venv/bin/python pipeline/publish.py mode awake           # back: approved clips only again
   .venv/bin/python pipeline/publish.py status --launch      # current window, cap used, next allowed upload, streak
@@ -52,7 +52,7 @@ ACCOUNTS = {
 ACCOUNT = "en"
 PACIFIC, CET = ZoneInfo("America/Los_Angeles"), ZoneInfo("Europe/Berlin")
 SLEEP = {"auto": True, "min_score": 75, "gap": 35}  # hands-free while you sleep: strict score, slow pace
-# GTA 6 launch, times in CET. A window sets gap (min), cap (uploads per YouTube quota day) and optionally
+# Event schedule (first used for the GTA 6 launch), times in CET. A window sets gap (min), cap (uploads per YouTube quota day) and optionally
 # auto/min_score. Outside every window the command-line --gap/--daily-max apply.
 def _us_peak_days(first, days):
     """After launch day: post in step with the US audience (US = biggest Shorts market, CPM ~3x EU).
@@ -206,7 +206,7 @@ def streamer_link(ch):
 def build_meta(c, lang):
     m = sidecar(c["file"])
     # TITLE = searchable "quote... - Streamer" (render_seam v5); older clips only have the BANNER
-    hook = (m.get("TITLE") or m.get("BANNER") or c.get("hook") or "GTA 6 moment").strip()
+    hook = (m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip()
     tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
     if "shorts" not in [t.lower() for t in tags]:
         tags.append("shorts")
@@ -680,7 +680,7 @@ def main():
     ap.add_argument("--gap", type=float, default=15, help="minutes between uploads (default 15)")
     ap.add_argument("--daily-max", type=int, default=20, help="max uploads per day (default 20)")
     ap.add_argument("--launch", action="store_true",
-                    help="use the GTA 6 launch windows in output/youtube/schedule.json (gap + cap change by time)")
+                    help="use the event windows in output/youtube/schedule.json (gap + cap change by time)")
     ap.add_argument("--max-age", type=float, default=6, help="auto: only clips rendered in the last N hours (0 = any)")
     ap.add_argument("--max-streak", type=int, default=3, help="max uploads in a row from one streamer (0 = off)")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")

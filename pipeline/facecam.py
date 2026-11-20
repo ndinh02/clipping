@@ -77,7 +77,7 @@ def find_panel(imgs, min_score=0.35, contains=None):
 
 
 def minimap(r, W, H):
-    """GTA's minimap is a static bordered box with moving content in the bottom-left corner, exactly what
+    """A game minimap (GTA, most open-world games) is a static bordered box with moving content in the bottom-left corner, exactly what
     find_panel looks for. 18 Nov: xQc clips came out with the minimap where his face should be."""
     return bool(r) and r[0] < 0.06 * W and r[1] >= 0.72 * H and r[2] <= 0.3 * W
 
@@ -85,7 +85,7 @@ def minimap(r, W, H):
 def find_cam(video, t0=0.0, t1=None):
     r, W, H = _find_cam(video, t0, t1)
     if r and W and minimap(r, W, H):
-        return None  # never crop the GTA minimap as the "face"
+        return None  # never crop a minimap as the "face"
     return r
 
 

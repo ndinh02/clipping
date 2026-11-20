@@ -185,7 +185,10 @@ def caption_for(r, lang):
     cands = ([f"{base}.{lang}.ig.txt"] if lang != "en" else []) + [f"{base}.ig.txt"]
     text = next((open(p, encoding="utf-8").read() for p in cands if os.path.exists(p)), None)
     if text is None:   # older clip: fall back to the YouTube title
-        text = re.sub(r"\s*#shorts\b", "", r.get("title", "GTA 6"), flags=re.I) + "\n\n#gta6 #gaming"
+        import topic
+        cat = topic.clip_category(r["file"])
+        tags = " ".join(t for t in (topic.hashtag(cat), topic.broad_tag(cat)) if t)
+        text = re.sub(r"\s*#shorts\b", "", r.get("title", "stream moment"), flags=re.I) + "\n\n" + tags
     seen = []
 
     def keep(m):   # Instagram counts at most 5 hashtags; drop the rest instead of failing the post

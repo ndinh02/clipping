@@ -61,7 +61,8 @@ CLASSES = [
      "GAMEPLAY: the bottom half must be live gameplay; cut out pause/map/settings menus, logo or title screens, "
      "loading and 'NO SIGNAL' screens, and never pick a moment that is mostly menus.", "meta CUT prompt"),
     ("no_gameplay", r"no gta 6 gameplay|no gameplay|gameplay (is )?(missing|tiny)",
-     "Every clip needs visible GTA 6 gameplay; talk-only or capture-card-off clips are not posted.", "review"),
+     "Game streams need visible gameplay; talk-only or capture-card-off clips are not posted. Non-game streams "
+     "(Just Chatting, IRL) need the real scene on screen, never a black or 'be right back' screen.", "review"),
     ("garbled_text", r"garbled|gibberish|junk|whisper|\*laughs\*|\[music\]",
      "CAPTIONS: drop words with foreign-script or broken characters and whisper sound tags; if the speech is "
      "unclear, do not caption it.", "render_seam.transcribe filter"),
@@ -69,7 +70,7 @@ CLASSES = [
      "TRANSLATIONS: DE = full natural German (no English left, no Chinese characters); a shorter simple line "
      "beats a broken long one.", "render_seam.translation_ok"),
     ("dark_night", r"^(?!.*thumbnail).*(\bdark|near-black|nearly black|almost black|\bdim\b|low.light|poorly lit)",
-     "DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay is normal GTA 6 and never a reason "
+     "DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay/IRL footage is normal and never a reason "
      "to reject; only real black video counts (ffmpeg black_s > 3 s).", "review.py soften_dark (not a gate)"),
     ("thumbnail", r"thumbnail.{0,60}(blur|soft|dark|tint|smear|no face|cut-off|empty)",
      "THUMBNAIL quality is never a reason to reject (owner, 18 Nov 23:25): a blurred top half or a menu in the "
@@ -77,7 +78,7 @@ CLASSES = [
     ("incoherent_scenes", r"jumps? (between|from|to)|unrelated|multiple .{0,20}scenes|doesn.t match the gameplay",
      "ONE SCENE: the clip must be one continuous situation; no jumps between unrelated scenes, streamers or games.",
      "meta CUT prompt"),
-    ("spoiler", r"spoiler", "No GTA 6 story spoilers (mission endings, deaths, final twist).", "review"),
+    ("spoiler", r"spoiler", "No game story spoilers (mission endings, deaths, final twist).", "review"),
 ]
 
 
@@ -145,7 +146,7 @@ def distill(force=False):
         return None
     reasons = st["pending"][-8:]
     known = "\n".join(f"- {r}" for _, _, r, _ in CLASSES) + "\n" + "\n".join(f"- {r['rule']}" for r in st["rules"])
-    prompt = ("Our GTA 6 Shorts review gate rejected clips for these reasons, which no existing rule covers:\n"
+    prompt = ("Our livestream Shorts review gate rejected clips for these reasons, which no existing rule covers:\n"
               + "\n".join(f"* {r}" for r in reasons) +
               f"\n\nExisting rules:\n{known}\n\n"
               "Write ONE new rule that would have prevented the most common of these rejections next time, for the "
@@ -198,7 +199,7 @@ def write_rules():
     _atomic(RULES_MD, "\n".join(lines) + "\n")
 
     skill = ["---", "name: clip-quality",
-             "description: Live rules learned from the 3-agent review gate's rejections of GTA 6 Shorts clips. Use "
+             "description: Live rules learned from the 3-agent review gate's rejections of livestream Shorts clips (any game or stream). Use "
              "when cutting clips, writing titles/banners/captions/pins, judging a clip, or tuning render_seam.py / "
              "review.py / facecam.py.", "---", "",
              "# Clip quality: what the reviewers keep rejecting",

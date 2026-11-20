@@ -35,10 +35,12 @@ def evidence(transcript="", brief=None, seen="", notes=""):
     return "\n".join(ev)
 
 
-def prompt(fields, ev, streamer=""):
+def prompt(fields, ev, streamer="", category=""):
+    import topic
+    lb = topic.label(category)
     old = "\n".join(f"{k}: {fields.get(k, '')}" for k in FIELDS)
     return (
-        "You fact-check the upload text of a GTA 6 livestream Short before it is posted. Viewers and reviewers reject "
+        f"You fact-check the upload text of a Short from {topic.what(category)} before it is posted. Viewers and reviewers reject "
         "any text that promises something the clip does not show or say.\n\n" + ev + "\n\nTEXT TO CHECK:\n" + old +
         "\n\nStep 1: list every factual claim in TITLE, BANNER and PIN (events, actions, outcomes, numbers, who did "
         "what, wanted stars, police, crashes, deaths, what an NPC did, 'until...' / 'then this happened' payoffs). "
@@ -49,7 +51,8 @@ def prompt(fields, ev, streamer=""):
         "it; mark it NO only when no frame evidence shows it, or his words contradict it. Opinions and reactions ('insane', 'bro "
         "was not ready', '😭') are not claims. Chat guesses are not evidence.\n"
         "Step 2: rewrite ONLY what holds a NO claim, keeping the same voice and format: Gen Z lowercase banner/pin, "
-        f"TITLE max 70 characters, game-first ('GTA 6 ... - {streamer or 'name'}'), keep the ' - name' ending, max 1 "
+        f"TITLE max 70 characters, " + (f"game-first ('{lb} ... - {streamer or 'name'}'), " if lb and topic.is_game(category) else "")
+        + "keep the ' - name' ending, max 1 "
         "emoji, BANNER max 9 words, PIN max 12 words. If unsure what happened, describe the streamer's reaction "
         "or what he says instead. Lines with only OK claims are copied unchanged.\n"
         "HARD RULES for rewrites (19 Nov, a rewrite invented 'then walks off' and killed the clip):\n"
@@ -75,7 +78,7 @@ def parse(out, fields):
     return new, [{"claim": c, "ok": ok.upper() == "OK", "why": w.strip()} for c, ok, w in claims]
 
 
-def verify(fields, transcript="", brief=None, seen="", streamer="", notes=""):
+def verify(fields, transcript="", brief=None, seen="", streamer="", notes="", category=""):
     """fields: {"TITLE":..., "BANNER":..., "PIN":...}. -> (new fields, report dict). Fails open (old text back)."""
     rep = {"checked": False, "claims": [], "changed": []}
     if not any(fields.get(k) for k in FIELDS):
@@ -83,7 +86,7 @@ def verify(fields, transcript="", brief=None, seen="", streamer="", notes=""):
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from llm import ask
-        out, backend = ask(prompt(fields, evidence(transcript, brief, seen, notes), streamer), 90,
+        out, backend = ask(prompt(fields, evidence(transcript, brief, seen, notes), streamer, category), 90,
                            ok=lambda o: "TITLE:" in (o or "") and "CLAIM" in (o or ""))
     except Exception as e:
         rep["error"] = str(e)[:200]

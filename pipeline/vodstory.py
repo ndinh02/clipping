@@ -23,7 +23,7 @@ PY = os.path.join(ROOT, ".venv", "bin", "python")
 OUT = os.path.join(ROOT, "output", "vod", "stories")
 LOG = os.path.join(ROOT, "output", "vod", "clips.jsonl")   # publish.py / review.py read this
 DONE = os.path.join(OUT, "done.jsonl")
-GERMAN = {"montanablack88", "pietsmiet", "trymacs", "zarbex", "xrohat"}   # DE channel group (live.py --native)
+GERMAN = {"montanablack88", "trymacs", "zarbex"}   # DE channel group (live.py --native)
 PAD_PRE, PAD_POST, WIN_MAX, GAP = 75, 40, 420, 120
 STORY_MIN, STORY_MAX = 28.0, 58.0
 
@@ -72,7 +72,8 @@ def mark(key, **kw):
 
 
 def ended(h, hours=36):
-    """Watchlist streams that are offline now and whose last archive (GTA) started within `hours`."""
+    """Watchlist streams that are offline now and whose last archive started within `hours` (focus-only config:
+    only archives whose title matches the focus, see topic.py)."""
     W = watchlist()
     live = h.live(W)
     ids = h.user_ids(W)
@@ -85,7 +86,8 @@ def ended(h, hours=36):
         if not v:
             continue
         age = (now - dt.datetime.fromisoformat(v["created_at"].replace("Z", "+00:00"))).total_seconds() / 3600
-        if age <= hours and re.search(r"gta|grand theft", v["title"], re.I):
+        import topic
+        if age <= hours and (not topic.ONLY or topic.is_focus(v["title"])):
             out.append(v)
     return out
 
@@ -215,8 +217,8 @@ def loud_peaks(src, length, top=8):
     return sorted(round(p, 1) for p in peaks)
 
 
-PROMPT = """You are the editor of a GTA 6 Shorts channel (Gen Z voice). Below is a {L:.0f}-second stretch of {who}'s
-GTA 6 stream ({lang}). Viewers clipped moments in it (their clip titles + times are strong hints of what popped off).
+PROMPT = """You are the editor of a livestream Shorts channel (Gen Z voice). Below is a {L:.0f}-second stretch of {who}'s
+stream ({lang}). Viewers clipped moments in it (their clip titles + times are strong hints of what popped off).
 
 Build ONE vertical Short made of SEVERAL cuts from this same context: setup -> escalation -> payoff -> reaction.
 It must make sense to a stranger who never saw the stream, and be FUNNY or RAGE BAIT (something that makes people
@@ -239,7 +241,7 @@ TRANSCRIPT (start-end s: text):
 
 Reply with ONLY JSON:
 {{"skip": null, "angle": "funny|ragebait|hype", "story": "one sentence: what happens, setup and payoff",
- "title": "game-first Short title <= 60 chars, ends with ' - {who}'", "beat": <payoff second>,
+ "title": "Short title <= 60 chars (game name first on game streams), ends with ' - {who}'", "beat": <payoff second>,
  "cuts": [[start, end], ...]}}"""
 
 

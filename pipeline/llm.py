@@ -60,7 +60,7 @@ def _zai(prompt, timeout):
 _zai.last = {}
 
 
-LEAN_SYSTEM = ("You are a careful assistant for a GTA 6 Shorts clipping pipeline. When the prompt names image files, "
+LEAN_SYSTEM = ("You are a careful assistant for a livestream Shorts clipping pipeline. When the prompt names image files, "
                "look at them with the Read tool. Follow the reply format in the prompt exactly.")
 
 

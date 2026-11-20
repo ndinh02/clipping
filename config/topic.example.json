@@ -1,0 +1,6 @@
+{
+  "focus": "GTA 6",
+  "match": "grand theft auto vi\\b|\\bgta ?(6|vi)\\b",
+  "tag": "gta6",
+  "only": false
+}

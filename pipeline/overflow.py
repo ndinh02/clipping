@@ -4,8 +4,8 @@
   .venv/bin/python pipeline/overflow.py watch            # every 15 min (run overnight; launch.sh starts it)
   .venv/bin/python pipeline/overflow.py once [--dry-run] # one pass, show what it would render
 
-live.py records only --max 4 streams (MacBook Air + bandwidth). On launch night 10-15 watchlist streamers play
-GTA 6 at once. Their own viewers clip the best moments on Twitch, so the most-viewed clips of the last 3 h ARE the
+live.py records only --max 4 streams (MacBook Air + bandwidth). On a busy night 10-15 watchlist streamers are live
+at once (any game or category; with a focus-only config/topic.json, only focus streams). Their own viewers clip the best moments on Twitch, so the most-viewed clips of the last 3 h ARE the
 chat-picked moments: download (yt-dlp, ~10 s), find the facecam, render with render_seam.py exactly like a live
 clip (nice 15, one at a time, so live renders always win), and log to output/vod/clips.jsonl so publish.py and
 the 3-agent review gate (review.py) treat them like any other clip. Nothing posts without 3/3 approval.
@@ -19,13 +19,13 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from twitch_api import Helix  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import topic  # noqa: E402
 
 PY = os.path.join(ROOT, ".venv", "bin", "python")
 OUT = os.path.join(ROOT, "output", "overflow")
 DONE = os.path.join(OUT, "done.txt")
 LOG = os.path.join(ROOT, "output", "vod", "clips.jsonl")  # publish.py + review.py already read this log
 LIVE_LOGS = os.path.join(ROOT, "output", "live", "logs")
-GTA = "Grand Theft Auto VI"
 # user, 18 Nov: skip anything NSFW. Clip titles are the viewers' words, so this catches most before downloading;
 # the review gate's NSFW rule catches the rest on the frames.
 SEX = re.compile(r"dick|cock|penis|pussy|sex|porn|nsfw|onlyfans|hooker|prostitut|brothel|gooner|goon", re.I)
@@ -92,7 +92,8 @@ def candidates(a):
     h = Helix()
     live = h.live(WATCH)
     rec = recorded()
-    missed = [c for c in WATCH if c in live and live[c]["game_name"] == GTA and c not in rec]
+    missed = [c for c in WATCH if c in live and c not in rec
+              and (not topic.ONLY or topic.is_focus(live[c].get("game_name"), live[c].get("title")))]
     log(f"{len(live)} watchlist streams live, recording {len(rec)}: {', '.join(sorted(rec)) or '-'}; "
         f"overflow candidates: {', '.join(missed) or 'none'}")
     if not missed:
@@ -112,6 +113,7 @@ def candidates(a):
                  and 12 <= x["duration"] <= 62 and x.get("game_id") == live[c]["game_id"]]
         clips.sort(key=lambda x: -x["view_count"])
         for x in clips[: a.per_streamer]:
+            x["_category"] = live[c].get("game_name") or ""
             out.append((c, x, live[c]["viewer_count"]))
     out.sort(key=lambda t: -score_of(t[1]["view_count"], t[2]))
     return out[: a.per_pass]
@@ -138,6 +140,7 @@ def render(c, x, viewers):
     r = subprocess.run(["nice", "-n", "15", PY, os.path.join(HERE, "render_seam.py"), src,
                         "--cam", ",".join(map(str, cam)) if cam else "none", "--start", "0", "--len", f"{dur:.1f}",
                         "--type", "auto", "--hint", "game", "--spike", f"{dur * 0.65:.1f}", "--streamer", c,
+                        "--category", x.get("_category", ""),
                         "--link", f"twitch.tv/{c}", "--out", out, "--kit", os.path.splitext(out)[0] + ".kit",
                         "--context", f"viewers clipped this and titled it: {x.get('title', '')!r} ({x['view_count']} views)"],
                        capture_output=True, text=True)

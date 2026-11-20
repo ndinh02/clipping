@@ -154,7 +154,7 @@ def current_settings():
 def prompt_for(blocks, skips, post, tun, rules):
     sk = "\n".join(f"- {s.get('streamer')}: {str(s.get('skip', ''))[:160]}" for s in skips[-15:]) or "(none)"
     return (
-        "You are the head of post-production for a GTA 6 livestream-clipping pipeline (YouTube Shorts). Clips are "
+        "You are the head of post-production for a livestream-clipping pipeline (any game, Just Chatting, IRL; YouTube Shorts). Clips are "
         "triggered by chat spikes or streamer screams in live recordings (or are viewers' top Twitch clips = "
         "'overflow'), checked by a context gate (a model looks at 10 frames + transcript and must name why it's funny), "
         "cut + titled by a text model, rendered as a 50/50 stack (streamer facecam top, gameplay bottom, one-word "

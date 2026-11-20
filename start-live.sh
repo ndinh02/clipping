@@ -11,8 +11,8 @@ cd "${0:A:h}"
 # Order = priority (research/AUDIENCE.md, 18 Nov): Tier A = big Shorts fan bases, Tier B = big GTA 6 streams,
 # then the German group (max NATIVE_MAX slot, clips go to the DE channel), then the rest. Ludwig: VOD catch-up instead.
 CHANNELS=("$@")
-(( $#CHANNELS )) || CHANNELS=(kaicenat yt:IShowSpeed caseoh_ trymacs montanablack88 zarbex xrohat pietsmiet xqc theburntpeanut typicalgamer lacy jasontheween darkviperau ohnepixel jynxzi zackrawrr plaqueboymax ludwig)
-NATIVE=${NATIVE-trymacs,montanablack88,zarbex,xrohat,pietsmiet}   # German streamers: one slot, always translated
+(( $#CHANNELS )) || CHANNELS=(kaicenat yt:IShowSpeed caseoh_ trymacs montanablack88 zarbex xqc theburntpeanut typicalgamer lacy jasontheween darkviperau ohnepixel nickmercs tfue angryginge13 agent00 zerkaa cohhcarnage hutchmf quin69 plaqueboymax ludwig)
+NATIVE=${NATIVE-trymacs,montanablack88,zarbex}   # German streamers: one slot, always translated
 mkdir -p output/live/logs
 LOG=output/live/logs/live-$(date +%Y%m%d-%H%M).log
 

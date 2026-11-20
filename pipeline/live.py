@@ -4,7 +4,8 @@ and render a Seam-style clip whenever chat explodes.
 
   .venv/bin/python pipeline/live.py ludwig kaicenat xqc yt:IShowSpeed caseoh_ [--max 4] [--minutes 0]
   (plain name = Twitch login, yt:HANDLE = YouTube channel @HANDLE; order = priority)
-  Every 2 min the slot picker records the top --max live channels, GTA 6 streams first.
+  Every 2 min the slot picker records the top --max live channels (any game or category; an optional focus from
+  config/topic.json goes first, see topic.py).
   On a spike the clip is cut at once (before the 4-min buffer rotates), scored, and renders best-first.
 
 Per channel: streamlink -> ffmpeg 6 s segments (last 4 min kept on disk, rest auto-deleted)
@@ -18,6 +19,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from chat import Chat, YTChat, SpikeDetector  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import topic  # noqa: E402
 from score import moment_score, audio_points, MIN_SCORE  # noqa: E402
 from audiospike import AudioSpike  # noqa: E402  (2nd trigger: the streamer's own big reactions)
 
@@ -61,7 +63,7 @@ MAX_LAG = float(os.environ.get("MAX_LAG_MIN", 40)) * 60  # drop moments still un
 # render score bar drops by LATE_DROP, audio moments need almost no chat echo, and the context gate's frames
 # (moment.py: is there a visible setup + beat on screen?) become the real judge.
 # A streamer who is ASLEEP / AFK on stream (Kai keeps the stream running while he sleeps) loses the recording slot
-# to an awake GTA 6 streamer; chat keeps being read, so the slot comes back when he wakes up.
+# to an awake streamer; chat keeps being read, so the slot comes back when he wakes up.
 LATE_H = float(os.environ.get("LATE_H", 10))
 LATE_RATE = float(os.environ.get("LATE_RATE", 0.4))
 LATE_DROP = int(os.environ.get("LATE_DROP", 12))     # score bar 50 -> 38, audio 40 -> 28
@@ -206,11 +208,8 @@ def stream_url(ch):
     return f"https://www.youtube.com/@{name(ch)}/live" if is_yt(ch) else f"twitch.tv/{ch}"
 
 
-GTA6 = re.compile(r"grand theft auto vi\b|\bgta ?(6|vi)\b", re.I)
-
-
 def choose(live, watch, slots, group=(), group_max=0):
-    """GTA 6 streams first, then watchlist order; at most `group_max` channels from `group` (e.g. the German
+    """Focus streams first (config/topic.json, if any), then watchlist order; at most `group_max` channels from `group` (e.g. the German
     streamers for the DE channel), so they get one slot without pushing the English streamers out.
     Asleep/AFK streamers are left out entirely (their stream is live, but nothing happens on it)."""
     live = {c: v for c, v in live.items() if not chan_state(c)["asleep"]}
@@ -228,8 +227,9 @@ def choose(live, watch, slots, group=(), group_max=0):
 
 
 def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None, auds=None):
-    """Every 2 min: which watchlist channels are live, and is it GTA 6? Record the best `slots` of them:
-    GTA 6 streams first, then watchlist order. Twitch via Helix (.env keys); YouTube via yt-dlp.
+    """Every 2 min: which watchlist channels are live, and in which category? Record the best `slots` of them:
+    focus streams first (if a focus is set), then watchlist order. Each live channel's category goes to
+    output/live/streams.json so every clip knows what it is about. Twitch via Helix (.env keys); YouTube via yt-dlp.
     Without working Helix keys every Twitch channel counts as live and the first `slots` are recorded."""
     try:
         from twitch_api import Helix
@@ -238,7 +238,8 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
         helix = None
         log(f"slot picker: no Twitch API ({e}); recording the first {slots} channels in order")
     while True:
-        live = {}  # ch -> (is_gta, what)
+        live = {}  # ch -> (is_focus, what)
+        cats = {}  # channel name -> {category, title}
         info = {}  # ch -> (viewers, started epoch, title) for the fatigue check
         tw = [c for c in watch if not is_yt(c)]
         if tw and not helix:
@@ -250,8 +251,9 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
         if helix and tw:
             try:
                 for login, s in helix.live(tw).items():
-                    gta = bool(GTA6.search(f"{s.get('game_name') or ''} {s.get('title') or ''}"))  # category or title
-                    live[login.lower()] = (gta, f"{s.get('game_name')} {s.get('viewer_count', 0):,}{' GTA6' if gta else ''}")
+                    foc = topic.is_focus(s.get("game_name"), s.get("title"))  # category or title
+                    live[login.lower()] = (foc, f"{s.get('game_name')} {s.get('viewer_count', 0):,}{' ★' + topic.FOCUS if foc else ''}")
+                    cats[login.lower()] = {"category": s.get("game_name") or "", "title": s.get("title") or ""}
                     try:
                         st = datetime.strptime(s["started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
                     except Exception:
@@ -274,7 +276,8 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
                 except subprocess.TimeoutExpired:
                     st, vc, rt, title = ("is_live", "", "", "?") if recs[c].on else ("", "", "", "")  # keep a running slot on a slow check
                 if st == "is_live":
-                    live[c] = (bool(GTA6.search(title)), title[:40])
+                    live[c] = (topic.is_focus(title), title[:40])
+                    cats[name(c).lower()] = {"category": "", "title": title}
                     info[c] = (int(vc) if vc.isdigit() else None, float(rt) if rt.replace(".", "").isdigit() else None, title)
         for c in live:  # who is asleep / deep into a long stream?
             v, st, title = info.get(c, (None, None, ""))
@@ -291,12 +294,17 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
             if was[1]:
                 log(f"[{c}] 💤 asleep/AFK → slot goes to an awake streamer: {s['why']}")
         save_peaks()
+        try:
+            topic.save_streams(cats)
+        except OSError as e:
+            log(f"slot picker: could not save stream categories ({e})")
         for c in watch:
             if c not in live:
                 STATE.pop(c, None)  # offline: next stream starts fresh
                 if dets:
                     dets[c].late = False
-        chosen = choose(live, watch, slots, group, group_max)
+        # focus-only mode (config/topic.json "only"): streams outside the focus never get a slot
+        chosen = choose({c: v for c, v in live.items() if v[0]} if topic.ONLY else live, watch, slots, group, group_max)
         for c in watch:
             recs[c].set(c in chosen, live.get(c, (False, ""))[1])
         time.sleep(every)
@@ -426,7 +434,7 @@ def main():
     jobs = queue.PriorityQueue()  # (-score, seq, ch, ev, src, off, cj): best moment renders first
     seq = iter(range(10 ** 9))
     logf = os.path.join(a.out, "clips.jsonl")
-    log(f"watchlist {', '.join(watch)} → record the top {a.max} live (GTA 6 first) → {a.out}")
+    log(f"watchlist {', '.join(watch)} → record the top {a.max} live" + (f" ({topic.FOCUS} first)" if topic.FOCUS else "") + f" → {a.out}")
     native = {c if is_yt(c) else c.lower() for c in a.native.split(",") if c}
     if native:
         log(f"native-language group (max {a.native_max} slot): {', '.join(sorted(native))}")
@@ -568,6 +576,7 @@ def main():
             r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)) if cam else "none",
                                 "--start", f"{off:.2f}", "--len", str(pre + post_for(ev)), "--type", "auto", "--hint", ev["type"],
                                 "--chat", cj, "--spike", str(pre), "--streamer", name(ch),
+                                "--category", topic.stream_category(name(ch)),
                                 "--link", f"youtube.com/@{name(ch)}" if is_yt(ch) else f"twitch.tv/{ch}", "--out", out]
                                + ["--kit", kit],
                                capture_output=True, text=True)
@@ -645,7 +654,7 @@ def main():
                 zz = sum(1 for m in ev["chat"] if SLEEP_CHAT.search(m))
                 if chan_state(c)["asleep"] or zz >= max(2, 0.2 * len(ev["chat"])):
                     log(f"[{c}] 💤 chat spike is about the streamer sleeping/AFK ({zz} sleep msgs), not cut")
-                    continue  # 19 Nov 10:46: Kai "why tf are we watching him sleep / GTA6 Zzz" spike → score 58 clip
+                    continue  # 19 Nov 10:46: Kai "why tf are we watching him sleep / Zzz" spike → score 58 clip
                 chat_at[c] = [t for t in chat_at[c] if ev["t"] - t < 600] + [ev["t"]]
                 log(f"[{c}] 🔥 chat spike z={ev['z']} x{ev['ratio']} ({ev['type']}) → cutting  |  {' / '.join(ev['chat'][-4:])[:160]}")
                 threading.Thread(target=prepare, args=(c, ev), daemon=True).start()

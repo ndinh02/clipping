@@ -38,6 +38,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (clip list, accounts, sidecars)
 import llm  # noqa: E402
+import topic  # noqa: E402
 import learn  # noqa: E402  (every FAIL -> research/REJECTIONS.md + clip-quality skill)
 
 STATE = os.path.join(ROOT, "output", "youtube")
@@ -236,16 +237,17 @@ def ask_text(prompt, cwd):
     return llm.ask(prompt, timeout=180, ok=ok)
 
 
-RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips GTA 6 livestreams (Kai Cenat, IShowSpeed, "
-         "CaseOh, xQc, German streamers...). Main layout: streamer facecam on TOP half, gameplay on BOTTOM half, one "
+RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestreams of any kind: games, Just "
+         "Chatting, IRL, reactions (Kai Cenat, IShowSpeed, CaseOh, xQc, German streamers...). Main layout: streamer "
+         "facecam on TOP half, gameplay (or the stream's main view) on BOTTOM half, one "
          "ALL-CAPS caption word in a black box on the seam (older clips may instead use full gameplay with a small "
          "facecam, or short cuts to a black screen with chat; those styles are fine if the face and the action are "
          "clearly visible most of the time), short end card ('LIVE NOW', streamer name, 'FOLLOW FOR "
-         "MORE GTA 6'). The facecam half is the streamer's own camera crop and can include their stream overlay or chat box at its "
+         "MORE'). The facecam half is the streamer's own camera crop and can include their stream overlay or chat box at its "
          "top edge: that is normal. The thumbnail is a separate cover (a reaction frame, sometimes with a short headline), "
          "it does not need to match the video layout. Nobody checks the clip after you: if you PASS it, it is posted publicly while the owner sleeps. "
-         "Be strict; when unsure, FAIL. Swearing and GTA violence are fine; slurs, nudity, real-world doxxing, "
-         "self-harm, and big GTA 6 STORY spoilers (main mission endings, character deaths, the final twist) are not.\n"
+         "Be strict; when unsure, FAIL. Swearing and video-game violence are fine; slurs, nudity, real-world doxxing, "
+         "self-harm, and big STORY spoilers of a game (main mission endings, character deaths, the final twist) are not.\n"
          "HARD RULE, NSFW = automatic FAIL, but ONLY for what is SEEN (owner, 18 Nov 23:20): ANY visible nudity or "
          "sexual content, in-game or real, even partly blurred or for one frame: naked characters, topless WOMEN / exposed "
          "female breasts, bare butts or genitals, strip club / pole / private or lap dance scenes, sex scenes or sex acts, sexual "
@@ -283,9 +285,21 @@ CENSORED = (
 _censored = threading.local()
 
 
-def rules():
+def clip_topic(f):
+    """One line telling every reviewer what THIS clip's stream is (its Twitch category from the sidecar)."""
+    cat = topic.clip_category(f) if f else ""
+    if not cat:
+        return "THIS CLIP: stream category unknown; judge it as whatever stream it plainly is.\n"
+    kind = ("a game stream" if topic.is_game(cat) else
+            "a NON-GAME stream: there is no gameplay; the bottom half/main view shows the room, street, guests or what "
+            "the streamer watches, and that is correct")
+    return f"THIS CLIP: from a '{cat}' stream ({kind}).\n"
+
+
+def rules(f=None):
     import render_seam
-    return RULES + (CENSORED if getattr(_censored, "on", False) else "") + render_seam.learned()  # incl. REJECTIONS.md
+    return (RULES + clip_topic(f) + (CENSORED if getattr(_censored, "on", False) else "")
+            + render_seam.learned())  # incl. REJECTIONS.md
 
 
 def visual_agent(f, wdir, sheet, thumb, tech):
@@ -299,13 +313,13 @@ def visual_agent(f, wdir, sheet, thumb, tech):
                      "first); the tall picture on the far right = the thumbnail (the cover image).\n")
         else:
             files += f"Thumbnail (the cover image): {thumb}\n"
-    prompt = (rules() + (NOCAM_NOTE if no_cam(f) else "") +
+    prompt = (rules(f) + (NOCAM_NOTE if no_cam(f) else "") +
               "You are reviewer 1 of 3: VISUALS. Use the Read tool to look at the image(s), once:\n" + files +
               f"ffmpeg facts: {json.dumps(tech)}\n\n"
               "Check: (1) top half shows the streamer's face/body (not a minimap, HUD, empty chair or wrong crop); "
-              "(2) bottom half shows real gameplay, NOT a pause/photo-mode/settings menu, loading screen, blurred or "
+              "(2) bottom half shows real gameplay (or, on a non-game stream, the real scene), NOT a pause/photo-mode/settings menu, loading screen, blurred or "
               "black frame for more than a moment. DARK IS FINE (owner, 20 Nov): night driving, dim streets, red/blue "
-              "tinted or low-light frames are normal GTA 6 and NEVER a FAIL, even when the small frames look very dark; "
+              "tinted or low-light frames are normal gameplay/IRL footage and NEVER a FAIL, even when the small frames look very dark; "
               "'black' only means the ffmpeg number black_s says so (> 3 s), so trust black_s, not how dark the sheet "
               "looks; (3) caption words readable and not cut off or covering a face; "
               "(4) no black/frozen video beyond the end card (black_s > 3 or longest_freeze_s > 4 outside the end card "
@@ -326,7 +340,8 @@ def visual_agent(f, wdir, sheet, thumb, tech):
 def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
     langs = ", ".join(side)
     on = owner_note_of(f)
-    prompt = (rules() + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
+    lb = topic.label(topic.clip_category(f))
+    prompt = (rules(f) + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
               + (f"OWNER'S NOTE (the channel owner watched this clip; trust it about what happens in it): {on}\n\n" if on else "")
               + (f"FACT (from the recording itself, not a claim): this clip is from the stream of '{streamer}'. Crediting "
                  f"'{streamer}' is always correct; names the streamer SAYS (friends, NPCs, other streamers) do not change "
@@ -336,9 +351,10 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
               f"What we SEE in the clip (from the visual reviewer, who looked at the frames):\n{seen}\n\n"
               + "".join(f"--- {l.upper()} upload text (TITLE=video title, CAPTION=description, BANNER=on-video text, "
                         f"PIN=pinned comment, TAGS=hashtags) ---\n{t}\n\n" for l, t in side.items()) +
-              "Check: (1) TITLE <= 70 characters, max 1 emoji, either game-first ('GTA 6 police are insane 😭 - xQc') or a "
-              "half-sentence the streamer says ('Just give me a little time... - Ludwig'); for Kai Cenat, IShowSpeed and "
-              "CaseOh the name may come first ('Kai Cenat vs GTA 6 police 😭'). Speech-to-text is rough, so a quote that "
+              "Check: (1) TITLE <= 70 characters, max 1 emoji, either topic-first (game streams: the game name first, "
+              "e.g. 'Minecraft creepers are evil 😭 - xQc'; non-game streams: what happens, e.g. 'this stranger was not "
+              "ready 😭 - Speed') or a half-sentence the streamer says ('Just give me a little time... - Ludwig'); "
+              "for Kai Cenat, IShowSpeed and CaseOh the name may come first ('Kai Cenat vs the police 😭'). Speech-to-text is rough, so a quote that "
               "is close to what is said counts as real. The title must match what is actually said/happens (no clickbait about things not in the clip); "
               "(1b) VISUALS FIRST (owner, 20 Nov): game EVENTS are proven by the FRAMES, not by the words. Streamers "
               "rarely narrate what happens on screen; they react, joke, reminisce or talk about something else while "
@@ -351,10 +367,11 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
               "different (e.g. title says 'flying physics' but the plane just sits at a dock; title says 'NPCs turned on "
               "him' but he only rides past an NPC), FAIL with a reason starting 'TITLE MISMATCH: the title claims X "
               "but it is not shown; the clip shows Y'; "
-              "(2) spelling and grammar (Gen Z lowercase style is fine), streamer and GTA names spelled right "
-              "(CaseOh, Kai Cenat, IShowSpeed, xQc, Lucia, Jason, Vice City, Leonida); (3) captions: no whisper junk like "
+              "(2) spelling and grammar (Gen Z lowercase style is fine), streamer and game names spelled right "
+              "(CaseOh, Kai Cenat, IShowSpeed, xQc, game titles, places and characters); (3) captions: no whisper junk like "
               "'*LAUGHS*', '[Music]', 'Thank you for watching', repeated garbage, or obviously misheard words; "
-              "(4) no slurs, no story spoilers; (5) TAGS: about 4 hashtags incl. #gta6 (a wrong count is NOT a FAIL); "
+              "(4) no slurs, no story spoilers; (5) TAGS: about 4 hashtags incl. one for the game/topic"
+              + (f" (e.g. {topic.hashtag(topic.clip_category(f))})" if lb else "") + " (a wrong count is NOT a FAIL); "
               f"(6) translated versions ({langs}): natural, correct language, same meaning, not left in English.\n"
               "(7) COHERENCE from the words: the transcript tells one understandable story/moment from start to end, "
               "and the title, banner and caption describe exactly that moment. (8) words are never NSFW (innuendo, "
@@ -393,7 +410,7 @@ def sense_agent(f, wdir, tr, chat, side, row, seen):
               f"against what we see and hear):\n{br}\n") if br else
              "(no editor brief: work out yourself WHY a stranger would care)\n")
     on = owner_note_of(f)
-    prompt = (rules() + (NOCAM_NOTE if no_cam(f) else "")
+    prompt = (rules(f) + (NOCAM_NOTE if no_cam(f) else "")
               + (f"OWNER'S NOTE (the channel owner watched this clip and says it is a genuine good clip; trust it about "
                  f"what happens in it): {on}\n\n" if on else "")
               + "You are reviewer 3 of 3: DOES IT MAKE SENSE AND IS IT WORTH POSTING. A stranger scrolling "
@@ -414,8 +431,8 @@ def sense_agent(f, wdir, tr, chat, side, row, seen):
               f"the normal speed (above 3x = chat is going crazy). Pipeline score {row.get('score')}/100.\n\n"
               f"Upload text:\n{side.get('en', '')}\n\n"
               "Post it only if at least ONE is clearly true: it is funny; rage bait / a hot take people will argue "
-              "about; something big or wild happened (glitch, chaos, crazy NPC, police chase, fail, first look at a GTA 6 "
-              "feature); chat is losing it about something you can see or hear; a story/character moment (no big "
+              "about; something big or wild happened (glitch, chaos, crazy NPC, chase, fail, clutch, a wild IRL "
+              "encounter, first look at a new game feature); chat is losing it about something you can see or hear; a story/character moment (no big "
               "spoiler). AND it must make sense alone: the setup is in the clip, it does not start mid-sentence on "
               "'he/that/it', it does not end before the payoff, and it is not just talking about nothing / waiting / "
               "menus / AFK. Use what we see, what is said, chat and the text together: if they do not add up to one "
@@ -497,7 +514,7 @@ def review(c, censored=False, repaired=False):
             if re.search(r"frame|visibl|shown|on.screen|see |seen|walks?|invent", r):
                 return True
             words_only = re.search(r"mid-sentence|starts mid|ends mid|unfinished|cut off mid|slur|gta 6'|'gta 6|"
-                                   r"lacks .{0,30}gta|nsfw|misheard|garbl|broken words|streamer name|self-harm", r)
+                                   r"lacks .{0,30}(gta|game)|nsfw|misheard|garbl|broken words|streamer name|self-harm", r)
             return bool(re.search(r"claim|confirm|payoff|title|banner|caption|transcript|audio|said|says|heard|"
                                   r"reminisc|match|crash|chase|glitch|fight|police|happen", r)) and not words_only
         dead = [k for k in ("text", "sense") if not v[k]["pass"] and not v[k].get("error") and unsavable(k)
@@ -528,7 +545,7 @@ TRANSLATION_ONLY = re.compile(r"^(?!.*(TITLE MISMATCH|INCOHERENT|NSFW|caption|tr
 
 DARK = re.compile(r"\b(dark|darker|near-black|nearly black|almost black|dim|low.light|night|poorly lit|unlit|murky)\b", re.I)
 OTHER_VISUAL = re.compile(r"menu|loading|face|facecam|layout|nsfw|nud|frozen|freeze|silen|audio|resolution|unrelated|"
-                          r"jump|bodycam|real-world|not gta|chat-only|blur", re.I)
+                          r"jump|bodycam|real-world|not gta|not gameplay|chat-only|blur", re.I)
 
 
 def soften_dark(v, tech):
@@ -636,7 +653,7 @@ def recut_window(rec, f, owner=""):
     why = "\n".join(f"- {x}: {vs[x].get('reason', '')}" for x in vs if not vs[x].get("pass")) or "(none)"
     seen = vs.get("visual", {}).get("what_happens", "")
     brief = (kit.get("meta") or {}).get("brief") or {}
-    prompt = ("A GTA 6 Short was rejected by reviewers. You can't add footage, only keep ONE continuous part of the "
+    prompt = ("A livestream Short was rejected by reviewers. You can't add footage, only keep ONE continuous part of the "
               f"existing {kit['dur']:.1f} s clip. "
               + (f"THE CHANNEL OWNER'S NOTE (top priority, follow it): {owner}\n" if owner else "")
               + f"Reviewer complaints:\n{why}\nWhat the visual reviewer saw (12 frames "
@@ -876,7 +893,8 @@ def retitle(c, rec, tr, owner=""):
         draft = {k: (re.search(rf"^{k.upper()}:\s*(.+)$", old, re.M) or [None, ""])[1].strip() for k in titler.FIELDS}
         tmp = tempfile.mkdtemp(prefix="retitle_")
         fields, rep = titler.write(cut, rj.get("words") or [], rj.get("chat") or [], streamer, tmp,
-                                   brief=(rj.get("meta") or {}).get("brief"), draft=draft, rejected=why, seen=seen, owner=owner)
+                                   brief=(rj.get("meta") or {}).get("brief"), draft=draft, rejected=why, seen=seen, owner=owner,
+                                   category=topic.clip_category(f, streamer))
         shutil.rmtree(tmp, ignore_errors=True)
         backend = rep.get("model") or "?"
         if rep.get("error") and fields == draft:

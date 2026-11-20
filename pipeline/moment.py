@@ -38,22 +38,23 @@ MIN_SCORE = _min_score()
 SKIP_EXIT = 3  # render_seam exit code for "understood, not worth a clip" (live/overflow/vod log it as a skip)
 
 FUNNY = (
-    "What makes a GTA stream moment work for strangers on Shorts (use this to judge WHY):\n"
+    "What makes a stream moment work for strangers on Shorts (games, Just Chatting, IRL; use this to judge WHY):\n"
     "- a clear CONTRAST between what he expected/said and what happened (says 'I got this' -> instantly crashes; "
     "calls the cops friendly -> gets shot)\n"
-    "- the game doing something absurd (NPC logic, physics, ragdoll, a glitch, an NPC line that roasts him)\n"
+    "- the game doing something absurd (NPC logic, physics, ragdoll, a glitch, an NPC line that roasts him), or on "
+    "IRL / Just Chatting streams the world doing it (a stranger, a guest, a fall, a reveal, a video he reacts to)\n"
     "- a big overreaction to something small, or zero reaction to something huge\n"
     "- a fail he caused himself, a rage moment, a scream/jump scare with its cause visible\n"
     "- a hot take or story with a punchline he actually delivers inside the window\n"
     "- a SPOKEN moment (fix 2, 19 Nov): a roast, rant, scream, hot take or one-liner he SAYS while his facecam shows "
-    "the reaction IS a beat, even if the gameplay frames show nothing special. Our Shorts put his face on top, so "
+    "the reaction IS a beat, even if the gameplay/scene frames show nothing special. Our Shorts put his face on top, so "
     "his reaction is half of every clip. Score it like any other beat.\n"
     "- the speech-to-text is ROUGH (shouting, music, German): judge the gist, never skip just because some words "
     "are garbled; the final captions are transcribed again with a better model.\n"
     "A self-explaining beat (a crash, fail, NPC madness, physics) does NOT need the mission backstory: a stranger "
     "gets 'he was bragging, then crashed' without knowing the mission. Don't mark those down for missing lore.\n"
     "NOT a moment (SKIP): chat spamming CAP / L / W / directions / emotes / a donation or sub train / an inside joke "
-    "nobody outside the stream gets; calm driving, browsing menus or the map, a loading/NO SIGNAL screen, him reading "
+    "nobody outside the stream gets; calm driving/walking, browsing menus or the map, a loading/NO SIGNAL screen, him reading "
     "chat or talking about nothing; the payoff happening after the window ends; ANY visible nudity, strip club, lap/pole dance or sex scene in the frames.\n")
 
 
@@ -100,24 +101,25 @@ def _claude(prompt, cwd, timeout=150):
     return claude_lean(prompt, MODEL, cwd=cwd, timeout=timeout)
 
 
-def understand(src, start, length, words, chat, spike, moment, streamer, tmp, context="", rules=""):
+def understand(src, start, length, words, chat, spike, moment, streamer, tmp, context="", rules="", category=""):
     """The brief dict (see module doc). Never raises: on model failure returns {"verdict": "CLIP", "error": ...} so a
     model outage falls back to the old flow (the review gate after it is fail-closed anyway)."""
     lo, hi = max(0.0, moment - 40), min(length, moment + 25)  # +25: payoffs landed past +18 ("window edge")
     sheet, ts = frames(src, start, lo, hi, moment, tmp)
     tr = " ".join(f"[{w['s']:.0f}s] {w['w']}" if i % 6 == 0 else w["w"] for i, w in enumerate(words))[:4000]
     ch = " | ".join(f"[{m[0]:.0f}s] {m[3]}" for m in chat)[-2200:]
-    look = (f"Use the Read tool to look at {sheet}: 15 frames of the stream (full stream picture: gameplay + facecam), "
+    look = (f"Use the Read tool to look at {sheet}: 15 frames of the stream (full stream picture: gameplay or scene + facecam), "
             f"left->right, top row first, taken at seconds {', '.join(f'{t:.0f}' for t in ts)} (the last 11 are dense "
             "around the beat). They are SAMPLES: a crash or hit can fall between two frames; if the frames before/after "
             "plus his words or chat clearly confirm it, count it as visible.\n" if sheet else
             "(no frames available: judge from transcript and chat only, and say visible=false unless the beat is said plainly)\n")
     prompt = (
-        "You are the senior editor of a GTA 6 Shorts channel. Our last 56 clips were 55x rejected because we clipped "
+        "You are the senior editor of a livestream Shorts channel (any game, Just Chatting, IRL). Our last 56 clips were 55x rejected because we clipped "
         "whatever chat spammed, without understanding the moment, and wrote titles about things that never happened. "
         "Your job: UNDERSTAND this moment like a human before we spend anything on it. Be honest both ways: posting "
         "trash hurts, but yesterday this gate skipped 143 of 145 moments and we posted 3 clips all day, so skipping a "
         "real moment hurts just as much. Reviewers check the rendered clip after you.\n\n"
+        + (f"Stream category: {category}.\n" if category else "") +
         f"Streamer: {streamer or '?'}. Window: 0-{length:.0f}s. The loudest beat is ~{moment:.0f}s, chat spiked at "
         f"{spike if spike is not None else moment:.0f}s (chat reacts 2-15 s late).\n"
         + (f"Extra context: {context}\n" if context else "")

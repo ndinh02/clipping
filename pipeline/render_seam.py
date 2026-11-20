@@ -23,7 +23,7 @@ W, H = 1080, 1920
 SEAM = 960
 MODEL = os.environ.get("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")  # fix 3 (19 Nov): small garbled 26 clips + 36 gate skips
 STOP = set("the a an and or but so to of in on at it is i you he she we they this that was be are for with my me your just like oh yeah okay".split())
-PINK = "&HA34FFF&"  # GTA-6 pink #FF4FA3 in ASS BGR (chat names only; captions are white/grey since 18 Nov)
+PINK = "&HA34FFF&"  # pink #FF4FA3 in ASS BGR (chat names only; captions are white/grey since 18 Nov)
 GREY = "&H9A9A9A&"  # caption words not spoken yet
 HYPE = set("bro bruh what why how crazy insane broke broken bug bugged glitch lag lagging tpose dead dying never always nobody everyone literally actually seriously wait stop help police cops money game rockstar".split())
 NAME_COLORS = ["#FFD24A", "#3FD0C9", "#F0A63A", "#8AB4FF", "#7CDB6E", "#FF7A59", "#C792EA"]
@@ -34,8 +34,8 @@ LABEL_Y = {"stack": SEAM, "split": SEAM, "cam": 1250, "game": 1390, "full": 1500
 EMPH_Y = {"split": 1720, "punch": 1340, "cam": 1400, "camchat": 820}
 
 LANGS = {  # translated channel versions (EN + DE only)
-    "en": {"name": "English", "live": "● LIVE NOW", "follow": "FOLLOW FOR MORE GTA 6", "mono": "Departure Mono", "serif": "Instrument Serif", "cond": "DIN Condensed"},
-    "de": {"name": "German", "live": "● JETZT LIVE", "follow": "FOLG FÜR MEHR GTA 6", "mono": "Departure Mono", "serif": "Instrument Serif", "cond": "DIN Condensed"},
+    "en": {"name": "English", "live": "● LIVE NOW", "follow": "FOLLOW FOR MORE", "mono": "Departure Mono", "serif": "Instrument Serif", "cond": "DIN Condensed"},
+    "de": {"name": "German", "live": "● JETZT LIVE", "follow": "FOLG FÜR MEHR", "mono": "Departure Mono", "serif": "Instrument Serif", "cond": "DIN Condensed"},
 }
 
 
@@ -99,14 +99,17 @@ def keep_segments(words, lo, hi, pad=0.08, gap=0.30):
     return segs or [[lo, hi]]
 
 
-def drop_black(src, start, length, segs):
-    """Cut loading screens / black stretches (> 0.4 s) out of the keep segments."""
+def drop_black(src, start, length, segs, keep=None):
+    """Cut loading screens / black stretches (> 0.4 s) out of the keep segments. `keep` = (a, b): never cut there
+    (moment .. reaction floor: a death fade-to-black is part of the payoff)."""
     log = subprocess.run(["ffmpeg", "-v", "info", "-ss", str(start), "-t", str(length), "-i", src, "-an",
                           "-vf", "scale=320:-2,blackdetect=d=0.4:pix_th=0.12", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
     blacks = [(float(m.group(1)) + 0.15, float(m.group(2)) - 0.15)
               for m in re.finditer(r"black_start:([\d.]+) black_end:([\d.]+)", log)]
     for bs, be in blacks:
+        if keep and bs < keep[1] and be > keep[0]:
+            continue
         out = []
         for s0, e0 in segs:
             if be <= s0 or bs >= e0:
@@ -117,7 +120,7 @@ def drop_black(src, start, length, segs):
     return segs
 
 
-def clean_edges(src, start, segs, words, moment, cam=None, sw=1920, sh_=1080, fps=4, min_keep=10.0):
+def clean_edges(src, start, segs, words, moment, cam=None, sw=1920, sh_=1080, fps=4, min_keep=10.0, floor=None):
     """Post-mortem 18 Nov 23:31: clips opened or ended on near-black night/stealth stretches, pause/map/radio-wheel
     screens and blurred transitions. Drops LEADING / TRAILING stretches where the gameplay (facecam box and always-black
     letterbox bars masked out) is near-black (mean luma < 12), blurred (sharpness < 25 % of the clip median) or a
@@ -164,7 +167,10 @@ def clean_edges(src, start, segs, words, moment, cam=None, sw=1920, sh_=1080, fp
             nb = min(nb, done[-1] + 0.3)
         elif spoken:
             nb = min(nb, spoken[-1] + 0.3)
-    out = [[float(max(s, na)), float(min(e, nb))] for s, e in segs if e > na and s < nb]
+    if floor is not None:  # reaction floor: crash/death frames are blurred or dark, but they ARE the payoff
+        nb = max(nb, min(b0, floor))
+        cut_tail = nb < b0 - 0.3
+    out =[[float(max(s, na)), float(min(e, nb))] for s, e in segs if e > na and s < nb]
     out = [s for s in out if s[1] - s[0] > 0.05]
     kept = sum(e - s for s, e in out)
     why = lambda m: f"{int(dark[m].sum())} dark/{int(blur[m].sum())} blurred/{int(menu[m].sum())} menu frames"
@@ -221,6 +227,42 @@ def find_moment(env, spike, length):
     return (a + int(np.argmax(sm[a:b]))) / 10
 
 
+# REACTION FLOOR (20 Nov, user: "payoff reaction also got cut off too soon"). find_moment() lands on his loudest
+# half-second, which is usually the START of the reaction, and every cut step only kept 1-4 s after it. The floor is
+# where his audio energy is back at its pre-moment baseline + REACT_PAD, never earlier than moment + REACT_MIN.
+# No cut step (model END, silence trim, edge trim, fixed fallback windows) may end the clip before it; length over
+# a Short is taken from the OLDEST setup by cap_segments(), so extra context still comes from an earlier start.
+REACT_MIN, REACT_PAD, REACT_MAX = 6.0, 1.5, 20.0
+
+
+def reaction_end(env, moment, length, calm_s=1.0, over_db=3.0, max_after=REACT_MAX):
+    """Window second where the reaction after `moment` has died down: the 1 s-smoothed audio level stays within
+    `over_db` of the pre-moment baseline (median of moment-25 .. moment-3) for `calm_s`. Searched up to moment +
+    max_after; never calms -> that cap (a long laughing fit keeps the whole search span)."""
+    env = np.asarray(env, np.float32)
+    n = len(env)
+    m = int(moment * 10)
+    if n < 20 or m >= n - 1:
+        return min(length, moment)
+    db = 20 * np.log10(np.convolve(env, np.ones(10) / 10, mode="same") + 1e-6)
+    pre = db[max(0, m - 250): max(1, m - 30)]
+    base = float(np.median(pre)) if len(pre) >= 10 else float(np.percentile(db, 30))
+    calm = db <= base + over_db
+    need, i0, i1 = int(calm_s * 10), m + 10, min(n, int((moment + max_after) * 10))
+    run = 0
+    for i in range(i0, i1):
+        run = run + 1 if calm[i] else 0
+        if run >= need:
+            return min(length, (i - need + 1) / 10)
+    return min(length, i1 / 10)
+
+
+def reaction_floor(env, moment, length):
+    """-> (floor, reaction_end): the earliest second any cut may end on (window clock)."""
+    re_ = reaction_end(env, moment, length)
+    return min(length, max(moment + REACT_MIN, re_ + REACT_PAD)), re_
+
+
 def learned(limit=2500):
     """research/LEARNED.md: lessons the hourly learning agent distilled from Shorts that are working right now."""
     p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "research", "LEARNED.md")
@@ -246,7 +288,7 @@ def learned(limit=2500):
     return out
 
 
-def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad=False, brief=None):
+def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad=False, brief=None, category=""):
     """One small-model call (z.ai GLM via `claudia`, Claude Haiku as backup; see llm.py): type, banner, caption.
     brief: the context gate's understanding of the moment (moment.py), which saw the frames; it is ground truth."""
     tr = " ".join(f"[{w['s']:.1f}s]{w['w']}" if i % 4 == 0 else w["w"] for i, w in enumerate(words))[:2600]
@@ -264,19 +306,24 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
               "TITLE, BANNER, CAPTION and PIN must be about THIS beat and THIS reason it works (the contrast / "
               "absurdity / fail named in WHY IT WORKS), using only SETUP and BEAT facts. Never mention anything that is "
               "not in the brief or plainly said. The CUT must hold the whole SETUP and end after the BEAT's reaction.\n\n")
+    import topic
+    lb, gtag, btag = topic.label(category), topic.hashtag(category), topic.broad_tag(category)
+    stag = f"#{re.sub(r'[^A-Za-z0-9_]', '', streamer) or 'streamer'}"
     prompt = (
-        "You edit viral GTA stream clips (TikTok/Reels/Shorts) in Gen Z / Gen Alpha voice.\n"
+        "You edit viral livestream clips (TikTok/Reels/Shorts) in Gen Z / Gen Alpha voice.\n"
+        f"Stream: {topic.what(category)}" + (f" (Twitch category: {category})" if category else "") + ".\n"
         f"Streamer: {streamer}. Something happened around {moment:.0f}s; chat exploded at {spike or moment:.0f}s.\n"
         + bt +
         f"Streamer transcript with times: \"{tr}\"\nLive chat with times: \"{ch}\"\n\n"
-        "1) TYPE: 'game' if the moment is caused by the game (bug, lag, T-pose, crash, glitch, jump scare, chaos, fail, "
-        "crazy NPC or story dialogue, wild driving). 'talk' if it's the streamer saying something funny/intriguing/"
-        "controversial that isn't about what just happened in the game.\n"
+        "1) TYPE: 'game' if the moment is caused by what is on screen: the game (bug, lag, glitch, jump scare, chaos, "
+        "fail, clutch, crazy NPC or story dialogue) or, on IRL / Just Chatting streams, something that happens (a "
+        "stranger, a fall, a reveal, a guest, a reaction to a video). 'talk' if it's the streamer saying something "
+        "funny/intriguing/controversial that isn't about what just happened on screen.\n"
         "TRUTH RULE (most common reviewer rejection): you only get the transcript and chat, you CANNOT see the video. "
         "BANNER, CAPTION, TITLE and PIN may only describe what the streamer actually SAYS between START and END (or what "
         "chat clearly confirms happens on screen). Never invent an event (fight, chase, crash, misclick, flight, stunt, "
-        "what an NPC did) and never promise an off-screen payoff ('until this happened', 'then this happened', 'what "
-        "stopped him'). If unsure what happened in the game, write about the streamer's reaction. Jokes, innuendo and "
+        "what an NPC or a person did) and never promise an off-screen payoff ('until this happened', 'then this happened', "
+        "'what stopped him'). If unsure what happened on screen, write about the streamer's reaction. Jokes, innuendo and "
         "slang are fine (only visible nudity is banned, and that is checked on the video).\n"
         "2) BANNER: the text pinned on top for the whole clip. Max 9 words. Build CURIOSITY about what's about to "
         "happen or what he's trying to do (only things the transcript shows happen), but NEVER reveal the result (e.g. 'he had no idea what was in that tunnel', "
@@ -284,17 +331,11 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         "Chat is the writers' room: if chat coined a funny phrase or nickname for this moment (e.g. 'GG cam', "
         "'new meme template just dropped', a pun on the streamer's name), reuse it.\n"
         "3) CAPTION: one lowercase line + one question to farm comments, 1-2 emoji.\n"
-        "4) TAGS: exactly 4 hashtags, in this order. #gta6 is flooded on launch week, so the niche tags do the work: "
-        f"#{re.sub(r'[^A-Za-z0-9_]', '', streamer) or 'streamer'} (the streamer), then ONE tag for what happens in this exact "
-        "moment (e.g. #gta6glitch #gta6npc #gta6police #gta6funny #gta6fail #gta6cars #gta6physics), then #gta6, "
-        "then one broad tag (#gaming or #twitch). Never #fyp or #viral.\n"
-        "5) TITLE: Shorts title, max 70 characters, GAME FIRST: people search and scroll for GTA 6 itself, far less for "
-        "streamers (research/AUDIENCE.md). TYPE game: start with 'GTA 6' + the game thing in words people search (police, "
-        "NPC, physics, cars, wanted level, map, first mission, graphics), then a Gen Z punch, then ' - ' and the streamer's "
-        "name, e.g. 'GTA 6 police are actually insane 😭 - xQc', 'GTA 6 NPCs remember everything... - CaseOh'. "
-        "TYPE talk: a half-sentence the streamer actually says, ending in '...', then ' - ' and the name, e.g. "
-        "'Just give me a little time... - Ludwig'. Only for Kai Cenat, IShowSpeed and CaseOh (huge fan bases) may the "
-        "name come first: 'Kai Cenat vs GTA 6 police 😭'. Max 1 emoji, no story spoilers.\n"
+        f"4) TAGS: exactly 4 hashtags, in this order: {stag} (the streamer), then ONE niche tag for what happens in "
+        "this exact moment" + (f" (e.g. {gtag}glitch {gtag}funny {gtag}fail)" if gtag else " (e.g. #irlfail #funnystream)")
+        + (f", then {gtag}" if gtag else ", then one more topic tag") + f", then {btag}. Never #fyp or #viral.\n"
+        "5) TITLE: Shorts title, max 70 characters. " + topic.title_shape(category, streamer or "name") +
+        " Max 1 emoji, no story spoilers.\n"
         "6) PIN: our own pinned comment for YouTube. YouTube viewers weren't in the stream, so they're outsiders: give "
         "them a side to take or something to answer (a 'who's wrong here', a 'rate this 1-10', or the question from the "
         "clip left unanswered). Max 12 words, lowercase, max 1 emoji.\n"
@@ -313,8 +354,8 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         "   - END right after the reaction lands, on a finished sentence. Fix missing context by starting EARLIER, "
         "never by cutting the payoff or reaction short.\n"
         "8) FIXES: words the speech-to-text clearly misheard in the transcript, only NAMES and TERMS (streamer names, "
-        "GTA 6 places/characters like Lucia, Jason, Vice City, Leonida, slang, other games), as wrong>right pairs, comma "
-        "separated, the wrong side one word exactly as it appears, e.g. 'fortnight>Fortnite, lucha>Lucia'. Never change "
+        f"{'places/characters of ' + lb if lb else 'game'} names, slang, other games), as wrong>right pairs, comma "
+        "separated, the wrong side one word exactly as it appears, e.g. 'fortnight>Fortnite'. Never change "
         "normal words. 'none' if nothing.\n"
         "9) FX: the red full-screen flash effect, used ONLY for: 'shock' = a sudden big beat (jump scare, crash, "
         "explosion, getting shot/killed, a scream or gasp, an unbelievable reveal); 'bruh' = a fail or dumb beat (someone "
@@ -326,7 +367,7 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         "Reply exactly 11 lines:\nTYPE: game|talk\nBANNER: ...\nCAPTION: ...\nTAGS: ...\nTITLE: ...\nPIN: ...\n"
         "START: <seconds>\nEND: <seconds>\nFIXES: ...\nFX: shock|bruh|none\nFXAT: <seconds>|none")
     meta = {"type": hint if hint in ("talk", "game") else "game", "banner": "", "caption": "", "tags": "", "title": "", "pin": "",
-            "start": "", "end": "", "fixes": "", "fx": "none", "fxat": ""}
+            "start": "", "end": "", "fixes": "", "fx": "none", "fxat": "", "game": category or ""}
     if bt:
         meta["brief"] = {k: brief.get(k) for k in ("setup", "beat", "why", "chat_about", "score", "start", "end", "model")}
     try:
@@ -342,9 +383,10 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         print(f"claude meta failed ({e}); using hint {hint}", flush=True)
     # both LLMs down (rate limit, outage): never upload an empty or generic title
     who = streamer or "streamer"
-    meta["title"] = meta["title"] or f"GTA 6 got {who} like 😭 - {who}"
-    meta["tags"] = meta["tags"] or f"#{re.sub(r'[^A-Za-z0-9_]', '', who)} #gta6funny #gta6 #twitch"
-    meta["caption"] = meta["caption"] or f"{who} in gta 6 💀 what would you do?"
+    tl = topic.title_label(category)
+    meta["title"] = meta["title"] or (f"{tl} got {who} like 😭 - {who}" if tl else f"{who} was NOT ready 😭 - {who}")
+    meta["tags"] = meta["tags"] or " ".join(t for t in (stag, gtag + "funny" if gtag else "#funnystream", gtag, btag) if t)
+    meta["caption"] = meta["caption"] or (f"{who} in {tl.lower()} 💀 what would you do?" if tl else f"{who} 💀 what would you do?")
     if ad:  # paid campaign clip = advertising: label it (UWG §5a, platform branded-content rules)
         meta["caption"] = f"{AD_LABEL} {meta['caption']}".strip()
     write_sidecar(out_txt, meta, streamer, link, ad)
@@ -407,7 +449,7 @@ def quiet_spans(src, start, lo, hi, db=-40, min_s=1.0):
     return [(lo + a, lo + b) for a, b in zip(st, en)]
 
 
-def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25):
+def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25, floor=None):
     """Cut dead air so a long, context-rich window still plays tight, without losing what makes it make sense.
     Talk: gaps > 2 s without a word (shortened to ~0.8 s; shorter pauses are the natural rhythm, kept).
     Game: stretches where the AUDIO is quiet (< -40 dB for > 1 s), so engines, shots and screams stay.
@@ -423,7 +465,7 @@ def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25):
             segs.append([cur, hi])
     else:
         segs = keep_segments([w for w in words if lo <= w["s"] < hi], lo, hi, pad=0.4, gap=2.0)
-    p0, p1 = max(lo, moment - 3), min(hi, moment + 4)
+    p0, p1 = max(lo, moment - 3), min(hi, max(moment + 4, floor or 0))  # moment .. reaction floor never cut
     merged = []
     for s_, e_ in sorted(segs + [[p0, p1]]):
         if merged and s_ <= merged[-1][1] + 0.05:
@@ -472,22 +514,27 @@ def snap_to_words(start, end, words, length, search=1.5, max_lead=0.35, max_tail
     return max(0.0, start), min(length, end)
 
 
-def ai_cut(meta, words, moment, length, kind):
-    """(lo, hi) from the LLM's START/END, snapped and sanity-checked, or None to use the fixed window."""
+def ai_cut(meta, words, moment, length, kind, floor=None):
+    """(lo, hi) from the LLM's START/END, snapped and sanity-checked, or None to use the fixed window.
+    An END before the reaction floor is moved out to it (then onto a finished sentence), not rejected."""
     try:
         s = float(re.sub(r"[^\d.]", "", meta.get("start", "")))
         e = float(re.sub(r"[^\d.]", "", meta.get("end", "")))
     except ValueError:
         return None, "no START/END"
     lo, hi = snap_to_words(s, e, words, length)
-    # must hold the moment and some reaction; game moments need a little more after (the crash, then the scream)
-    if lo > moment - 1.0 or hi < moment + (2.0 if kind == "game" else 1.0):
+    if lo > moment - 1.0 or hi < moment:
         return None, f"{s:.1f}-{e:.1f} misses the moment {moment:.1f}"
     top = CUT_MAX_TALK if kind != "game" else CUT_MAX
-    if not CUT_MIN <= hi - lo <= top + 2:
+    if not CUT_MIN <= hi - lo <= top + 2 and not (floor and hi < floor and CUT_MIN <= floor - lo <= top + 2):
         return None, f"{s:.1f}-{e:.1f} is {e - s:.0f} s"
-    hi2 = finish_sentence(hi, words, min(length, lo + top + 4))
-    note = f" (+{hi2 - hi:.1f}s to finish the sentence)" if hi2 > hi + 0.05 else ""
+    # must hold the moment AND the whole reaction (the old guard only asked for moment + 2 s)
+    hold = max(moment + (2.0 if kind == "game" else 1.0), floor or 0)
+    ext = hold - hi if hi < hold else 0.0
+    hi = min(length, max(hi, hold))
+    hi2 = finish_sentence(hi, words, min(length, max(lo + top + 4, hi + 4)))
+    note = (f" (+{ext:.1f}s to the reaction floor)" if ext > 0.05 else "") + \
+           (f" (+{hi2 - hi:.1f}s to finish the sentence)" if hi2 > hi + 0.05 else "")
     return (lo, hi2), f"{s:.1f}-{e:.1f} -> {lo:.2f}-{hi2:.2f}{note}"
 
 
@@ -938,13 +985,13 @@ def translate(kit, lang):
     lines = "\n".join(f"S{i + 1}| {t}" for i, (_, _, t) in enumerate(gl))
     elines = "\n".join(f"E{i + 1}| {c}" for i, (_, c) in enumerate(emph))
     prompt = (
-        f"Translate a viral GTA 6 Shorts clip into {L['name']} for a {L['name']}-speaking Gen Z / Gen Alpha audience. "
+        f"Translate a viral livestream Shorts clip into {L['name']} for a {L['name']}-speaking Gen Z / Gen Alpha audience. "
         "Sound like a native gaming creator, not a translator: casual, punchy, real slang where it fits. "
-        "Keep game names, streamer names and hashtags like #gta6 as they are. Never add spoilers.\n\n"
+        "Keep game names, streamer names and hashtags as they are. Never add spoilers.\n\n"
         f"BANNER (curiosity hook, lowercase, max 9 words, keep the emoji): {meta.get('banner', '')}\n"
         f"CAPTION (lowercase line + a question): {meta.get('caption', '')}\n"
-        f"TAGS (4 hashtags, keep #gta6, add one in {L['name']}): {meta.get('tags', '')}\n"
-        f"TITLE (keep the shape: starts with 'GTA 6' or a quote ending in '...', then ' - ' streamer): {meta.get('title', '')}\n"
+        f"TAGS (4 hashtags, keep the game/topic tag, add one in {L['name']}): {meta.get('tags', '')}\n"
+        f"TITLE (keep the shape: same start (game name, streamer or a quote ending in '...'), then ' - ' streamer): {meta.get('title', '')}\n"
         f"PIN (pinned comment, lowercase, max 12 words): {meta.get('pin', '')}\n\n"
         "Subtitle lines of what the streamer says (spoken, short; keep the line count and numbering, "
         "each line max 30 characters, you may shorten):\n" + lines + "\n\n"
@@ -977,6 +1024,8 @@ def translate(kit, lang):
 def write_sidecar(out_txt, meta, streamer, link="", ad=False):
     with open(out_txt, "w") as f:
         f.write(f"TITLE: {meta['title']}\nPIN: {meta['pin']}\nTYPE: {meta['type']}\nBANNER: {meta['banner']}\nCAPTION: {meta['caption']}\nTAGS: {meta['tags']}\n")
+        if meta.get("game"):
+            f.write(f"GAME: {meta['game']}\n")
         if link:
             f.write(f"LINK: https://{link.removeprefix('https://').removeprefix('http://')}\n")
         if ad:
@@ -1191,6 +1240,8 @@ def main():
     ap.add_argument("--hint", default="game", help="chat-based guess, used if Claude fails")
     ap.add_argument("--chat", help="chat.json for the window"); ap.add_argument("--spike", type=float)
     ap.add_argument("--banner", default="auto"); ap.add_argument("--streamer", default="")
+    ap.add_argument("--category", default="", help="stream category (Twitch game_name, e.g. 'Minecraft', 'Just Chatting'); "
+                    "default: the streamer's current category from output/live/streams.json")
     ap.add_argument("--link", default="", help="end-card link, default twitch.tv/STREAMER")
     ap.add_argument("--end-len", type=float, default=2.0)
     ap.add_argument("--style", choices=["kailive", "kaispeed", "chatjump"], default="kailive",
@@ -1213,6 +1264,9 @@ def main():
                     "keep it whole, no AI re-cut / silence trim / 58 s cap")
     ap.add_argument("--no-gate", action="store_true", help="skip the context gate (moment.py); exit 3 = gate skipped it")
     a = ap.parse_args()
+    if not a.category and a.streamer:
+        import topic
+        a.category = topic.stream_category(a.streamer)
     if a.rerender_kit:
         tr = tuple(float(x) for x in a.trim.split(",")) if a.trim else None
         rerender(a.rerender_kit, a.no_cam, [w for w in a.drop_words.split(",") if w.strip()], a.min_p, tr)
@@ -1285,6 +1339,8 @@ def main():
     words = transcribe(a.src, start, length, tmp)
     env0 = audio_rms(a.src, start, length)
     moment = find_moment(env0, a.spike, length)
+    floor, react = reaction_floor(env0, moment, length)
+    print(f"reaction floor: {floor:.1f}s (reaction calms at {react:.1f}s, moment {moment:.1f}s)", flush=True)
     # CONTEXT GATE (owner 18 Nov 23:40, after 55/56 rejections): understand the moment and WHY it is funny before
     # rendering. No clear reason, beat not visible, menus or nudity -> skip, exit 3, nothing rendered.
     brief = None
@@ -1292,7 +1348,7 @@ def main():
         try:
             import moment as mg
             brief = mg.understand(a.src, start, length, words, chat, a.spike, moment, a.streamer, tmp, a.context,
-                                  learned())
+                                  learned(), category=a.category)
             print(f"context gate ({brief.get('model', '-')}, {brief.get('secs', '?')}s): score {brief.get('score', '?')}"
                   f" | why: {brief.get('why', brief.get('error', ''))}", flush=True)
             if brief.get("skip"):
@@ -1308,9 +1364,10 @@ def main():
             brief = None
     meta = claude_meta(words, chat, a.spike, moment, a.hint if a.type == "auto" else a.type, a.streamer,
                        os.path.splitext(a.out)[0] + ".txt",
-                       link=a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), ad=a.ad, brief=brief)
+                       link=a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), ad=a.ad, brief=brief,
+                       category=a.category)
     # (the old pre-cut title check was removed 19 Nov: titles are now written AFTER the cut by titler.py, below)
-    if brief and not brief.get("error") and not ai_cut(meta, words, moment, length, meta["type"])[0]:
+    if brief and not brief.get("error") and not ai_cut(meta, words, moment, length, meta["type"], floor)[0]:
         meta["start"], meta["end"] = str(brief.get("start", "")), str(brief.get("end", ""))  # editor's cut as fallback
     fixes = parse_fixes(meta.get("fixes"), words)
     if fixes:
@@ -1326,7 +1383,7 @@ def main():
         a.chat_jumps = 12.0 if live else 6.0
     if live and a.banner == "auto":
         banner = ""  # the ref has no banner; it would sit on the streamer's face. Still saved in the .txt
-    cut_ai, why = ai_cut(meta, words, moment, length, kind)
+    cut_ai, why = ai_cut(meta, words, moment, length, kind, floor)
     # v7 keeps its 12 s loop for game moments; a story needs its setup + payoff (18 Nov: Kai/Lucia cut mid-explanation)
     # 18 Nov (user): Kai/CaseOh clips cut off too soon → v7 uses the story cut for game moments too (no 12 s loop)
     if kai:
@@ -1338,20 +1395,20 @@ def main():
         print("cut: keep (pre-edited story)", flush=True)
     elif cut_ai:
         lo, hi = cut_ai
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start)
+        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
     elif kai:
-        lo, hi = max(0.0, moment - 11), min(length, moment + 7)
+        lo, hi = max(0.0, moment - 11), min(length, max(moment + 7, floor))
         segs = [[lo, hi]]
     elif kind == "game":  # no usable AI cut: generous context, silences cut
-        lo, hi = max(0.0, moment - 25), min(length, moment + 12)
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start)
+        lo, hi = max(0.0, moment - 25), min(length, max(moment + 12, floor))
+        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
     else:
-        lo, hi = max(0.0, moment - 40), min(length, moment + 15)
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start)
-    segs = drop_black(a.src, start, length, segs)
+        lo, hi = max(0.0, moment - 40), min(length, max(moment + 15, floor))
+        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
+    segs = drop_black(a.src, start, length, segs, keep=(moment, floor))
     if os.environ.get("EDGE_TRIM", "1") != "0":  # post-mortem 18 Nov 23:31: no dark / menu / blurred open or end
         try:
-            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h)
+            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h, floor=floor)
             print(f"edge trim: {note}", flush=True)
             if trimmed is None and not a.no_gate:
                 try:
@@ -1388,7 +1445,7 @@ def main():
         import titler
         draft = {k: meta.get(k, "") for k in titler.FIELDS}
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
-                                    context=a.context, draft=draft)
+                                    context=a.context, draft=draft, category=a.category)
         if a.ad and not fields["caption"].startswith(AD_LABEL):
             fields["caption"] = f"{AD_LABEL} {fields['caption']}".strip()
         meta.update(fields)
