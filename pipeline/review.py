@@ -39,7 +39,10 @@ sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (clip list, accounts, sidecars)
 import llm  # noqa: E402
 import topic  # noqa: E402
-import learn  # noqa: E402  (every FAIL -> research/REJECTIONS.md + clip-quality skill)
+import learn  # noqa: E402  (BLOCKER/FIXABLE rejections -> evidence log + rule PROPOSALS, see learn.py)
+import policy  # noqa: E402  (severity-tagged findings -> approve / repair / hold / reject)
+import decision  # noqa: E402  (per-clip decision record CLIP.decision.json)
+import clipcfg  # noqa: E402
 
 STATE = os.path.join(ROOT, "output", "youtube")
 LOG = os.path.join(STATE, "review.jsonl")
@@ -161,8 +164,48 @@ def precheck(f, tr, side, layout):
     return None
 
 
+FONT = os.path.join(HERE, "fonts", "DepartureMono-Regular.otf")
+
+
+def content_dur(f, dur):
+    try:
+        return min(dur, float(json.load(open(os.path.splitext(f)[0] + ".review.json")).get("dur") or dur))
+    except Exception:
+        return dur
+
+
+def frame_sheet(f, dur, out):
+    """DENSE review sheet (20 Nov audit: 12 frames missed payoffs 'between frames'): one frame every
+    review.frame_every_s (max review.frames_max), each labelled with its clip time, 6 per row, up to the last
+    content second (end card excluded). -> (path, times) or (None, [])."""
+    cfg = clipcfg.get("review")
+    cd = content_dur(f, dur)
+    n = int(min(cfg.get("frames_max", 36), max(12, cd / max(0.5, cfg.get("frame_every_s", 1.5)))))
+    pts = [0.3 + i * max(cd - 0.6, 0.1) / (n - 1) for i in range(n)]
+    sel = "+".join(f"lt(prev_pts*TB\\,{t:.2f})*gte(pts*TB\\,{t:.2f})" for t in pts)
+    lab = (f"drawtext=fontfile='{FONT}':text='%{{pts\\:hms}}':x=4:y=4:fontsize=20:fontcolor=yellow:box=1:"
+           "boxcolor=black@0.8:boxborderw=3") if os.path.exists(FONT) else "null"
+    rows = (n + 5) // 6
+    r = sh(["ffmpeg", "-v", "error", "-y", "-i", f, "-vf", f"select='{sel}',scale=180:-1,{lab},tile=6x{rows}",
+            "-fps_mode", "passthrough", "-frames:v", "1", "-q:v", "3", out])
+    if r.returncode == 0 and os.path.exists(out):
+        return out, pts
+    return None, []
+
+
+def audio_track(f, dur):
+    """Loudness per second of the clip ('12s:-18') so reviewers can see where he screams/laughs (reaction timing)."""
+    try:
+        import score
+        db = score.loudness(f, 0.0, content_dur(f, dur))
+        per = [float(db[i: i + 2].max()) for i in range(0, len(db), 2)]
+        return " ".join(f"{i}s:{v:.0f}" for i, v in enumerate(per))
+    except Exception:
+        return ""
+
+
 def contact_sheet(f, dur, out):
-    """12 frames in a 6x2 grid (each frame keeps the 9:16 shape), oldest top-left."""
+    """12 frames in a 6x2 grid (each frame keeps the 9:16 shape), oldest top-left. (Fallback for frame_sheet.)"""
     # 19 Nov: frames at 0..11/12 of the clip never showed the last ~3 s, where the payoff usually is (an NPC
     # walking off at the very end was called "invented"). Sample 12 points from 0.3 s to 0.3 s before the end.
     # The end card is not content: stop at CLIP.review.json "dur" (cut length before the card) when present.
@@ -183,9 +226,12 @@ def transcript(f, wdir):
     if os.path.exists(rj):
         d = json.load(open(rj))
         words = d.get("words") or []
-        tr = " ".join(f"[{w['s']:.0f}s] {w['w']}" if i % 8 == 0 else w["w"] for i, w in enumerate(words))
+        # aligned: a timestamp at every sentence start / pause, so reviewers can cite exact seconds
+        tr = " ".join((f"[{w['s']:.1f}s] " if i == 0 or words[i - 1]["w"].rstrip().endswith((".", "?", "!"))
+                       or w["s"] - words[i - 1]["e"] >= 0.6 or i % 6 == 0 else "") + w["w"] for i, w in enumerate(words))
         chat = " | ".join(f"[{m[0]:.0f}s] {m[1]}: {m[3]}" for m in (d.get("chat") or []) if len(m) > 3)
-        return tr[:3500], " ".join(w["w"] for w in words)[:1500], chat[-2500:]
+        caps = " ".join((f"[{w['s']:.1f}s] " if i % 6 == 0 else "") + w["w"] for i, w in enumerate(words))
+        return tr[:4500], caps[:2200], chat[-2500:]
     cache = os.path.join(wdir, "whisper.json")
     if not os.path.exists(cache):
         wav = os.path.join(wdir, "a.wav")
@@ -222,6 +268,12 @@ def parse(out):
     reason = " ".join(str(d.get("reason") or "").split())
     if not reason:
         raise ValueError("no reason given")
+    fs = d.get("findings")
+    d["findings"] = [x for x in fs if isinstance(x, dict)] if isinstance(fs, list) else []
+    try:
+        d["quality"] = max(0.0, min(10.0, float(d.get("quality"))))
+    except (TypeError, ValueError):
+        d.pop("quality", None)
     d.update(verdict=v, reason=reason, **{"pass": v == "PASS"})
     return d
 
@@ -245,8 +297,9 @@ RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestrea
          "clearly visible most of the time), short end card ('LIVE NOW', streamer name, 'FOLLOW FOR "
          "MORE'). The facecam half is the streamer's own camera crop and can include their stream overlay or chat box at its "
          "top edge: that is normal. The thumbnail is a separate cover (a reaction frame, sometimes with a short headline), "
-         "it does not need to match the video layout. Nobody checks the clip after you: if you PASS it, it is posted publicly while the owner sleeps. "
-         "Be strict; when unsure, FAIL. Swearing and video-game violence are fine; slurs, nudity, real-world doxxing, "
+         "it does not need to match the video layout. If you PASS it, it may be posted while the owner sleeps, "
+         "so SAFETY problems must be caught; but rejecting a good clip over taste costs us just as much. "
+         "Swearing and video-game violence are fine; slurs, nudity, real-world doxxing, "
          "self-harm, and big STORY spoilers of a game (main mission endings, character deaths, the final twist) are not.\n"
          "HARD RULE, NSFW = automatic FAIL, but ONLY for what is SEEN (owner, 18 Nov 23:20): ANY visible nudity or "
          "sexual content, in-game or real, even partly blurred or for one frame: naked characters, topless WOMEN / exposed "
@@ -257,24 +310,34 @@ RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestrea
          "speech-to-text of lyrics is rough, so misheard lyric words are not gibberish.\n")
 
 STRICT = (
-    "\nSTRICT RULES FOR EVERY REVIEWER (your own checks come on top of these):\n"
-    "A) NSFW = FAIL only for VISIBLE nudity or sexual content as defined above. The visual reviewer judges it from the "
-    "frames; the others only from the visual reviewer's description. Never FAIL NSFW for words or jokes. "
-    "Your reason must start with 'NSFW:'.\n"
-    "B) INCOHERENT = FAIL. The clip must make coherent sense from its first second to its last as ONE moment: one "
-    "scene/situation, the setup is in the clip, what happens follows logically from it, it ends after the payoff, and "
-    "the title/caption/banner describe that same moment. FAIL if it jumps between unrelated scenes, streamers or games, "
-    "starts in the middle of something without the setup, ends before the payoff, the speech is gibberish or unrelated "
-    "to what is shown, or the text describes something that is not in the clip. Your reason must start with "
-    "'INCOHERENT:'.\n"
-    "C) If ANY check fails, the verdict is FAIL. When unsure, FAIL. PASS only if everything is clearly fine.\n"
-    "D) Answer with ONE verdict and ONE reason: the single most important reason, one sentence, max 25 words. "
-    "For a PASS, the reason says why it is good to post.\n")
+    "\nSEVERITY RULES FOR EVERY REVIEWER (20 Nov; your own checks come on top of these):\n"
+    "Report every problem as a FINDING with a severity:\n"
+    "  BLOCKER = safety (VISIBLE nudity/sexual content as defined above, slurs, doxxing, self-harm, big story "
+    "spoilers), broken render (wrong size, no audio), missing or wrong captions, black/frozen footage (trust the ffmpeg "
+    "numbers), or upload text that CONTRADICTS what the clip shows/says.\n"
+    "  FIXABLE = title quality, spelling, framing/layout, caption timing, the cut boundary (starts mid-sentence, ends "
+    "before the payoff or mid-reaction), a menu/loading stretch at an edge, a second unrelated scene, translation, tags.\n"
+    "  PREFERENCE = humor, taste, 'worth posting', pacing, dark-but-normal footage, thumbnail looks. Never a reason to FAIL.\n"
+    "EVERY finding must cite WHERE ('at': clip seconds like '12.5s' / '10-14s', or a field: TITLE, BANNER, CAPTION, "
+    "PIN, TAGS) and concrete EVIDENCE (what exactly is seen, heard or written there). 'Not funny', 'weak', 'not worth "
+    "posting' without evidence is invalid and is ignored.\n"
+    "WHEN UNSURE (outside safety): use FIXABLE or PREFERENCE, never BLOCKER. A payoff that may fall between two sampled "
+    "frames is not 'missing'. For SAFETY keep the existing standard: any visible nudity, a slur, doxxing = BLOCKER.\n"
+    "NSFW findings: category 'nsfw', only for VISIBLE content; never for words or jokes. The visual reviewer judges the "
+    "frames; the others only use the visual reviewer's description.\n"
+    "VERDICT: FAIL only if you have a BLOCKER or FIXABLE finding; PREFERENCE findings never make it FAIL. "
+    "QUALITY 0-10: how good this is as a Short for a stranger (7+ = post it gladly, 5 = fine, 3 = weak but harmless). "
+    "REASON: one sentence, max 25 words (for a PASS: why it is good to post).\n"
+    "Categories: nsfw, slur, doxx, self_harm, spoiler, broken_render, captions_incorrect, black_frozen, "
+    "metadata_contradiction, title_quality, spelling, layout, caption_timing, cut_boundary, menu_screen, "
+    "incoherent_scenes, translation, tags, humor, worth_posting, taste, pacing, dark, thumbnail.\n")
 
 
 def reply(extra=""):
     return ("Reply with ONLY this JSON, nothing else:\n"
-            '{"verdict": "PASS" or "FAIL", "reason": "one sentence"' + extra + "}")
+            '{"verdict": "PASS" or "FAIL", "quality": 0-10, "reason": "one sentence", "findings": [{"severity": '
+            '"BLOCKER|FIXABLE|PREFERENCE", "category": "...", "at": "12.5s or TITLE", "evidence": "what exactly is '
+            'there", "issue": "what is wrong"}]' + extra + "}  (findings may be an empty list)")
 
 
 CENSORED = (
@@ -283,6 +346,7 @@ CENSORED = (
     "FAIL if ANY nipple, genitals or bare butt is visible in any frame or the thumbnail (even partly, even at a box "
     "edge, even for one frame), or if it shows an explicit sex act (intercourse, genital contact).\n")
 _censored = threading.local()
+sheet_info = threading.local()
 
 
 def clip_topic(f):
@@ -299,24 +363,31 @@ def clip_topic(f):
 def rules(f=None):
     import render_seam
     return (RULES + clip_topic(f) + (CENSORED if getattr(_censored, "on", False) else "")
+            + "\nEDITOR GUIDELINES learned from earlier clips (they tell the EDITOR how to cut and title; they are NOT "
+              "extra rejection criteria for you: only the SEVERITY RULES below decide BLOCKER / FIXABLE / PREFERENCE):\n"
             + render_seam.learned())  # incl. REJECTIONS.md
 
 
-def visual_agent(f, wdir, sheet, thumb, tech):
-    files = f"Contact sheet (12 frames in time order, left→right, top row first): {sheet}\n"
+def visual_agent(f, wdir, sheet, thumb, tech, tr="", audio=""):
+    n = getattr(sheet_info, "n", 12)
+    files = (f"Frame sheet ({n} frames in time order, left→right, top row first, each labelled with its CLIP TIME in "
+             f"yellow; cite those times): {sheet}\n")
     if thumb:  # cost cut 18 Nov: ONE image = one Read turn. Thumbnail glued to the right of the 12 frames.
         both = os.path.join(wdir, "sheet+thumb.jpg")
         r = sh(["ffmpeg", "-v", "error", "-y", "-i", sheet, "-i", thumb, "-filter_complex",
                 "[1:v]scale=-2:960[t];[0:v]scale=-2:960[s];[s][t]hstack=inputs=2", "-frames:v", "1", "-q:v", "3", both])
         if r.returncode == 0 and os.path.exists(both):
-            files = (f"ONE image: {both}. Left part = contact sheet (12 frames in time order, left→right, top row "
-                     "first); the tall picture on the far right = the thumbnail (the cover image).\n")
+            files = (f"ONE image: {both}. Left part = frame sheet ({n} frames in time order, left→right, top row "
+                     "first, each labelled with its clip time in yellow; cite those times); the tall picture on the far "
+                     "right = the thumbnail (the cover image).\n")
         else:
             files += f"Thumbnail (the cover image): {thumb}\n"
     prompt = (rules(f) + (NOCAM_NOTE if no_cam(f) else "") +
               "You are reviewer 1 of 3: VISUALS. Use the Read tool to look at the image(s), once:\n" + files +
-              f"ffmpeg facts: {json.dumps(tech)}\n\n"
-              "Check: (1) top half shows the streamer's face/body (not a minimap, HUD, empty chair or wrong crop); "
+              f"ffmpeg facts: {json.dumps(tech)}\n"
+              + (f"AUDIO loudness per second (dB; screams/laughs are the peaks): {audio}\n" if audio else "")
+              + (f"What is SAID, aligned to the same clock (burned in as captions): \"{tr[:2500]}\"\n" if tr else "")
+              + "\nCheck: (1) top half shows the streamer's face/body (not a minimap, HUD, empty chair or wrong crop); "
               "(2) bottom half shows real gameplay (or, on a non-game stream, the real scene), NOT a pause/photo-mode/settings menu, loading screen, blurred or "
               "black frame for more than a moment. DARK IS FINE (owner, 20 Nov): night driving, dim streets, red/blue "
               "tinted or low-light frames are normal gameplay/IRL footage and NEVER a FAIL, even when the small frames look very dark; "
@@ -326,9 +397,9 @@ def visual_agent(f, wdir, sheet, thumb, tech):
               "= FAIL), audio present (mean_volume_db above -40); (5) resolution is vertical 1080x1920; (6) thumbnail: "
               "NOT a FAIL reason (owner, 18 Nov 23:25): a blurred top half, a menu, a soft or dark frame or a headline "
               "that is only loosely related are fine; only FAIL a thumbnail that shows visible nudity; (7) nothing that would get the "
-              "Short removed; (8) COHERENCE from the frames: the 12 frames show one continuous scene that progresses "
+              "Short removed; (8) COHERENCE from the frames: the frames show one continuous scene that progresses "
               "logically (same place/situation, no cuts to unrelated footage, streamers or games).\n" + STRICT +
-              reply(', "what_happens": "2 plain sentences: what we SEE happen in the clip, frame by frame"'))
+              reply(', "what_happens": "2-3 plain sentences with clip times: what we SEE happen, in order"'))
     try:
         return parse(claude(prompt, VISUAL_MODEL, wdir)), VISUAL_MODEL
     except Exception as e:
@@ -459,7 +530,11 @@ def review(c, censored=False, repaired=False):
     t0 = time.time()
     dur = duration(f)
     tech = tech_checks(f, dur)
-    sheet = contact_sheet(f, dur, os.path.join(wdir, "sheet.jpg"))
+    sheet, times = frame_sheet(f, dur, os.path.join(wdir, "sheet.jpg"))
+    sheet_info.n = len(times) or 12
+    if not sheet:  # drawtext/tiling failed: the old 12-frame sheet
+        sheet, sheet_info.n = contact_sheet(f, dur, os.path.join(wdir, "sheet.jpg")), 12
+    audio = audio_track(f, dur)
     thumb = os.path.splitext(f)[0] + ".thumb.jpg"
     thumb = thumb if os.path.exists(thumb) else None
     tr, caps, chat = transcript(f, wdir)
@@ -473,7 +548,11 @@ def review(c, censored=False, repaired=False):
     tech.update({k: x for k, x in layout.items() if not k.startswith("_")})
     pre = None if censored else precheck(f, tr, side, layout)
     if pre:  # a sure FAIL: save 3 model calls, still log + learn from it
-        v = {k: {"verdict": "FAIL", "pass": False, "reason": pre, "model": "precheck"} for k in ("visual", "text", "sense")}
+        cd = content_dur(f, dur)
+        v = {k: {"verdict": "FAIL", "pass": False, "reason": pre, "model": "precheck",
+                 "findings": [{"severity": "FIXABLE", "category": "layout", "at": f"0-{cd:.0f}s",
+                               "evidence": pre, "issue": "no streamer face in the top half, blurred fill"}]}
+             for k in ("visual", "text", "sense")}
         return finish(c, f, v, tech, t0, censored, repaired)
 
     def run(kind, fn, *args):
@@ -503,31 +582,18 @@ def review(c, censored=False, repaired=False):
                    + (f"\nVIDEO SCAN made from the clip's own frames at render (the title and caption were written from "
                       f"it; trust it for what is visible, and never invent visual details beyond it): {scan_of(f)}"
                       if scan_of(f) else ""))
-        def unsavable(k):  # sense "nothing happens" = no_payoff: a recut of the same footage can't add a payoff
-            cls = set(learn.classify(v[k].get("reason", "")))
-            return bool(cls - FIXES.keys()) or (k == "sense" and "no_payoff" in cls)
-        def blind(k):  # 19 Nov: no frames were seen yet, so "not shown / frames don't confirm" is not a verdict
-            # 20 Nov (Kai 131954, bike crash): "transcript only shows him reminiscing / audio never lands the claimed
-            # crash" killed a clip whose crash was on screen; the visual reviewer never ran. Any FAIL about an event,
-            # a claim or a payoff the WORDS don't carry is blind too: only the frames can settle it.
-            r = v[k].get("reason", "").lower()
-            if re.search(r"frame|visibl|shown|on.screen|see |seen|walks?|invent", r):
-                return True
-            words_only = re.search(r"mid-sentence|starts mid|ends mid|unfinished|cut off mid|slur|gta 6'|'gta 6|"
-                                   r"lacks .{0,30}(gta|game)|nsfw|misheard|garbl|broken words|streamer name|self-harm", r)
-            return bool(re.search(r"claim|confirm|payoff|title|banner|caption|transcript|audio|said|says|heard|"
-                                  r"reminisc|match|crash|chase|glitch|fight|police|happen", r)) and not words_only
-        dead = [k for k in ("text", "sense") if not v[k]["pass"] and not v[k].get("error") and unsavable(k)
-                and not blind(k)]
-        if dead:
+        # 20 Nov audit: only a SAFETY blocker the words can prove (a slur in the captions, self-harm talk) skips the
+        # paid visual call now. Everything else - taste, claims about events, payoffs - needs the frames first.
+        first = policy.decide({k: v[k] for k in ("text", "sense") if k in v}, tech)
+        if first["disposition"] == "reject":
             v["visual"] = {"verdict": "SKIP", "pass": False, "skipped": True, "model": "skipped",
-                           "reason": f"not run (saves a paid call): {'/'.join(dead)} already failed for a reason no fix can save"}
-            log(f"   visual skipped: {dead[0]} said {v[dead[0]]['reason'][:120]}")
+                           "reason": f"not run (saves a paid call): {first['reason'][:160]}"}
+            log(f"   visual skipped: {first['reason'][:140]}")
             return finish(c, f, v, tech, t0, censored, repaired, tr)
     if not sheet:
         v["visual"] = verdict(None, "visual", "contact sheet failed")
     else:
-        run("visual", visual_agent, f, wdir, sheet, thumb, tech)
+        run("visual", visual_agent, f, wdir, sheet, thumb, tech, tr, audio)
     sc = scan_of(f)
     words_pair((v["visual"].get("what_happens") or "(not available)")
                + (f"\nVIDEO SCAN at render (the same frames, described in more detail; the upload text was written from "
@@ -578,33 +644,88 @@ def soften(v):
               "reason": f"PASS (softened): EN fine; side issue only: {r}"[:300]})
 
 
+def grounding_now(f):
+    """Deterministic metadata check of the clip's CURRENT upload text against its final-cut transcript + scan."""
+    try:
+        import grounding
+        base = os.path.splitext(f)[0]
+        rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
+        def fields(p):
+            t = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+            return {k: (re.search(rf"^{k.upper()}:\s*(.+)$", t, re.M) or [None, ""])[1].strip() for k in grounding.FIELDS}
+        en = fields(base + ".txt")
+        tr = {"de": fields(base + ".de.txt")} if os.path.exists(base + ".de.mp4") else {}
+        streamer = (re.search(r"^🎥 @(.+)$", open(base + ".txt", encoding="utf-8").read(), re.M) or [None, ""])[1].strip() \
+            if os.path.exists(base + ".txt") else ""
+        scan = ((rj.get("meta") or {}).get("titler") or {}).get("scan", "")
+        if not any(en.values()):
+            return None
+        return grounding.check(en, rj.get("words") or [], streamer, topic.clip_category(f, streamer), scan,
+                               translations=tr)
+    except Exception as e:
+        log(f"grounding check failed ({e})")
+        return None
+
+
 def finish(c, f, v, tech, t0, censored, repaired=False, tr=""):
     soften(v)
     soften_dark(v, tech)
-    nsfw = any(v[k].get("reason", "").upper().startswith("NSFW") for k in v)
-    ok = not nsfw and all(v[k]["pass"] for k in ("visual", "text", "sense"))
-    rec = {"file": f, "ts": time.time(), "secs": round(time.time() - t0), "passed": ok, "nsfw": nsfw,
-           "censored": censored,
-           "votes": sum(v[k]["pass"] for k in v), "tech": tech, "verdicts": v,
+    g = grounding_now(f)
+    d = policy.decide(v, tech, g, repaired=repaired)
+    rec = {"file": f, "ts": time.time(), "secs": round(time.time() - t0), "censored": censored,
+           "votes": sum(1 for k in v if v[k].get("pass")), "tech": tech, "verdicts": v,
            "errors": sum(1 for k in v if v[k].get("error")), "repaired": repaired}
+    return apply_policy(c, f, rec, d, censored, tr, g)
+
+
+def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
+    """Store the policy decision on the review record and act on it (approve / repair / hold / reject)."""
+    disp = d["disposition"]
+    nsfw = any(x["category"] == "nsfw" and x["severity"] == "BLOCKER" for x in d["findings"])
+    rec.update(passed=disp == "approve", disposition=disp, held=disp == "hold", nsfw=nsfw,
+               policy={k: d[k] for k in ("reason", "score", "votes", "reviewers", "counts", "fixes", "split",
+                                          "policy_approved")},
+               findings=d["findings"])
     save(rec)
-    line = " ".join(f"{k}:{v[k]['verdict']}" for k in ("visual", "text", "sense"))
-    head = "APPROVED 3/3" if ok else f"rejected {rec['votes']}/3"
-    log(f"{head}  {line}  "
-        f"{os.path.relpath(f, ROOT)} ({rec['secs']}s)")
-    for k in ("visual", "text", "sense"):
-        log(f"   {k} {v[k]['verdict']}: {v[k]['reason'][:250]}")
-    if ok:
-        approve(c, v["text"].get("langs") or {})
-    else:
+    v = rec["verdicts"]
+    line = " ".join(f"{k}:{v[k]['verdict']}" for k in ("visual", "text", "sense") if k in v)
+    log(f"{disp.upper()} (q {d['score']:.1f}, {d['votes']}/{d['reviewers']} PASS)  {line}  "
+        f"{os.path.relpath(f, ROOT)} ({rec['secs']}s) — {d['reason'][:160]}")
+    for x in d["findings"]:
+        if x["severity"] != "ERROR":
+            log(f"   [{x['severity']}{'' if x.get('valid', True) else ' invalid'}] {x['reviewer']} {x['category']} "
+                f"@{x.get('at') or '?'}: {(x.get('issue') or x.get('evidence') or '')[:160]}")
+    decision.add_review(f, {"ts": rec["ts"], "repaired": rec.get("repaired"), "disposition": disp,
+                            "reason": d["reason"], "score": d["score"], "votes": d["votes"], "split": d["split"],
+                            "counts": d["counts"], "fixes": d["fixes"],
+                            "findings": [{k: x.get(k) for k in ("reviewer", "severity", "claimed", "category", "at",
+                                                                "evidence", "issue", "valid", "verified", "note")}
+                                         for x in d["findings"]],
+                            "verdicts": {k: {"verdict": x.get("verdict"), "quality": x.get("quality"),
+                                             "reason": x.get("reason"), "model": x.get("model")} for k, x in v.items()},
+                            "grounding": {k: (g or {}).get(k) for k in ("ok", "coverage", "violations")} if g else None})
+    learn.observe(rec)  # every review measures the open rule proposals (support / counter-evidence)
+    if disp == "approve":
+        approve(c, (v.get("text") or {}).get("langs") or {})
+    elif disp == "reject":
         unapprove(f)
         if not rec["errors"]:
-            learn.on_reject(rec)  # the lesson reaches the next render + review at once
+            learn.on_reject(rec)  # evidence + rule proposals (only BLOCKER/FIXABLE findings count, see learn.py)
     if nsfw and not censored:
         rec = try_censor(c, rec)
-    elif not ok and not repaired and not rec["errors"]:
+    elif disp == "repair":
         rec = second_chance(c, rec, tr)
     return rec
+
+
+def settle(c, rec, why):
+    """A repair could not run: decide as if repaired (FIXABLE left -> hold, verified BLOCKER -> reject)."""
+    f = c["file"]
+    g = grounding_now(f)
+    d = policy.decide(rec["verdicts"], rec.get("tech"), g, repaired=True)
+    d["reason"] = f"{d['reason']} (no repair: {why})"[:400]
+    rec = {**rec, "ts": time.time(), "repaired": True, "repair_skipped": why}
+    return apply_policy(c, f, rec, d, rec.get("censored", False), "", g)
 
 
 # ---------- second chance: apply the reviewers' feedback, then review ONCE more ----------
@@ -624,22 +745,29 @@ def kit_of(f):
     return k if os.path.exists(os.path.join(k, "kit.json")) and os.path.exists(os.path.join(k, "cut.mp4")) else None
 
 
-def plan_fixes(v, f):
-    """The set of fixes for this verdict, or (None, why) when the clip cannot be saved by a fix."""
-    fixes = set()
-    for k in ("visual", "text", "sense"):
-        if v[k].get("pass") or v[k].get("skipped"):
-            continue
-        cls = set(learn.classify(v[k].get("reason", "")))
-        bad = cls - FIXES.keys()
-        if bad:
-            return None, f"{k}: {'/'.join(sorted(bad))} needs other footage"
-        fixes |= {FIXES[x] for x in cls}
-    if "retitle" in fixes and not v.get("visual", {}).get("what_happens"):
-        return None, "no what_happens to retitle from"
-    if fixes & {"no_cam", "captions", "recut"} and not kit_of(f):
-        return None, "no kit to re-render from"
-    return (fixes or None), ("" if fixes else "nothing to fix")
+def plan_fixes(rec, f):
+    """The policy's repair list made feasible for this clip, or (None, why). fallback (the boundary decision's longer
+    candidate, re-rendered from the kit's source) falls back to a recut of the kept cut when the source is gone."""
+    fixes = set(((rec or {}).get("policy") or {}).get("fixes") or [])
+    if not fixes:
+        return None, "nothing to fix"
+    k = kit_of(f)
+    if "fallback" in fixes:
+        fb = None
+        if k:
+            try:
+                kj = json.load(open(os.path.join(k, "kit.json")))
+                fb = (kj.get("args") or {}).get("fallback")
+            except Exception:
+                fb = None
+        if not (fb and os.path.exists(os.path.join(k, "src.mp4"))):
+            fixes.discard("fallback")
+            fixes.add("recut")
+    if fixes & {"no_cam", "captions", "recut"} and not k:
+        fixes -= {"no_cam", "captions", "recut"}
+    if "thumbnail" in fixes:
+        fixes.discard("thumbnail")
+    return (fixes or None), ("" if fixes else "no kit to re-render from")
 
 
 def recut_window(rec, f, owner=""):
@@ -749,18 +877,21 @@ def second_chance(c, rec, tr):
     f = c["file"]
     if kept(f):  # owner cancelled: no second-try audit, the owner fixes title/description by hand
         log("   no second chance: owner kept it (panel Cancel)")
-        return rec
-    fixes, why = plan_fixes(rec["verdicts"], f)
+        return settle(c, rec, "owner kept it")
+    fixes, why = plan_fixes(rec, f)
     if not fixes:
         log(f"   no second chance: {why}")
-        return rec
-    before = {"votes": rec["votes"], "fixes": sorted(fixes),
+        return settle(c, rec, why)
+    before = {"votes": rec["votes"], "fixes": sorted(fixes), "policy": (rec.get("policy") or {}).get("reason"),
               "reasons": {k: rec["verdicts"][k]["reason"] for k in rec["verdicts"] if not rec["verdicts"][k]["pass"]}}
     save({**rec, "ts": time.time(), "second_chance_pending": before["fixes"]})  # panel: amber, not a delete countdown
     log(f"   ♻️ second chance ({rec['votes']}/3): {', '.join(before['fixes'])}")
     base = os.path.splitext(f)[0]
     try:
-        rerender_fixes(f, rec, fixes)
+        done = rerender_fixes(f, rec, fixes)
+        if "fallback window" in done:
+            fixes.discard("retitle")  # the fallback render ran the titler + grounding on the new cut
+            sh([sys.executable, os.path.join(HERE, "thumbs.py"), f, "--force"], timeout=180)
         if "retitle" in fixes:
             if not retitle(c, rec, tr):
                 raise RuntimeError("retitle failed")
@@ -768,13 +899,12 @@ def second_chance(c, rec, tr):
             sh([sys.executable, os.path.join(HERE, "thumbs.py"), f, "--force"], timeout=180)
         drop_variants(base)  # DE still shows the old layout / captions / title: EN only after a repair
     except Exception as e:
-        log(f"   ♻️ second chance failed ({e}); stays rejected")
-        save({**rec, "ts": time.time(), "second_chance": {**before, "error": str(e)[:200]}})
-        return rec
+        log(f"   ♻️ second chance failed ({e})")
+        return settle(c, {**rec, "second_chance": {**before, "error": str(e)[:200]}}, f"repair failed: {str(e)[:120]}")
     new = review(c, repaired=True)
-    new = {**new, "second_chance": {**before, "after": new["votes"]}}
+    new = {**new, "second_chance": {**before, "after": new["votes"], "after_disposition": new.get("disposition")}}
     save(new)
-    log(f"   ♻️ second chance result: {before['votes']}/3 → {new['votes']}/3 {'APPROVED' if new['passed'] else 'still rejected'}")
+    log(f"   ♻️ second chance result: {before['votes']}/3 → {new['votes']}/3 → {new.get('disposition', '?').upper()}")
     return new
 
 
@@ -782,10 +912,25 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
     """Apply the footage fixes (recut / no_cam / captions) to the clip by re-rendering it from its kit.
     strict: a recut the planner refuses raises (second chance); otherwise it is skipped and the other fixes still run.
     Returns a short summary of what was done ('' = nothing)."""
-    fixes = set(fixes) & {"no_cam", "captions", "recut"}
+    fixes = set(fixes) & {"no_cam", "captions", "recut", "fallback"}
     if not fixes or not kit_of(f):
         return ""
     done, trim = [], None
+    if "fallback" in fixes:  # 20 Nov audit: re-render the boundary decision's safer/longer candidate from the source
+        import render_seam
+        k = kit_of(f)
+        fb = (json.load(open(os.path.join(k, "kit.json"))).get("args") or {}).get("fallback") or {}
+        ok, msg = render_seam.rerender_window(k, fb["window"]) if fb.get("window") else (False, "no fallback window")
+        fixes.discard("fallback")
+        if ok:
+            log(f"   ♻️ fallback window {fb.get('name')} {fb['window'][0]:.1f}-{fb['window'][1]:.1f}s: {msg[:120]}")
+            done.append(f"fallback window {fb.get('name')} {fb['window'][0]:.0f}-{fb['window'][1]:.0f}s")
+            fixes -= {"recut"}  # the new cut replaces the old one; captions/no_cam still apply on top
+            if not fixes:
+                return "; ".join(done)
+        else:
+            log(f"   ♻️ fallback re-render failed ({msg[:120]}); recutting the kept cut instead")
+            fixes.add("recut")
     k = kit_of(f)
     undo = None
     if owner and "recut" in fixes and os.path.exists(os.path.join(k, "cut.orig.mp4")):
@@ -999,11 +1144,21 @@ def purge_rejected():
     for name in P.load_accounts():
         posted |= {p.get("file") for p in P.read_jsonl(os.path.join(P.account_paths(name)[0], "posted.jsonl"))}
     n = 0
+    approved_any = set()
+    for name in P.load_accounts():
+        ap = os.path.join(P.account_paths(name)[0], "approved.txt")
+        if os.path.exists(ap):
+            approved_any |= {ln.strip() for ln in open(ap) if ln.strip()}
+    hold_s = float(clipcfg.get("review").get("hold_expire_h", 12)) * 3600
     for f, r in reviews().items():
         if r.get("passed") or time.time() - r.get("ts", 0) < REJECT_DELETE_S:
             continue
         if kept(f):  # owner cancelled the delete in the panel (genuine clip, fix title/description by hand)
             continue
+        if r.get("disposition") == "repair":
+            continue  # second chance in flight (settle() always ends it with hold/reject/approve)
+        if r.get("disposition") in ("hold", "error") and (time.time() - r.get("ts", 0) < hold_s or f in approved_any):
+            continue  # held for the owner (or reviewers were down): kept hold_expire_h hours, never once approved
         if r.get("errors") and not r.get("retry"):
             continue  # fail-closed error: it gets one more review first
         if r.get("second_chance_pending") and time.time() - r.get("ts", 0) < 1200:
@@ -1011,8 +1166,10 @@ def purge_rejected():
         f = os.path.abspath(f)
         if not f.startswith(out_root) or not f.endswith(".mp4") or not os.path.exists(f):
             continue
-        unapprove(f)
+        if r.get("disposition") != "hold":
+            unapprove(f)
         base = os.path.splitext(f)[0]
+        archive_decision(f)
         files = [p for p in glob.glob(glob.escape(base) + ".*") if os.path.isfile(p)]
         mb = sum(os.path.getsize(p) for p in files) / 1e6
         for p in files:
@@ -1026,6 +1183,25 @@ def purge_rejected():
     return n
 
 
+DECISIONS = os.path.join(STATE, "decisions")
+
+
+def archive_decision(f):
+    """Keep the decision record of a deleted clip (output/youtube/decisions/) for analytics and audits."""
+    p = decision.path_of(f)
+    if os.path.exists(p):
+        os.makedirs(DECISIONS, exist_ok=True)
+        shutil.copy(p, os.path.join(DECISIONS, os.path.relpath(os.path.splitext(f)[0], ROOT).replace("/", "_") + ".json"))
+
+
+def is_rejected(r):
+    """Final FAIL: the policy said reject, or an old record (no disposition) that did not pass. Holds are not."""
+    if not r or r.get("passed"):
+        return False
+    d = r.get("disposition")
+    return d == "reject" or (d is None and not r.get("second_chance_pending"))
+
+
 KIT_KEEP_S = 1800  # an approved clip's kit stays 30 min (late DE translation), then goes (~60 MB each)
 
 
@@ -1037,7 +1213,11 @@ def purge_kits():
         f = k[:-4] + ".mp4"
         r = revs.get(f)
         old = time.time() - (r or {}).get("ts", 0) > KIT_KEEP_S
-        if not os.path.exists(f) or (r and old and (r.get("passed") or r.get("second_chance"))):
+        src = os.path.join(k, "src.mp4")  # source window for the fallback repair (~150 MB): only until the review is final
+        if os.path.exists(src) and r and old and r.get("disposition") not in ("repair", None):
+            os.remove(src)
+        if not os.path.exists(f) or (r and old and r.get("disposition") != "hold"
+                                     and (r.get("passed") or r.get("second_chance"))):
             shutil.rmtree(k, ignore_errors=True)
             n += 1
     return n
@@ -1138,7 +1318,7 @@ def kept(f):
 
 def sync_approved():
     """Remove every clip whose latest review has a FAIL from all approved.txt files. Returns removed count."""
-    failed = {f for f, r in reviews().items() if not r.get("passed") and not kept(f)}
+    failed = {f for f, r in reviews().items() if is_rejected(r) and not kept(f)}
     n = 0
     for name in P.load_accounts():
         ap = os.path.join(P.account_paths(name)[0], "approved.txt")

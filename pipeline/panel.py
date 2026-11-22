@@ -126,7 +126,16 @@ def state():
             why = next((f"{k}: {v.get('reason')}" for k, v in vs.items() if not v.get("pass") and not v.get("skipped")), "")
             r["review"] = {"status": "kept", "reason": why[:220]}
         elif rv and rv.get("passed"):
-            r["review"] = {"status": "approved", "second": bool(rv.get("second_chance"))}
+            r["review"] = {"status": "approved", "second": bool(rv.get("second_chance")),
+                           "score": (rv.get("policy") or {}).get("score")}
+        elif rv and rv.get("disposition") in ("hold", "error") and (rv.get("disposition") == "hold" or rv.get("retry")):
+            # 20 Nov audit: no blocker (or reviewers down after a retry); the owner decides
+            pol = rv.get("policy") or {}
+            r["review"] = {"status": "hold", "reason": (pol.get("reason") or "")[:260], "score": pol.get("score"),
+                           "policy_ok": bool(pol.get("policy_approved")),
+                           "delete_at": rv["ts"] + float(HOLD_H) * 3600}
+        elif rv and rv.get("disposition") == "repair":
+            r["review"] = {"status": "pending", "second": True}
         elif rv and rv.get("second_chance_pending"):  # review.py is applying the reviewers' feedback + re-reviewing
             r["review"] = {"status": "pending", "second": True}
         elif rv:
@@ -134,6 +143,8 @@ def state():
             why = next((f"{k}: {v.get('reason') or '; '.join(map(str, v.get('issues') or []))}" for k, v in vs.items()
                         if not v.get("pass") and not v.get("skipped")), "")
             pending_retry = rv.get("errors") and not rv.get("retry")
+            pol = (rv.get("policy") or {}).get("reason")
+            why = (pol or why)
             r["review"] = {"status": "pending" if pending_retry else "rejected", "reason": why[:220],
                            "delete_at": None if pending_retry else rv["ts"] + REJECT_DELETE_S}
         else:  # review.py reviews every clip (owner, 18 Nov)
@@ -156,6 +167,7 @@ def state():
             else:
                 st = "review"
             r["acc"][name] = {"state": st, "url": s["posted"].get(f)}
+        r["decision"] = os.path.exists(base + ".decision.json")
         rows.append(r)
     for s in per.values():
         for k in ("approved", "posted", "good"):
@@ -189,6 +201,11 @@ def hide(f, on=True):
         keep(f, False)  # hiding = remove it, so it is no longer kept either
 
 
+try:
+    import clipcfg
+    HOLD_H = clipcfg.get("review").get("hold_expire_h", 12)
+except Exception:
+    HOLD_H = 12
 KEEP = os.path.join(P.ROOT_STATE, "keep.txt")  # owner 20 Nov: Cancel on a rejected clip (review.py kept())
 NOTES = os.path.join(P.ROOT_STATE, "owner-notes.jsonl")  # comment box on kept clips -> review.py process_notes()
 
@@ -388,6 +405,12 @@ class H(BaseHTTPRequestHandler):
                 pth = AN.report(analytics_data(0))
                 return self.send(200, open(pth, encoding="utf-8").read(), "text/markdown; charset=utf-8",
                                  {"Content-Disposition": 'attachment; filename="REPORT.md"'})
+            if u.path == "/api/decision":  # per-clip decision record (decision.py), compact
+                f = os.path.realpath(q.get("f", [""])[0])
+                if not f.startswith(OUTPUT + os.sep):
+                    return self.send(400, {"error": "bad file"})
+                import decision
+                return self.send(200, decision.read(f) or {"error": "no decision record for this clip"})
             if u.path == "/media":
                 return self.file(q.get("f", [""])[0])
             if u.path == "/frame":

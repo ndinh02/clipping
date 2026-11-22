@@ -35,23 +35,32 @@ POST_TALK = 24  # talk/story moments: chat spikes mid-story, the explanation + p
 POST_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", "live", "post.json")
 
 
+def _capture():
+    import clipcfg
+    return clipcfg.get("capture")
+
+
 def post_for(ev):
-    """Seconds recorded after the spike. Tunable live in output/live/post.json {"game": 18, "talk": 24}, no restart.
-    18 Nov: Kai/CaseOh clips ended before the payoff with 9 s."""
+    """Seconds recorded after the spike (the ANCHOR). config/clipping.json capture.post / post_talk (20 Nov audit:
+    candidates reach up to +120 s; boundary.py picks the real end). output/live/post.json (post-mortem) can only
+    LENGTHEN it, never shorten it below the config. Capped so pre + post fit the ring buffer."""
     try:
         cfg = json.load(open(POST_FILE))
     except Exception:
         cfg = {}
     k = "talk" if ev.get("type") == "talk" else "game"
-    return float(cfg.get(k, POST_TALK if k == "talk" else 18))
+    cap = _capture()
+    base = float(cap.get("post_talk" if k == "talk" else "post", 125))
+    return min(max(base, float(cfg.get(k, 0) or 0)), KEEP - SEG * 2 - pre_for())
 
 
 def pre_for():
-    """Seconds recorded BEFORE the spike (context). output/live/post.json {"pre": 70}; default PRE."""
+    """Seconds recorded BEFORE the spike (context): config capture.pre, post.json "pre" may only raise it."""
     try:
-        return float(json.load(open(POST_FILE)).get("pre", PRE))
+        pm = float(json.load(open(POST_FILE)).get("pre", 0) or 0)
     except Exception:
-        return PRE
+        pm = 0.0
+    return min(max(float(_capture().get("pre", PRE)), pm), 100.0)
 
 QUALITY = os.environ.get("QUALITY", "1080p60,1080p,best")  # slow Wi-Fi: QUALITY=720p60,720p,best (~half the bandwidth)
 AUDIO_MIN_CHAT = 5  # chat points (of 60) an audio moment needs: chat reacted in the 15 s after it
@@ -578,10 +587,15 @@ def main():
                                 "--chat", cj, "--spike", str(pre), "--streamer", name(ch),
                                 "--category", topic.stream_category(name(ch)),
                                 "--link", f"youtube.com/@{name(ch)}" if is_yt(ch) else f"twitch.tv/{ch}", "--out", out]
-                               + ["--kit", kit],
+                               + ["--kit", kit, "--trigger", json.dumps({
+                                   "t": ev["t"], "source": ev.get("source", "chat"), "type": ev.get("type"),
+                                   "score": ev.get("score"), "z": ev.get("z"), "ratio": ev.get("ratio"),
+                                   "msgs": ev.get("msgs"), "react": ev.get("react"), "jump_db": ev.get("jump_db"),
+                                   "late": ev.get("late", False), "pre_s": pre, "post_s": post_for(ev)}, default=str)],
                                capture_output=True, text=True)
-            os.remove(src)
-            os.remove(cj)
+            for f_ in (src, cj):  # the kit may hold a hard link to src (fallback re-render): only our name goes
+                if os.path.exists(f_):
+                    os.remove(f_)
             for d in glob.glob(os.path.join(odir, "seam_*")):
                 shutil.rmtree(d, ignore_errors=True)
             if r.returncode == 3:  # context gate (moment.py): understood the moment, nothing a stranger would laugh at
@@ -664,7 +678,7 @@ def main():
                                        f"{'💤' if chan_state(c)['asleep'] else ('🌙' if dets[c].late else '')}" for c in watch)
                 + f", render queue={jobs.qsize()}")
     log("time limit reached, waiting for queued renders…")
-    time.sleep(POST_TALK + SEG + 15)  # let in-flight cuts reach the queue
+    time.sleep(max(post_for({"type": "talk"}), post_for({})) + SEG + 15)  # let in-flight cuts reach the queue
     jobs.join()  # wait until the last render has really finished
     shutil.rmtree(a.buf, ignore_errors=True)
     os.system("pkill -f 'streamlink --twitch-disable-ads --stdout' >/dev/null 2>&1")

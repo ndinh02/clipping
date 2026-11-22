@@ -248,9 +248,24 @@ def fallback_title(name, big, category=""):
     return f"{lb} had him speechless 😭 - {name}" if lb else f"he was left speechless 😭 - {name}"
 
 
-def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category=""):
+def facts_block(name, category, source, dur, words):
+    """FACTS YOU MAY CLAIM (20 Nov audit): who/what/where is fixed metadata, the rest must come from the final cut."""
+    import topic
+    lines = [f"- streamer: {name}", f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
+    if source:
+        lines.append(f"- source: {source}")
+    lines.append(f"- clip length: {dur:.0f}s; everything below is on the FINAL clip's clock")
+    said = [f"[{w['s']:.1f}s] {w['w']}" for w in words if w.get("w")][:400]
+    lines.append("- what he says, word by word with times (quotes must come from here): " + " ".join(said)[:2400])
+    return ("FACTS YOU MAY CLAIM (anything else must be visible in the VIDEO SCAN of this final clip; footage outside "
+            "the final clip does not count):\n" + "\n".join(lines) + "\n\n")
+
+
+def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category="",
+          trimmed_words=None, source=""):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
-    draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises."""
+    draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises.
+    trimmed_words: source-window words that are NOT in the final cut (grounding flags claims taken from them)."""
     draft = {k: (draft or {}).get(k, "") for k in FIELDS}
     rep = {"model": None, "secs": 0}
     t0 = time.time()
@@ -289,7 +304,8 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         except Exception as e:
             steps["caption"] = f"failed: {str(e)[:80]}"
         # 4. TITLE / BANNER / PIN from story + post description
-        look = (f"VIDEO SCAN (step 1, from the frames):\n{rep['scan'] or '(no frames: if the event is not said plainly, title his reaction)'}\n\n"
+        look = (facts_block(name, category, source, dur, words) +
+                f"VIDEO SCAN (step 1, from the frames):\n{rep['scan'] or '(no frames: if the event is not said plainly, title his reaction)'}\n\n"
                 f"STORY (step 2, scan + his words; ground truth):\n{story}\nMAIN EVENT: {rep['main_event']}\n"
                 f"HIS BEAT: {rep['human_beat']}\nHIS BEST CLEAN LINE: {rep['best_line']}\n\n"
                 f"POST DESCRIPTION (step 3): {out['caption']}\n\n")
@@ -342,6 +358,28 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
     # never ship an empty title
     who = streamer or "streamer"
     out["title"] = out["title"] or fallback_title(who, False, category)
+    # STEP 4 (20 Nov audit): deterministic grounding on the final cut only (grounding.py). Any field that names
+    # another streamer/game, teases an outcome, quotes words not in the cut or leans on cut-away footage is replaced
+    # by a simple, accurate line. The claim -> timestamped evidence map goes into the decision record.
+    try:
+        import grounding
+        g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+        if not g["ok"]:
+            rep["grounding_before"] = {"violations": g["violations"], "fields": dict(out)}
+            for f in g["bad_fields"]:
+                if f in out:
+                    out[f] = grounding.fallback(f, streamer, category, words, str(rep.get("main_event") or ""))
+            g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+            if not g["ok"]:  # the quote fallback itself failed: the plain reaction title is always true
+                for f in g["bad_fields"]:
+                    if f == "title":
+                        out["title"] = fallback_title(DISPLAY.get(who.lower(), who), any(b in who.lower() for b in BIG), category)
+                g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+        rep["grounding"] = {k: g[k] for k in ("ok", "coverage", "violations", "claims")}
+        rep["grounding"]["replaced"] = sorted((rep.get("grounding_before") or {}).get("fields", {}).keys() & set(
+            v["field"] for v in (rep.get("grounding_before") or {}).get("violations", [])))
+    except Exception as e:
+        rep["grounding"] = {"error": str(e)[:200]}
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 

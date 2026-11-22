@@ -39,7 +39,9 @@ BACKUPS = os.path.join(ROOT, "backups")
 EVERY = int(os.environ.get("POSTMORTEM_EVERY", "10"))
 STREAK = int(os.environ.get("POSTMORTEM_STREAK", "6"))
 STAGES = ("RECORD", "SELECT", "CUT", "EDIT", "CAPTIONS", "TITLE", "THUMB", "FACECAM")
-BOUNDS = {"pre": (40, 90, 10), "game": (12, 30, 4), "talk": (18, 40, 4)}
+# 20 Nov audit: live.py only lets post.json LENGTHEN the capture window (config/clipping.json capture is the floor),
+# so a batch of rejections can no longer shrink the windows; bounds follow the new anchor windows.
+BOUNDS = {"pre": (40, 100, 10), "game": (45, 130, 10), "talk": (45, 130, 10)}
 _lock = threading.Lock()
 
 
@@ -227,17 +229,18 @@ def apply(d, dry=False):
         txt = re.sub(r"\s+", " ", str(r.get("rule", ""))).strip()
         if st in STAGES and 10 < len(txt) < 300 and not any(txt.lower() in k.lower() for k in kept):
             new.append(f"[{st}] {txt}")
-    rules = (kept + new)[-8:]
-    if rules != cur:
-        changes += [f"rule + {r}" for r in new] + [f"rule - {r}" for r in cur if r not in rules]
+    # 20 Nov audit (safe learning): new post-mortem rules are PROPOSALS with the batch as evidence (learn.py),
+    # injected nowhere until enabled; only the owner's `learn.py disable` removes an active one.
+    if new:
+        changes += [f"rule PROPOSED (not active) {r}" for r in new]
         if not dry:
-            _backup(RULES_MD)
-            os.makedirs(os.path.dirname(RULES_MD), exist_ok=True)
-            open(RULES_MD, "w", encoding="utf-8").write(
-                "# Post-mortem rules (pipeline/postmortem.py, auto-updated after every batch of rejections)\n"
-                "Stage tags: RECORD SELECT CUT EDIT CAPTIONS TITLE THUMB FACECAM. Lines starting with '- ' are "
-                "injected into the cut/title writer, the context gate and all 3 reviewers.\n\n"
-                + "\n".join(f"- {r}" for r in rules) + "\n")
+            import learn
+            st = learn._new_rules()
+            for r in new:
+                if not learn._dupe(r, st.get("proposals", []) + st.get("rules", [])):
+                    learn.propose(st, r, "postmortem", [{"reason": str(d.get("summary", ""))[:300]}])
+            json.dump(st, open(learn.NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            learn.write_rules()
     # post.json
     post = _load(POST, {"pre": 70, "game": 29, "talk": 36})
     want = d.get("post") or {}

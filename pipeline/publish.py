@@ -359,8 +359,10 @@ def review_failed():
     last = {}
     for r in read_jsonl(REVIEW_LOG):
         if r.get("file") and not r.get("skipped"):
-            last[r["file"]] = r.get("passed")
-    return {f for f, ok in last.items() if ok is False}
+            last[r["file"]] = r
+    # 20 Nov audit: a HOLD (no blocker; owner decides) is not a failure - the owner's manual approve posts it.
+    # Every other non-passed verdict (reject, repair in flight, reviewer error, old records) still blocks posting.
+    return {f for f, r in last.items() if r.get("passed") is False and r.get("disposition") != "hold"}
 
 
 def pending(a):

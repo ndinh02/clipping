@@ -449,7 +449,7 @@ def quiet_spans(src, start, lo, hi, db=-40, min_s=1.0):
     return [(lo + a, lo + b) for a, b in zip(st, en)]
 
 
-def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25, floor=None):
+def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25, floor=None, limit=None, min_setup=8.0):
     """Cut dead air so a long, context-rich window still plays tight, without losing what makes it make sense.
     Talk: gaps > 2 s without a word (shortened to ~0.8 s; shorter pauses are the natural rhythm, kept).
     Game: stretches where the AUDIO is quiet (< -40 dB for > 1 s), so engines, shots and screams stay.
@@ -474,16 +474,17 @@ def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25, fl
             merged.append([s_, e_])
     if sum(e - b for b, e in merged) < 12:
         return [[lo, hi]]
-    return cap_segments(merged, moment)
+    return cap_segments(merged, moment, limit or FINAL_MAX, min_setup)
 
 
-def cap_segments(segs, moment, limit=FINAL_MAX):
-    """Longer than a Short after cutting: drop the oldest setup first, never closer than 8 s before the moment."""
+def cap_segments(segs, moment, limit=FINAL_MAX, min_setup=8.0):
+    """Longer than the cap after cutting: drop the oldest setup first, never closer than min_setup s before the moment.
+    The cap comes from the boundary decision (boundary.py: final_max, or final_max_extended when the story needs it)."""
     segs = [list(x) for x in segs]
     over = sum(e - b for b, e in segs) - limit
     while over > 0 and segs:
         b, e = segs[0]
-        floor = moment - 8
+        floor = moment - min_setup
         if b >= floor:
             break
         cut = min(over, e - b, floor - b)
@@ -1085,10 +1086,56 @@ def render_lang(kit, cut, lang, out):
     return lo
 
 
-def save_kit(kdir, cut, kit):
+def save_kit(kdir, cut, kit, src=None):
+    """cut.mp4 + kit.json; with src also the source window (src.mp4, hard link when possible) so review.py can
+    re-render the boundary decision's longer FALLBACK window instead of only trimming the cut."""
     os.makedirs(kdir, exist_ok=True)
     shutil.copy(cut, os.path.join(kdir, "cut.mp4"))
+    if src and os.path.exists(src):
+        dst = os.path.join(kdir, "src.mp4")
+        try:
+            if os.path.exists(dst):
+                os.remove(dst)
+            os.link(src, dst)
+        except OSError:
+            try:
+                shutil.copy(src, dst)
+            except OSError as e:
+                print(f"kit: source not kept ({e})", flush=True)
     json.dump(kit, open(os.path.join(kdir, "kit.json"), "w"))
+
+
+def rerender_window(kdir, window, out=None):
+    """Fallback repair (review.py): re-render the clip from the kit's source window with a forced cut window
+    (the boundary decision's safer/longer candidate). Runs the normal pipeline (captions, titler, grounding) with the
+    context gate off. Returns (ok, message)."""
+    kit = json.load(open(os.path.join(kdir, "kit.json")))
+    a, src = kit.get("args") or {}, os.path.join(kdir, "src.mp4")
+    if not a or not os.path.exists(src):
+        return False, "kit has no source window"
+    out = out or kit["out"]
+    chat = os.path.join(kdir, "chat_src.json")
+    json.dump(a.get("chat") or [], open(chat, "w"))
+    cmd = [sys.executable, os.path.abspath(__file__), src, "--cam", a.get("cam") or "none", "--start", f"{a['start']:.2f}",
+           "--len", f"{a['len']:.2f}", "--type", a.get("type") or "auto", "--hint", a.get("hint") or "game",
+           "--chat", chat, "--streamer", a.get("streamer") or "", "--category", a.get("category") or "",
+           "--link", a.get("link") or "", "--style", a.get("style") or "kailive", "--out", out, "--no-gate",
+           "--window", f"{window[0]:.2f},{window[1]:.2f}", "--kit", kdir + ".new"]
+    if a.get("spike") is not None:
+        cmd += ["--spike", str(a["spike"])]
+    if a.get("ad"):
+        cmd.append("--ad")
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    if r.returncode:
+        shutil.rmtree(kdir + ".new", ignore_errors=True)
+        return False, (r.stderr or r.stdout).strip()[-200:]
+    # the new kit replaces the old one (keeps the source for later repairs)
+    if os.path.exists(os.path.join(kdir + ".new", "kit.json")):
+        if not os.path.exists(os.path.join(kdir + ".new", "src.mp4")):
+            os.replace(src, os.path.join(kdir + ".new", "src.mp4"))
+        shutil.rmtree(kdir, ignore_errors=True)
+        os.replace(kdir + ".new", kdir)
+    return True, next((ln for ln in r.stdout.splitlines()[::-1] if ln.startswith("done:")), "re-rendered")
 
 
 def from_kit(kdir, langs, keep=False):
@@ -1262,6 +1309,10 @@ def main():
     ap.add_argument("--context", default="", help="extra context for the context gate, e.g. the Twitch clip title")
     ap.add_argument("--keep-cut", action="store_true", help="SRC is already an edited multi-cut story (vodstory.py): "
                     "keep it whole, no AI re-cut / silence trim / 58 s cap")
+    ap.add_argument("--window", default="", help="A,B: force this cut window (window seconds), skip boundary selection "
+                    "(review.py fallback re-render of the longer candidate)")
+    ap.add_argument("--trigger", default="", help="JSON with the trigger's signal values (live.py/vod.py) for the "
+                    "clip's decision record")
     ap.add_argument("--no-gate", action="store_true", help="skip the context gate (moment.py); exit 3 = gate skipped it")
     a = ap.parse_args()
     if not a.category and a.streamer:
@@ -1296,6 +1347,7 @@ def main():
     except Exception as e:  # never lose the clip over the filter; render without chat instead
         print(f"chat filter failed ({e}); rendering without chat", flush=True)
         chat = []
+    chat_src = [list(m) for m in chat]  # window clock, filtered: kept in the kit for a fallback re-render
 
     try:  # post-mortem pause (postmortem.py -> output/live/tuning.json); here so it works without restarting live.py
         from postmortem import paused, tuning
@@ -1388,27 +1440,44 @@ def main():
     # 18 Nov (user): Kai/CaseOh clips cut off too soon → v7 uses the story cut for game moments too (no 12 s loop)
     if kai:
         cut_ai, why = None, "kaispeed: fixed 18 s loop"
-    print(f"cut: {'ai ' if cut_ai else 'fixed window ('}{why}{'' if cut_ai else ')'}", flush=True)
+    print(f"meta cut: {'ai ' if cut_ai else 'none ('}{why}{'' if cut_ai else ')'}", flush=True)
+    # BOUNDARY SELECTION (20 Nov audit): the spike is only an anchor. short/normal/extended windows + the editor's and
+    # the meta writer's suggestions are refined onto story-safe edges and scored (boundary.py); best wins, a longer
+    # fallback is kept for the review repair. Decision -> CLIP.decision.json (decision.py).
+    import boundary, decision
+    bcfg = boundary.clipcfg.get("boundary")
+    sel, keep_until, cap = None, floor, bcfg["final_max"]
     if a.keep_cut:  # vodstory.py already picked the cuts from the whole context; render them as they are
         lo, hi = 0.0, length
         segs = [[lo, hi]]
         print("cut: keep (pre-edited story)", flush=True)
-    elif cut_ai:
-        lo, hi = cut_ai
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
     elif kai:
         lo, hi = max(0.0, moment - 11), min(length, max(moment + 7, floor))
         segs = [[lo, hi]]
-    elif kind == "game":  # no usable AI cut: generous context, silences cut
-        lo, hi = max(0.0, moment - 25), min(length, max(moment + 12, floor))
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
+    elif a.window:  # forced window (review.py fallback re-render): keep it, only silences cut
+        lo, hi = (max(0.0, min(length, float(x))) for x in a.window.split(",")[:2])
+        keep_until, cap = max(floor, min(hi, moment + 6)), bcfg["final_max_extended"]
+        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor, limit=cap,
+                            min_setup=bcfg["min_setup"])
+        print(f"cut: forced window {lo:.1f}-{hi:.1f}s", flush=True)
+        sel = {"selected": "forced", "window": [lo, hi], "rationale": "forced window (fallback re-render)",
+               "candidates": [], "cap": cap}
     else:
-        lo, hi = max(0.0, moment - 40), min(length, max(moment + 15, floor))
-        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor)
-    segs = drop_black(a.src, start, length, segs, keep=(moment, floor))
+        sel = boundary.select(words, env0, length, anchor=a.spike, moment=moment, kind=kind, floor=floor,
+                              brief=brief if brief and not brief.get("error") else None, editor=cut_ai)
+        lo, hi = sel["window"]
+        keep_until, cap = max(floor, sel["keep_until"]), sel["cap"]
+        print("cut candidates:\n" + boundary.summary(sel), flush=True)
+        print(f"cut: {sel['rationale']} | cap {cap:.0f}s"
+              + (f" | fallback {sel['fallback']['name']} {sel['fallback']['window'][0]:.1f}-{sel['fallback']['window'][1]:.1f}s"
+                 if sel.get("fallback") else ""), flush=True)
+        segs = trim_silence(words, lo, hi, kind, moment, a.src, start, floor=floor, limit=cap,
+                            min_setup=bcfg["min_setup"])
+    win_words = list(words)  # full source-window transcript: the grounding check flags claims from trimmed footage
+    segs = drop_black(a.src, start, length, segs, keep=(moment, keep_until))
     if os.environ.get("EDGE_TRIM", "1") != "0":  # post-mortem 18 Nov 23:31: no dark / menu / blurred open or end
         try:
-            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h, floor=floor)
+            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h, floor=keep_until)
             print(f"edge trim: {note}", flush=True)
             if trimmed is None and not a.no_gate:
                 try:
@@ -1444,8 +1513,10 @@ def main():
     try:
         import titler
         draft = {k: meta.get(k, "") for k in titler.FIELDS}
+        trimmed_words = [w for w in win_words if not any(s0 <= w["s"] < e0 for s0, e0 in segs)]
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
-                                    context=a.context, draft=draft, category=a.category)
+                                    context=a.context, draft=draft, category=a.category,
+                                    trimmed_words=trimmed_words, source=a.link)
         if a.ad and not fields["caption"].startswith(AD_LABEL):
             fields["caption"] = f"{AD_LABEL} {fields['caption']}".strip()
         meta.update(fields)
@@ -1502,9 +1573,31 @@ def main():
                   open(os.path.splitext(a.out)[0] + ".review.json", "w"), default=str)
     except Exception as e:
         print(f"review.json not written: {e}", flush=True)
+    try:  # per-clip decision record (decision.py): trigger, candidates, chosen edges, metadata evidence
+        trig = json.loads(a.trigger) if a.trigger else {}
+        trep = meta.get("titler") or {}
+        decision.update(a.out, {
+            "trigger": {**trig, "spike_s": a.spike, "moment_s": round(moment, 2), "source_len": round(length, 1)},
+            ("boundary_repair" if a.window else "boundary"):
+                decision.compact_boundary(sel) if sel else {"selected": "keep_cut" if a.keep_cut else "kaispeed"},
+            "final": {"segments": [[round(x, 2) for x in s_] for s_ in segs], "window": [round(lo, 2), round(hi, 2)],
+                      "duration": round(dur, 1), "moment_in_clip": round(pm, 1),
+                      "ends_after_payoff_s": round(dur - pm, 1)},
+            "metadata": {"title": meta.get("title"), "banner": meta.get("banner"), "caption": meta.get("caption"),
+                         "pin": meta.get("pin"), "grounding": trep.get("grounding"),
+                         "transcript": " ".join(f"[{w['s']:.1f}] {w['w']}" for w in words)[:4000],
+                         "scan": trep.get("scan", "")},
+            "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft")
+                     if (brief or {}).get(k) is not None},
+        })
+    except Exception as e:
+        print(f"decision record not written: {e}", flush=True)
     langs = [l for l in (a.langs or "").split(",") if l in LANGS and l != "en"]  # unknown codes ignored
     if a.kit:
-        save_kit(a.kit, cut, kit)
+        kit["args"] = {"cam": a.cam, "start": start, "len": length, "type": a.type, "hint": a.hint, "spike": a.spike,
+                       "streamer": a.streamer, "category": a.category, "link": a.link, "style": a.style, "ad": a.ad,
+                       "chat": chat_src, "fallback": (sel or {}).get("fallback"), "selected": (sel or {}).get("window")}
+        save_kit(a.kit, cut, kit, src=a.src if not a.keep_cut and not kai else None)
     for l in langs:
         try:
             render_lang(kit, cut, l, a.out)

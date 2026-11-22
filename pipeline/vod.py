@@ -21,7 +21,9 @@ from yt_chat_analyze import load as load_yt_chat  # noqa: E402
 
 PY = os.path.join(ROOT, ".venv", "bin", "python")
 TDL = os.path.join(ROOT, "tools", "twitchdl", "TwitchDownloaderCLI")
-PRE, POST = 42, 9   # same window as live.py
+import clipcfg  # noqa: E402
+_cap = clipcfg.get("capture")
+PRE, POST = float(_cap.get("pre", 70)), float(_cap.get("post", 125))  # same anchor window as live.py (20 Nov audit)
 
 
 def log(*a):
@@ -161,7 +163,10 @@ def main():
             out = os.path.join(work, f"{tag}_s{sc['score']:02d}.mp4")
             log(f"[{tag}] score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → rendering")
             r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)),
-                                "--start", "0", "--len", str(PRE + POST), "--type", "auto", "--hint", ev["type"],
+                                "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
+                                "--trigger", json.dumps({"t_vod": ev["t"], "source": "vod", "type": ev.get("type"),
+                                                         "score": sc.get("score"), "z": ev.get("z"),
+                                                         "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db")}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
                                + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)
@@ -172,7 +177,8 @@ def main():
                 why = (r.stderr.strip().splitlines() or ['?'])[-1]
                 log(f"[{tag}] {'⏭ context gate skipped it' if r.returncode == 3 else 'render failed'}: {why}")
                 continue
-            os.remove(src)
+            if os.path.exists(src):
+                os.remove(src)
             rec["file"] = out
             for l in [l for l in a.langs.split(",") if l and l != "en"]:
                 lo = f"{os.path.splitext(out)[0]}.{l}.mp4"

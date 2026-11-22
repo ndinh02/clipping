@@ -1,0 +1,51 @@
+{
+  "_doc": "Tunable without code changes. Read by pipeline/clipcfg.py (re-read when this file changes). Missing keys fall back to the defaults in clipcfg.py.",
+  "capture": {
+    "_doc": "Seconds of the ring buffer cut around a chat/audio spike (the spike is only an ANCHOR). The buffer keeps 240 s, so pre + post must stay below ~225.",
+    "pre": 70,
+    "post": 125,
+    "post_talk": 125
+  },
+  "boundary": {
+    "_doc": "Candidate windows around the anchor; each is refined (sentence edges, reaction, payoff) and scored. pre/post are seconds before/after the ANCHOR (the chat spike).",
+    "presets": {
+      "short":    {"pre": 20, "post": 45},
+      "normal":   {"pre": 40, "post": 75},
+      "extended": {"pre": 60, "post": 120}
+    },
+    "min_setup": 8.0,
+    "react_pad": 1.5,
+    "react_max_after": 45.0,
+    "start_slack": 6.0,
+    "late_payoff_db": 3.0,
+    "target_len": 50.0,
+    "final_max": 58.0,
+    "final_max_extended": 90.0,
+    "weights": {
+      "setup": 1.5, "escalation": 0.8, "payoff": 2.5, "reaction": 2.0,
+      "continuity": 2.0, "clean_end": 1.5, "dead_air": 0.8, "length": 1.0, "story": 1.0
+    }
+  },
+  "moment": {
+    "_doc": "Context gate (moment.py) is a ranking + boundary hint now. Only hard reasons (nudity, mostly menus, nothing happens) skip a render.",
+    "hard_min": 4.0
+  },
+  "review": {
+    "_doc": "Severity policy (pipeline/policy.py). BLOCKER rejects after verification/repair; FIXABLE gets one repair, unresolved -> hold for the owner; PREFERENCE never vetoes.",
+    "approve_min_score": 6.0,
+    "consensus_min": 2,
+    "reviewer_weights": {"visual": 1.0, "text": 1.0, "sense": 1.0},
+    "auto_post_split": false,
+    "hold_expire_h": 12,
+    "require_evidence": true,
+    "frames_max": 36,
+    "frame_every_s": 1.5
+  },
+  "learning": {
+    "_doc": "Distilled/post-mortem rules are PROPOSALS until enabled. Only BLOCKER/FIXABLE evidence counts as support.",
+    "auto_enable": false,
+    "min_support": 5,
+    "min_streamers": 3,
+    "max_counter_rate": 0.25
+  }
+}
