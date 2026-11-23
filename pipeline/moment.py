@@ -140,14 +140,24 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         "- nsfw: true if ANY frame shows nudity, a strip club, pole/lap dance or a sex/bed scene\n"
         "- score: 0-10, how well this works as a standalone Short (7+ = clearly funny/wild and understandable; "
         "4-6 = meh; 0-3 = nothing happens)\n"
-        "- beat_at: the second (window clock) where the beat lands\n"
+        "- beat_at: the second (window clock) where the beat lands: the FIRST frame of contact/impact/hit/scream, "
+        "not the approach and not the aftermath (the hook tease ends right before it)\n"
+        "- payoff_pts, stakes, legible, surprise: 0-10 each. payoff_pts = how big and clear the on-screen/spoken event "
+        "is; stakes = what he risks or loses, a first time, a mistake he caused; legible = a stranger gets what happened "
+        "in 3 s with the sound OFF (10) vs needs audio/lore (0); surprise = unexpected/weird (10) vs routine (0)\n"
+        "- kind: one of crash_fail, stunt, weird_world, rage, scare, roast_take, story, first_time, action, cutscene, "
+        "talk, idle\n"
+        "- cutscene: true if the beat happens inside a scripted story cutscene/dialogue; streamer_caused: true if HE "
+        "caused the chaos (his input, his mistake, him shooting mid-scene)\n"
         "- start/end: the best cut in window seconds: start where the setup begins (never mid-sentence), end after "
         "the payoff AND the full reaction on a finished sentence (if a second payoff or a replay follows, include it); "
         "20-120 s, longer is fine when the story needs it\n"
         "- verdict: CLIP or SKIP, reason: one sentence\n"
         "Reply with ONLY this JSON:\n"
         '{"setup": "...", "beat": "...", "why": "...", "chat_about": "...", "visible": true, "menus": false, '
-        '"nsfw": false, "score": 0, "beat_at": 0, "start": 0, "end": 0, "verdict": "CLIP|SKIP", "reason": "..."}')
+        '"nsfw": false, "score": 0, "beat_at": 0, "payoff_pts": 0, "stakes": 0, "legible": 0, "surprise": 0, '
+        '"kind": "...", "cutscene": false, "streamer_caused": false, "start": 0, "end": 0, "verdict": "CLIP|SKIP", '
+        '"reason": "..."}')
     t0 = time.time()
     try:
         try:
@@ -193,6 +203,12 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
     return d
 
 
+SUBSCORES = ("payoff_pts", "stakes", "legible", "surprise")
+KINDS = ("crash_fail", "stunt", "weird_world", "rage", "scare", "roast_take", "story", "first_time", "action",
+         "cutscene", "talk", "idle")
+CUTSCENE_CAP = 6.0  # 0-10 scale; still renders (hard_min 4), but ranks below real gameplay beats
+
+
 def hard_min():
     """Lowest editor score that still renders (config moment.hard_min, env MOMENT_MIN overrides)."""
     if os.environ.get("MOMENT_MIN"):
@@ -216,6 +232,18 @@ def judge(d):
         d["score"] = 0.0
     d.pop("skip", None)
     floor = hard_min()
+    # Borrowed from Clippy judge v2 (its owner's review of 79 clips, 21 Nov: 7/35 cutscenes vs 19/31 gameplay
+    # approved): a scripted cutscene strangers can't follow ranks at most CUTSCENE_CAP unless he caused the chaos.
+    if d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP:
+        d["score_raw"], d["score"] = d["score"], CUTSCENE_CAP
+        d.setdefault("notes", []).append(f"cutscene capped at {CUTSCENE_CAP:g}")
+    for k in SUBSCORES:
+        try:
+            d[k] = max(0.0, min(10.0, float(d[k]))) if d.get(k) is not None else None
+        except (TypeError, ValueError):
+            d[k] = None
+    if d.get("kind") not in KINDS:
+        d["kind"] = None
     why = str(d.get("why") or "").strip().lower()
     vague = not why or why in ("none", "n/a", "-") or len(why) < 12
     soft = []

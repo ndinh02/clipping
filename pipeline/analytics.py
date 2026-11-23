@@ -19,6 +19,8 @@ transcripts, and latest.json is the last full result.
 """
 import glob, importlib.util, json, os, re, sys, time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+CET = ZoneInfo("Europe/Berlin")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -499,7 +501,7 @@ def all_clips():
         for p in jl(os.path.join(acc_dir, "posted.jsonl")):
             base = re.sub(r"\.de\.mp4$", ".mp4", p.get("file", ""))
             posted.setdefault(base, []).append({"acc": acc, "id": p.get("video_id"), "url": p.get("url"),
-                                                "at": p.get("at"), "title": p.get("title")})
+                                                "at": p.get("at"), "title": p.get("title"), "slot": p.get("slot")})
     approved = set(lines(os.path.join(YTSTATE, "approved.txt")))
     for d in glob.glob(os.path.join(YTSTATE, "*", "approved.txt")):
         approved |= set(lines(d))
@@ -533,6 +535,17 @@ def all_clips():
         r["approved"] = f in approved
         r["hidden"] = f in hidden
         r["latency"] = round(r["ready"] - r["moment"]) if r.get("ready") and r.get("moment") else None
+        try:  # 23 Nov (from Clippy): context-gate kind + sub-scores and the cold-open tease, for the quality tables
+            dj = json.load(open(os.path.splitext(f)[0] + ".decision.json"))
+        except (OSError, ValueError):
+            dj = {}
+        g = dj.get("gate") or {}
+        r["kind"] = g.get("kind")
+        r["legible"] = g.get("legible")
+        r["teased"] = bool((dj.get("final") or {}).get("tease")) if dj.get("final") else None
+        first = min((p for p in ps if p.get("at")), key=lambda p: p["at"], default=None)
+        r["post_hour"] = datetime.fromtimestamp(first["at"], CET).hour if first else None
+        r["slot"] = first.get("slot") if first else None
     return list(rows.values()), yt
 
 
@@ -886,6 +899,16 @@ def collect():
                     bucket([c for c in clips if c.get("type") == t], lambda c: 1, [0], [t])],
         "by_src": [dict(b, label=s) for s in sorted({c["src"] for c in clips}) for b in
                    bucket([c for c in clips if c["src"] == s], lambda c: 1, [0], [s])],
+        # 23 Nov, borrowed from Clippy insights: which kinds of moment / hooks / posting times earn views
+        "by_kind": [dict(b, label=k) for k in sorted({c["kind"] for c in clips if c.get("kind")}) for b in
+                    bucket([c for c in clips if c.get("kind") == k], lambda c: 1, [0], [k])],
+        "by_legible": bucket(clips, lambda c: c.get("legible"), [0, 4, 7], ["0-3", "4-6", "7-10"]),
+        "by_tease": [dict(b, label=lab) for v, lab in ((True, "cold-open tease"), (False, "no tease")) for b in
+                     bucket([c for c in clips if c.get("teased") is v], lambda c: 1, [0], [lab])],
+        "by_post_hour_cet": bucket([c for c in clips if c.get("post_hour") is not None], lambda c: c["post_hour"],
+                                   [0, 6, 12, 18], ["00-05", "06-11", "12-17", "18-23"]),
+        "by_slot": [dict(b, label=sl) for sl in sorted({c["slot"] for c in clips if c.get("slot")}) for b in
+                    bucket([c for c in clips if c.get("slot") == sl], lambda c: 1, [0], [sl])],
     }
     reasons = {}
     for c in clips:

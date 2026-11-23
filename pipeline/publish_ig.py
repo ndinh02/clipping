@@ -13,6 +13,7 @@ your approval / the 3-agent review gate, so Instagram never gets a clip YouTube 
 YouTube posted in the last --max-age hours, never the same clip twice.
 Caption: CLIP.ig.txt from render_seam (CLIP.<lang>.ig.txt for a non-English --follow account), trimmed to Instagram's
 rules: max 5 hashtags (cap since Dec 2025), max 2200 characters.
+Story: each Reel is also posted as a Story (config instagram.story, --no-story; log output/instagram/stories.jsonl).
 Pacing: --gap minutes between posts (default 20) and --daily-max per rolling 24 h (default 20). Instagram's own API
 cap is 100 posts / 24 h; posting dozens of near-identical clips a day is what gets reach throttled, so stay well under.
 
@@ -271,10 +272,13 @@ def with_cover(video):
     return out
 
 
-def upload_reel(s, video, caption):
+STORIES = os.path.join(STATE, "stories.jsonl")  # own file: posted.jsonl's last line per clip must stay the Reel's
+
+
+def upload_reel(s, video, caption, media_type="REELS"):
     import requests
-    c = api("POST", f"{s['ig_user_id']}/media", s["token"], media_type="REELS", upload_type="resumable",
-            caption=caption)
+    extra = {"caption": caption} if caption else {}
+    c = api("POST", f"{s['ig_user_id']}/media", s["token"], media_type=media_type, upload_type="resumable", **extra)
     cid = c["id"]
     size = os.path.getsize(video)
     try:
@@ -314,7 +318,37 @@ def post_one(r, a):
     append({**base, "event": "done", "media_id": mid, "video_id": mid, "url": link, "privacy": "public",
             "at": base["t"], "t": time.time()})
     log(f"✅ {link}")
+    if story_on() and not a.no_story:
+        post_story(s, r)
     return True
+
+
+def story_on():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return bool(clipcfg.get("instagram").get("story", True))
+    except Exception:
+        return True
+
+
+def post_story(s, r):
+    """Borrowed from Clippy (22 Nov): the same video as a Story, so followers see it in the tray as well as in Reels.
+    Plain video (no cover frame), Stories cap at 60 s. A failed Story never fails the Reel; it is only logged."""
+    rec = {"file": r["file"], "t": time.time()}
+    try:
+        if video_secs(r["video"]) > 60:
+            raise RuntimeError("longer than 60 s")
+        cid = upload_reel(s, r["video"], None, media_type="STORIES")
+        sid = api("POST", f"{s['ig_user_id']}/media_publish", s["token"], creation_id=cid)["id"]
+        rec.update(ok=True, media_id=sid)
+        log(f"   + Story {sid}")
+    except Exception as ex:
+        rec.update(ok=False, error=str(ex)[:200])
+        log(f"   ⚠️  Story skipped: {str(ex)[:160]}")
+    os.makedirs(STATE, exist_ok=True)
+    with open(STORIES, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
 
 
 def drain(a):
@@ -386,6 +420,7 @@ def main():
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
     ap.add_argument("--max-secs", type=float, default=42, help="skip clips longer than N s (this account's uploads fail above ~43 s; 0 = no limit)")
+    ap.add_argument("--no-story", action="store_true", help="don't also post each Reel as a Story")
     ap.add_argument("--no-cover", action="store_true", help="post the clip as is, without the big-text cover frame")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--clipboard", action="store_true", help="auth: take the new-app token from the clipboard, no prompts")

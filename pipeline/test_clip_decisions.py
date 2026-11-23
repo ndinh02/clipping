@@ -5,7 +5,7 @@
 Synthetic inputs only (10 Hz audio envelopes + word timings), so the tests are fast and deterministic.
 Real-footage checks live in pipeline/replay_eval.py.
 """
-import json, os, sys, tempfile
+import time, json, os, sys, tempfile
 
 import numpy as np
 
@@ -291,8 +291,71 @@ def test_learning():
         learn.NEW_RULES, learn.RULES_MD, learn.SKILL, learn.REJ_LOG, clipcfg.get = saved
 
 
+def test_borrowed():
+    """23 Nov, ideas borrowed from Clippy: cold-open tease, judge fields, posting time, cleanup."""
+    import numpy as np
+    import render_seam as rs, moment, publish, cleanup
+    cfg = {"enabled": True, "len": 1.5, "lead": 0.3, "min_len": 0.8, "min_payoff_s": 8.0, "skip_types": ["talk"],
+           "skip_kinds": ["talk", "idle", "story", "roast_take"]}
+    env = np.full(600, 0.01)
+    env[300:320] = 0.4  # crash at 30.0 s
+    t, why = rs.plan_tease(env, 60, 31.0, cfg=cfg)
+    check("tease ends right before the loudness jump", t and abs(t["at"] + t["len"] - 29.7) < 0.15, f"{t} {why}")
+    check("no tease when the payoff is in the first 8 s", rs.plan_tease(env, 60, 6.0, cfg=cfg)[0] is None)
+    check("no tease for talk clips", rs.plan_tease(env, 60, 31.0, kind="talk", cfg=cfg)[0] is None)
+    check("no tease without a clear impact or a gate beat", rs.plan_tease(np.full(600, 0.01), 60, 31.0, cfg=cfg)[0] is None)
+    t2, _ = rs.plan_tease(np.full(600, 0.01), 60, 31.0, beat=40.0, cfg=cfg)
+    check("gate beat without an audio jump: tease ends a full second early", t2 and t2["at"] + t2["len"] <= 39.0, str(t2))
+    w, c, pm, d = rs.teased_review([{"s": 29.0, "e": 29.4, "w": "no"}], [[10.0, "u", "#fff", "x"]], 30.0, 60.0, t)
+    check("review timeline: tease words first, the rest shifted by the tease", len(w) == 2 and w[0]["s"] < 1.5 and
+          abs(w[1]["s"] - 30.5) < 0.01 and pm == 31.5 and d == 61.5, str(w))
+    check("a recut keeps the tease on the new clock", (rs.shift_tease(t, 10, 50) or {}).get("at") == 18.2)
+    check("a recut that moves the impact under 8 s drops the tease", rs.shift_tease(t, 25, 55) is None)
+    check("a recut that cuts the tease out drops it", rs.shift_tease(t, 29, 59) is None)
+    d = moment.judge({"score": 9, "cutscene": True, "why": "a scripted scene the chat laughs at", "verdict": "CLIP",
+                      "legible": "15", "kind": "nonsense"})
+    check("cutscene not caused by him is capped", d["score"] == moment.CUTSCENE_CAP and d["score_raw"] == 9)
+    check("sub-scores are clamped 0-10 and unknown kinds dropped", d["legible"] == 10 and d["kind"] is None)
+    d = moment.judge({"score": 9, "cutscene": True, "streamer_caused": True, "why": "he shoots everyone mid-scene"})
+    check("a cutscene he blew up himself keeps its score", d["score"] == 9)
+    from datetime import datetime
+    ts = lambda x: datetime.strptime(x, "%Y-%m-%d %H:%M").replace(tzinfo=publish.CET).timestamp()
+    saved = publish.posting_cfg
+    try:
+        publish.posting_cfg = lambda: {"window": "18:00-04:00", "jitter_min": 4}
+        publish._jit["at"] = 999.0
+        w1 = publish.posting_wait(ts("2026-11-23 12:00"))
+        check("outside the window: wait, and the random delay is dropped", w1[0] > 0 and publish._jit["at"] is None)
+        w2 = publish.posting_wait(ts("2026-11-23 19:00"))
+        check("window opens: a fresh random delay of at most jitter_min", 0 <= w2[0] <= 240, str(w2))
+        publish.posting_cfg = lambda: {"slots": ["19:00", "22:00", "01:00"], "slot_min": 240, "jitter_min": 0}
+        s = [publish.current_slot(publish.posting_cfg(), ts(x))[0] for x in
+             ("2026-11-23 20:00", "2026-11-24 01:30", "2026-11-24 20:00")]
+        check("slot test rotates per posting day; 01:30 still belongs to the evening before", s[0] == s[1] and s[1] != s[2],
+              str(s))
+    finally:
+        publish.posting_cfg = saved
+    real = cleanup.files
+    try:
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        old, new, keep = (os.path.join(tmp, n) for n in ("a_s12.mp4", "b_s12.mp4", "c_s55.mp4"))
+        for f in (old, new, keep):
+            open(f, "wb").write(b"0" * 100)
+        os.utime(old, (time.time() - 5 * 86400,) * 2)
+        os.utime(keep, (time.time() - 5 * 86400,) * 2)
+        cleanup.files = lambda: [old, new, keep]
+        big = {"shrink_after_h": 24, "shrink_width": 640, "delete_below_score": 30, "delete_after_days": 3, "keep_days": 0}
+        acts = {os.path.basename(p): k for k, p, _, _ in cleanup.plan(big, probe=lambda p: 1920)}
+        check("cleanup: old low-score raw deleted, fresh one kept", acts.get("a_s12.mp4") == "delete" and
+              "b_s12.mp4" not in acts, str(acts))
+        check("cleanup: small files are never re-shrunk (labelled 55-score raw stays)", "c_s55.mp4" not in acts, str(acts))
+    finally:
+        cleanup.files = real
+
+
 if __name__ == "__main__":
-    for t in (test_boundary, test_grounding, test_policy, test_learning):
+    for t in (test_boundary, test_grounding, test_policy, test_learning, test_borrowed):
         print(f"\n== {t.__name__}")
         t()
     print("\nALL PASS" if not FAILS else f"\n{len(FAILS)} FAILED: {FAILS}")

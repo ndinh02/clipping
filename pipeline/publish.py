@@ -20,7 +20,7 @@ from thumbs.py (made on the fly if missing, recompressed under 2 MB).
 State: output/youtube/approved.txt (one clip path per line) and output/youtube/posted.jsonl (never posts twice).
 Secrets: .secrets/youtube_client_secret.json (you download it from Google Cloud) + .secrets/youtube_token.json.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, json, os, random, re, subprocess, sys, time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -432,7 +432,9 @@ def post_one(yt, c, a):
     log(f"⬆️  uploading {os.path.relpath(f, ROOT)} — {body['snippet']['title']}")
     vid = upload(yt, up, body)
     rec = {"file": f, "video_id": vid, "url": f"https://youtube.com/shorts/{vid}", "title": body["snippet"]["title"],
-           "at": time.time(), "streamer": streamer_of(c), "uploaded": up}
+           "at": time.time(), "streamer": streamer_of(c), "uploaded": up,
+           "slot": current_slot(posting_cfg())[0]}
+    _jit["at"] = None  # next upload draws a new random delay
     with open(POSTED, "a") as fh:  # write first, so a crash below never causes a double post
         fh.write(json.dumps(rec) + "\n")
     proc, status = wait_processed(yt, vid)
@@ -554,6 +556,65 @@ def effective(a):
     return e
 
 
+# ---------------------------------------------------------------- posting time (borrowed from Clippy, 23 Nov)
+# config/clipping.json "posting" (re-read every loop, CET):
+#   window      "18:00-04:00": upload only inside it ("" = any time; the --launch schedule still sets gap/cap)
+#   slots       ["19:00", "22:00", "01:00"]: SLOT TEST, each posting day (06:00-06:00) uses the next slot in turn,
+#               for slot_min minutes; overrides window. posted.jsonl records the slot so analytics compares them.
+#   jitter_min  a random 0..N min wait once a clip may go out, so uploads never land on a fixed clock.
+# Fixes Clippy's own bugs: the random time is only drawn when a clip is ready, and it is dropped while the window
+# or slot is closed (otherwise it runs out while idle and the first post lands on the minute the window opens).
+_jit = {"at": None}
+
+
+def posting_cfg():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return clipcfg.get("posting")
+    except Exception:
+        return {}
+
+
+def _hm(x):
+    h, m = (int(v) for v in x.strip().split(":"))
+    return h * 60 + m
+
+
+def in_window(win, minute):
+    a, b = win
+    return a <= minute < b if a <= b else (minute >= a or minute < b)
+
+
+def current_slot(cfg, now=None):
+    """(slot label, (start, end) minutes) for today's posting day, or (None, None) without a slot test."""
+    slots = cfg.get("slots") or []
+    if not slots:
+        return None, None
+    day = (datetime.fromtimestamp(now or time.time(), CET) - timedelta(hours=6)).date().toordinal()
+    slot = slots[day % len(slots)]
+    a = _hm(slot)
+    return slot, (a, int(a + float(cfg.get("slot_min", 240))) % 1440)
+
+
+def posting_wait(now=None):
+    """(seconds to wait, reason) before the next upload may start; (0, None) = go."""
+    now = now or time.time()
+    cfg = posting_cfg()
+    minute = datetime.fromtimestamp(now, CET).hour * 60 + datetime.fromtimestamp(now, CET).minute
+    slot, win = current_slot(cfg, now)
+    if not win and cfg.get("window"):
+        win = tuple(_hm(x) for x in cfg["window"].split("-"))
+    if win and not in_window(win, minute):
+        _jit["at"] = None
+        return 60, (f"outside today's test slot {slot}" if slot else f"outside posting window {cfg['window']}")
+    if _jit["at"] is None:
+        _jit["at"] = now + random.uniform(0, float(cfg.get("jitter_min", 0)) * 60)
+    if now < _jit["at"]:
+        return _jit["at"] - now, f"random delay until {datetime.fromtimestamp(_jit['at'], CET):%H:%M}"
+    return 0, None
+
+
 def pick(rows, a):
     """Newest ready clip, but avoid a run of more than --max-streak uploads from one streamer.
     If only that streamer has clips ready, post it anyway after twice the gap."""
@@ -591,6 +652,18 @@ def drain(yt, a):
             if a.cmd == "watch":
                 break  # the watch loop comes back
             time.sleep(wait)
+        if not a.dry_run:
+            pw, why = posting_wait()
+            if pw > 0:
+                if a.cmd == "watch":
+                    if why != getattr(drain, "_last_why", None):
+                        log(f"⏳ {why}")
+                        drain._last_why = why
+                    break
+                if not a.wait:
+                    log(f"⏳ {why}; rerun later or add --wait")
+                    break
+                time.sleep(pw)
         done.add(c["file"])
         try:
             th = post_one(yt, c, e)
@@ -638,6 +711,10 @@ def cmd_status(a):
           f"{datetime.fromtimestamp(quota_day_start() + 86400, CET):%a %H:%M} CET)\n"
           f"auto   : {'on, min score ' + str(e.min_score) if e.auto else 'off (approved clips only)'}\n"
           f"streak : {n} in a row from {last or '–'} (max {a.max_streak})")
+    pc = posting_cfg()
+    slot, _ = current_slot(pc)
+    print(f"posting: window {pc.get('window') or 'any time'}, slot test {pc.get('slots') or 'off'}"
+          f"{' (today ' + slot + ')' if slot else ''}, jitter 0-{pc.get('jitter_min', 0)} min")
 
 
 def cmd_watch(a):

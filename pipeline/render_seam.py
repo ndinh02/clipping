@@ -369,7 +369,8 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
     meta = {"type": hint if hint in ("talk", "game") else "game", "banner": "", "caption": "", "tags": "", "title": "", "pin": "",
             "start": "", "end": "", "fixes": "", "fx": "none", "fxat": "", "game": category or ""}
     if bt:
-        meta["brief"] = {k: brief.get(k) for k in ("setup", "beat", "why", "chat_about", "score", "start", "end", "model")}
+        meta["brief"] = {k: brief.get(k) for k in ("setup", "beat", "why", "chat_about", "score", "start", "end", "model",
+                                                   "beat_at", "payoff_pts", "stakes", "legible", "surprise", "kind", "cutscene", "streamer_caused")}
     try:
         from llm import ask
         out, backend = ask(prompt, 120, ok=lambda o: "BANNER:" in o)
@@ -1166,6 +1167,7 @@ def trim_kit(kit, kdir, a, b):
     kit["shots"] = shots or [[0.0, d, "stack"]]
     kit["flashes"] = [t - a for t in kit.get("flashes", []) if a + 1 <= t <= b - 0.5]
     kit["dur"] = d
+    kit["tease"] = shift_tease(kit.get("tease"), a, b)
     kit.setdefault("recuts", []).append([round(a, 2), round(b, 2)])
     return kit
 
@@ -1202,7 +1204,8 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
     shutil.move(new, out)
     shutil.rmtree(tmp, ignore_errors=True)
     json.dump(kit, open(os.path.join(kdir, "kit.json"), "w"))
-    json.dump({"words": kit["words"], "chat": kit["chat"], "meta": kit["meta"], "dur": kit["dur"]},
+    rw, rc, _, rd = teased_review(kit["words"], kit["chat"], None, kit["dur"], kit.get("tease"))
+    json.dump({"words": rw, "chat": rc, "meta": kit["meta"], "dur": rd, "tease": kit.get("tease")},
               open(os.path.splitext(out)[0] + ".review.json", "w"), default=str)
     print(f"rerendered: {out}  no_cam={no_cam}  trim={trim}  captions {before}->{len(kit['words'])} words", flush=True)
     return out
@@ -1212,6 +1215,97 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
 # height, so the 50/50 stack zoom cut Kai's hair off in every clip. For these the sharp cam sits at the bottom of
 # its slot and the top HEADROOM share is the same cam blurred.
 HEADROOM = {"kaicenat": 0.18}
+
+
+# ---------------------------------------------------------------- cold-open tease (borrowed from Clippy, 23 Nov)
+# The first ~1.5 s of the Short replay the build-up that ends RIGHT BEFORE the impact; then the clip plays from its
+# start. The viewer sees something is about to happen and stays to see how it ends (Clippy owner, 21 Nov: "use the
+# second before he dies as the hook, don't show the death"). The impact second comes from the context gate's
+# beat_at (or the loudest moment), refined to the sharpest loudness rise in the cut's own audio. Free: no model call.
+
+def _tease_cfg():
+    try:
+        import clipcfg
+        return clipcfg.get("tease")
+    except Exception:
+        return {"enabled": False}
+
+
+def find_impact(env, anchor, dur, before=2.5, after=1.5, min_rise_db=6.0):
+    """(second, how): the sharpest loudness rise (10 Hz envelope, rise over 0.3 s) in [anchor-before, anchor+after].
+    A crash, hit or scream lands as a jump in loudness; without a clear jump the anchor itself is used."""
+    if env is None or len(env) < 8:
+        return anchor, "anchor"
+    db = 20 * np.log10(np.maximum(np.asarray(env, dtype=np.float64), 1e-6))
+    lo, hi = max(3, int((anchor - before) * 10)), min(len(db) - 1, int((anchor + after) * 10))
+    best, at = -1e9, None
+    for i in range(lo, hi + 1):
+        rise = db[i] - db[i - 3:i].min()
+        if rise > best:
+            best, at = rise, i
+    if at is None or best < min_rise_db:
+        return anchor, "anchor"
+    return round(at / 10, 2), f"audio rise {best:.0f} dB"
+
+
+def plan_tease(env, dur, pm, beat=None, kind=None, brief=None, cfg=None):
+    """{"at", "len", "impact", "how"} on the cut clock, or (None, why) when a tease would not help."""
+    cfg = cfg if cfg is not None else _tease_cfg()
+    if not cfg.get("enabled", True):
+        return None, "off"
+    b = brief or {}
+    gk = b.get("kind")
+    if kind in cfg.get("skip_types", ["talk"]) or gk in cfg.get("skip_kinds", ["talk", "idle", "story", "roast_take"]):
+        return None, f"no tease for {gk or kind}"
+    if b.get("cutscene") is True and b.get("streamer_caused") is not True:
+        return None, "no tease for a cutscene"
+    has_beat = beat is not None and 0 < beat < dur
+    anchor = beat if has_beat else pm
+    impact, how = find_impact(env, anchor, dur)
+    lead = float(cfg.get("lead", 0.3))
+    if how == "anchor":  # no clear loudness jump: only the editor's beat second, which is ~1 frame step precise
+        if not has_beat:
+            return None, "no clear impact in the audio"
+        how, lead = "gate beat_at", lead + 0.7
+    end = impact - lead
+    if end < float(cfg.get("min_payoff_s", 8.0)):
+        return None, f"payoff at {impact:.1f}s: the clip already opens on it"
+    ln = min(float(cfg.get("len", 1.5)), end)
+    if ln < float(cfg.get("min_len", 0.8)):
+        return None, "too short"
+    return {"at": round(end - ln, 2), "len": round(ln, 2), "impact": impact, "how": how}, "ok"
+
+
+def shift_tease(t, a, b, min_payoff=8.0):
+    """The tease on a recut [a, b]: shifted, or None when it no longer sits inside, at least min_payoff s in."""
+    if not t or t["at"] < a or t["at"] + t["len"] > b or t["at"] + t["len"] - a < min_payoff:
+        return None
+    return dict(t, at=round(t["at"] - a, 2), impact=round(t["impact"] - a, 2))
+
+
+def apply_tease(out, tease):
+    """Rewrite OUT with the tease [at, at+len] of OUT itself (captions already burned) in front."""
+    at, ln = float(tease["at"]), float(tease["len"])
+    tmp = os.path.splitext(out)[0] + ".tease.mp4"
+    fc = (f"[0:v]trim={at:.3f}:{at + ln:.3f},setpts=PTS-STARTPTS[v1];[0:a]atrim={at:.3f}:{at + ln:.3f},"
+          f"asetpts=PTS-STARTPTS,afade=t=out:st={max(0.0, ln - 0.06):.3f}:d=0.06[a1];"
+          f"[0:v]setpts=PTS-STARTPTS[v2];[0:a]asetpts=PTS-STARTPTS[a2];[v1][a1][v2][a2]concat=n=2:v=1:a=1[v][a]")
+    sh(["ffmpeg", "-v", "error", "-y", "-i", out, "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
+        "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k",
+        "-ar", "48000", "-movflags", "+faststart", tmp])
+    os.replace(tmp, out)
+
+
+def teased_review(words, chat, pm, dur, tease):
+    """review.json timeline for a teased clip: the tease's own words first, everything else shifted by its length,
+    so the reviewers' transcript lines up with the video they see. dur still excludes the end card."""
+    if not tease:
+        return words, chat, pm, dur
+    at, ln = tease["at"], tease["len"]
+    head = [dict(w, s=round(max(0.0, w["s"] - at), 3), e=round(min(w["e"], at + ln) - at, 3)) for w in words
+            if at - 0.05 <= w["s"] < at + ln]
+    body = [dict(w, s=round(w["s"] + ln, 3), e=round(w["e"] + ln, 3)) for w in words]
+    return head + body, [[m[0] + ln] + list(m[1:]) for m in chat], (pm + ln if pm is not None else None), dur + ln
 
 
 def final_render(cut, kit, ass, out):
@@ -1273,6 +1367,12 @@ def final_render(cut, kit, ass, out):
     sh(["ffmpeg", "-v", "error", "-y", "-i", cut, "-filter_complex", g, "-map", "[vout]", "-map", "[aout]",
         "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k",
         "-ar", "48000", "-movflags", "+faststart", out])
+    if kit.get("tease"):
+        try:
+            apply_tease(out, kit["tease"])
+        except SystemExit as e:  # sh() exits on ffmpeg errors: a failed tease must never cost the clip
+            print(f"tease failed, clip kept without it: {str(e)[:200]}", flush=True)
+            kit["tease"] = None
 
 
 # ---------------------------------------------------------------- main
@@ -1563,13 +1663,26 @@ def main():
     json.dump({"start": start, "segments": segs, "moment": moment, "shots": shots, "words": words, "meta": meta},
               open(os.path.join(tmp, "plan.json"), "w"))
 
-    kit = {"out": os.path.abspath(a.out), "cam": a.cam, "game": a.game, "sw": sw, "sh": sh_h, "dur": dur,
+    beat_pm = None
+    try:
+        bt = float((brief or {}).get("beat_at"))
+        if any(s0 <= bt <= e0 for s0, e0 in segs):
+            beat_pm = remap(bt, segs)
+    except (TypeError, ValueError):
+        pass
+    tease, twhy = plan_tease(env, dur, pm, beat_pm, kind, brief if brief and not brief.get("error") else None)
+    print(f"tease: {'%.1fs from %.1fs, impact %.1fs (%s)' % (tease['len'], tease['at'], tease['impact'], tease['how']) if tease else twhy}",
+          flush=True)
+    kit = {"out": os.path.abspath(a.out), "cam": a.cam, "game": a.game, "sw": sw, "sh": sh_h, "dur": dur, "tease": tease,
            "end_len": a.end_len, "shots": shots, "words": words, "chat": chat, "meta": meta, "streamer": a.streamer,
            "link": a.link, "style": a.style, "flashes": flashes, "sidecar_link": a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), "ad": a.ad}
     final_render(cut, kit, ass, a.out)
     print(f"done: {a.out} ({dur + a.end_len:.1f}s)  plan: {tmp}/plan.json", flush=True)
     try:  # transcript + chat for the 3-agent review gate (pipeline/review.py)
-        json.dump({"words": words, "chat": chat, "meta": meta, "dur": dur, "pm": pm, "flashes": flashes},
+        tease = kit.get("tease")  # final_render drops it if ffmpeg failed
+        rw, rc, rpm, rd = teased_review(words, chat, pm, dur, tease)
+        json.dump({"words": rw, "chat": rc, "meta": meta, "dur": rd, "pm": rpm, "tease": tease,
+                   "flashes": [f_ + tease["len"] for f_ in flashes] if tease else flashes},
                   open(os.path.splitext(a.out)[0] + ".review.json", "w"), default=str)
     except Exception as e:
         print(f"review.json not written: {e}", flush=True)
@@ -1582,12 +1695,13 @@ def main():
                 decision.compact_boundary(sel) if sel else {"selected": "keep_cut" if a.keep_cut else "kaispeed"},
             "final": {"segments": [[round(x, 2) for x in s_] for s_ in segs], "window": [round(lo, 2), round(hi, 2)],
                       "duration": round(dur, 1), "moment_in_clip": round(pm, 1),
-                      "ends_after_payoff_s": round(dur - pm, 1)},
+                      "ends_after_payoff_s": round(dur - pm, 1), "tease": kit.get("tease")},
             "metadata": {"title": meta.get("title"), "banner": meta.get("banner"), "caption": meta.get("caption"),
                          "pin": meta.get("pin"), "grounding": trep.get("grounding"),
                          "transcript": " ".join(f"[{w['s']:.1f}] {w['w']}" for w in words)[:4000],
                          "scan": trep.get("scan", "")},
-            "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft")
+            "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft",
+                                                    "payoff_pts", "stakes", "legible", "surprise", "kind", "cutscene", "streamer_caused")
                      if (brief or {}).get(k) is not None},
         })
     except Exception as e:

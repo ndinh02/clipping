@@ -126,3 +126,4 @@ Reference: Kai Cenat Live Short `GoVqTZn7kSY` ("Kai Cenat Says The Reason He's S
 - Test with chat (render removed 19 Nov): one chat flash at 4.0–4.8 s, the rest is the split.
 - `live.py` doesn't pass `--style`, so the running live loop uses v7 from its next render. No restart is needed.
 - Test renders and the v6 renderer backup were removed 19 Nov (in the Trash, `Clipping-cleanup-20261119`).
+- **Cold-open tease (23 Nov, from Clippy):** when the clip has a clear impact at least 8 s in, the first 1.5 s replay the build-up that ends just before it (captions included), then the clip plays from its start. It's a hook that doesn't spoil the payoff. Talk, story and cutscene clips don't get one. Config `tease` in `config/clipping.json` (`enabled: false` turns it off).

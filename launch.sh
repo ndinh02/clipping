@@ -54,7 +54,7 @@ loop_alive() { pid_alive $LOOPDIR/$1.pid }
 sup_alive() { pid_alive $LOOPDIR/supervisor.pid }
 services() {   # enabled services; launch.sh writes the file, default = everything
   if [[ -f $LOOPDIR/services ]]; then cat $LOOPDIR/services
-  else echo live review overflow stories panel vod crsubmit | tr ' ' '\n'; [[ -f .secrets/instagram.json ]] && echo instagram; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
+  else echo live review overflow stories panel vod crsubmit cleanup | tr ' ' '\n'; [[ -f .secrets/instagram.json ]] && echo instagram; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
 }
 svc_running() {   # is the service itself up (no matter who started it)?
   case $1 in
@@ -63,6 +63,7 @@ svc_running() {   # is the service itself up (no matter who started it)?
     overflow)  pgrep -f '^\.venv/bin/python pipeline/overflow\.py watch' >/dev/null ;;
     stories)   pgrep -f '^\.venv/bin/python pipeline/vodstory\.py watch' >/dev/null ;;
     crsubmit)  pgrep -f '^\.venv/bin/python pipeline/crsubmit\.py watch' >/dev/null ;;
+    cleanup)   pgrep -f 'pipeline/cleanup\.py watch' >/dev/null ;;
     instagram) pgrep -f '^\.venv/bin/python pipeline/publish_ig\.py watch' >/dev/null ;;
     publish-*) pgrep -f "^\.venv/bin/python pipeline/publish\.py watch --launch --account ${1#publish-}\$" >/dev/null ;;
     live)      pgrep -f 'start-live\.sh' >/dev/null || pgrep -f '^\.venv/bin/python pipeline/live\.py' >/dev/null ;;
@@ -92,6 +93,7 @@ svc_cmd() {   # run the service in the foreground
     overflow)  $PY pipeline/overflow.py watch ;;
     stories)   nice -n 15 $PY pipeline/vodstory.py watch ;;   # ended streams -> multi-cut story Shorts (19 Nov)
     crsubmit)  $PY pipeline/crsubmit.py watch ;;   # Content Rewards 30-min submit alerts (20 Nov)
+    cleanup)   nice -n 18 $PY pipeline/cleanup.py watch --limit 30 ;;   # shrink/delete below-bar low/ raws hourly (23 Nov)
     instagram) $PY pipeline/publish_ig.py watch ;;   # Reels: mirrors public YouTube posts (20 Nov)
     publish-*) $PY pipeline/publish.py watch --launch --account ${1#publish-} ;;
     live)      ./start-live.sh ${=$(cat $LOOPDIR/live-args 2>/dev/null)} ;;
@@ -114,6 +116,7 @@ stop_svc() {   # stop one service and its loop
     overflow)  pkill -f '^\.venv/bin/python pipeline/overflow\.py watch' ;;
     stories)   pkill -f '^\.venv/bin/python pipeline/vodstory\.py watch' ;;
     crsubmit)  pkill -f '^\.venv/bin/python pipeline/crsubmit\.py watch' ;;
+    cleanup)   pkill -f 'pipeline/cleanup\.py watch' ;;
     instagram) pkill -f '^\.venv/bin/python pipeline/publish_ig\.py watch' ;;
     publish-*) pkill -f "^\.venv/bin/python pipeline/publish\.py watch --launch --account ${1#publish-}\$" ;;
     live)      pkill -TERM -f '^/bin/zsh \./start-live\.sh'; pkill -f '^\.venv/bin/python pipeline/live\.py'
