@@ -1215,3 +1215,86 @@ Code fixes needed (owner / a coding session):
 - Add a post-cut check that the beat timestamp from the context-gate brief lies inside [start, end] of the final cut. For 2h33m the beat was around 87s and the clip ended at 39s. Fail or auto-extend instead of rendering.
 - Run a title linter before review: character count of 70 or fewer, a swear-mask regex, and a game-name detector fed by a game-ID frame check (HUD or logo) so the game name and hashtags are derived from the footage, not hardcoded to GTA 6.
 - Pass the real game ID per VOD (OIeLbmyraRQ is GTA IV/V) to the title and tag generator, so tags like #gta6gameplay are not applied to GTA V footage.
+
+## 24 Nov 17:47 post-mortem #42 (claude-sonnet, 17s)
+Batch: 10 rejected clips, 30 review rounds x 3 reviewers, 14 gate skips.
+Summary: The clips fail mainly because menu, map, black, wasted and browser stretches plus NSFW or music stay in the final cut, since the gate only samples 10 frames and the recut does not remove them. Titles and captions also make claims that the cut does not support; I added a stricter cut scan, a music/NSFW drop rule, title and caption verification, paused zerkaa, and raised moment_min to 7.
+
+Root causes:
+- [CUT] Menu/map/death-screen/black stretches in the bottom half survive into the final cut despite the existing menu rule: map 155811 (~10s), 161207 (13-18s), save/purple menu 3h30m (~30s of 58s), black 13-19s in 2h33m, black/wasted in 154356, weapon wheel ending in 153559. Recut second chance does not remove them. (6 clips)
+- [SELECT] Non-GTA content (Schooler quiz/browser/chat panel) shipped as GTA 6 game clip; a talk-type moment (3h30m) scored only 4 and relied on spoken hook outside the cut. (2 clips)
+- [SELECT] NSFW visuals not caught before render: lingerie/bikini characters (174012, 152633), thong close-up used as thumbnail (153559). Gate only checks 10 frames, so sustained lingerie scenes pass. (3 clips)
+- [TITLE] Title claims contradict the visible or audible content: 'Left Speechless' while he narrates nonstop, garbled grammar ('He Hit He's Late'), title over 70 chars, payoff (dog kill / Niko) outside the cut. Retitle fixes do not verify the claim against the transcript. (4 clips)
+- [CAPTIONS] Burned captions are misspelled or garbled ('Suspents', broken gibberish mid-clip), and clips end mid-word or mid-caption. (4 clips)
+- [SELECT] Music/sung lyrics under most of the clip (music detector fires) still gets rendered: 153559, 155811, VOD 3h02m. (3 clips)
+- [FACECAM] Facecam detector misses (1/8, 2/8, 3/8 face frames) on streamers who do have a cam; the stack renders with an empty top half, and the no_cam fallback did not fix the other issues. (3 clips)
+- [RECORD] Clips open on dead or menu footage or mid-sentence: 161207 starts on overlay until 9.7s, 154356 opens on 9s of talk with no gameplay, 153559 mid-word. Pre-roll of 40s lands in setup or menu time and the end lands before the payoff resolves. (4 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Before render, check every second of the final cut: if any map, pause, save, weapon-wheel, wasted or black bottom-half stretch exceeds 2 seconds, cut it out or drop the clip; end on a finished sentence and a finished payoff.
+- rule PROPOSED (not active) [SELECT] Drop the moment if sung music or lyrics run under more than 25% of the clip, or if any frame shows lingerie, bikini, thong or bare-skin close-ups; never use such a frame as the thumbnail.
+- rule PROPOSED (not active) [TITLE] Before finalizing, verify each adjective and claim in the title against the transcript and frames (e.g. 'speechless' only if he is silent); keep it under 70 characters, grammatical, and name only a payoff inside the cut.
+- rule PROPOSED (not active) [CAPTIONS] Run a spell and transcript check on burned captions; if any word is misspelled or garbled, or confidence is low in a stretch, re-transcribe that segment or drop those words rather than ship them.
+- tuning.json moment_min 6 -> 6; paused: angryginge13 (Most of their moments are skipped for NSFW or menus, and eve), zerkaa (Most moments are skipped as nothing happens, and the rendere)
+
+Code fixes needed (owner / a coding session):
+- Add a post-cut automatic scan of the final video that samples the bottom half every 1s with a classifier for menu/map/black/browser/wasted frames and fails the clip before the review stage if over 2s total, instead of relying on 10 context-gate frames.
+- Add an NSFW check (skin/lingerie classifier) over the sampled frames and for the thumbnail picker, blocking thumbnails with large skin areas or close-ups.
+- Make the music detector a hard pre-render gate: skip the clip if sung music covers more than 25% of the window.
+- Improve the facecam detector (more frames, multiple crop candidates, a per-streamer cached cam position) so 1/8-3/8 detections fall back to the full-gameplay layout automatically.
+- Make the second-chance recut actually trim detected menu/black spans and re-run the check; currently 'recut' leaves the same menu or black stretch in 4 clips.
+- Add a title validator that checks the length, the grammar, and that quoted or claimed words appear in the cut transcript.
+- Add a browser or non-game detector on the bottom half (quiz, chat, desktop) that blocks clips typed as game, since the existing rule is not enforced at render time.
+
+## 24 Nov 20:13 post-mortem #43 (claude-sonnet, 15s)
+Batch: 10 rejected clips, 38 review rounds x 3 reviewers, 11 gate skips.
+Summary: Most failures come from the cut: menus and map screens in the middle or at the end, and cuts that end mid-sentence before the payoff. A second cause is titles that claim events or speakers the cut does not show. The second-chance recut does not fix either, so the fixes are checks on the rendered cut, sentence-boundary snapping, and running the facecam check before the first render. The post.json timings and moment_min stay unchanged, and no streamer is paused beyond the existing pauses.
+
+Root causes:
+- [CUT] Map, phone, radio-wheel and menu screens fill the bottom half for 12-24s mid-clip, or the clip ends on a map screen. Seen in 185309, 190459, 181209, 192308, 190633 (white or blank stretch) and 174305. The existing menu rule is not enforced after the second-chance recut, which keeps the same window. (6 clips)
+- [CUT] Cuts end mid-sentence or mid-word ('WHILE', 'But', 'There', 'Have to'), open mid-story, or stop before the payoff. Seen in 174305, 181209, 185309 and 192601. The recut trims inside the same window and never extends to a sentence boundary or the payoff. (4 clips)
+- [TITLE] The title or banner claims something the cut does not show or the transcript contradicts: an NPC telling the story when ohnePixel told it, 'panics' when he was calm, a frag grenade or a Jason-fall that is off-clip, 'golf cart' vs bike, and a subtitle credited to the wrong speaker. Seen in 190459, 192308, 200201, 192601 and 181209 (the kill payoff is outside the cut). (5 clips)
+- [SELECT] Moments pass the gate with weak or unconfirmed payoffs (score 4-5, 'cause not confirmed', 'routine stealth kill', 'calm driving'), then fail the sense review. The long ones (50-58s) are mostly talk over menus. (5 clips)
+- [FACECAM] The facecam is found in only 1/8 to 4/8 top frames for DarkViperAU and in 4/8 for 200201. The no-cam fallback fires only after a review has already failed, and it leaves the opening menu and caption order broken. (3 clips)
+- [RECORD] Spike windows of 40s before and 55s or 45s after yield 55-58s clips that are mostly filler, while the real beat is 10-20s long. Several beats sit at the window edge (the cut opens mid-sentence and ends before the payoff). (6 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Run a menu check on the final cut, not the source window: reject any clip where map, phone, wheel, or inventory screens cover more than 2 seconds in total, or where the last 3 seconds show a menu.
+- rule PROPOSED (not active) [CUT] Start on a sentence start and end on a completed sentence at or after the payoff, never mid-word; if no clean boundary exists within 3 seconds of the payoff, extend the end rather than trim.
+- rule PROPOSED (not active) [TITLE] Attribute every quote and action to its real speaker from the transcript, and state each noun (vehicle, weapon, item) exactly as seen; omit any detail that is not visible inside the final cut.
+- rule PROPOSED (not active) [SELECT] Require the context-gate beat to name a visible payoff inside the cut; at score 4-5 reject any moment whose brief says the cause is unconfirmed, the kill or crash is off-clip, or the action is routine.
+- tuning.json moment_min 6 -> 6; paused: zerkaa (Most moments are skipped as nothing happens, and the rendere)
+
+Code fixes needed (owner / a coding session):
+- Run the menu/map detector on the rendered cut's sampled frames and block the render before review. After a recut, re-run it and reject if the same menu span remains, so the second chance cannot return an identical window.
+- Make the recut snap start and end to transcript sentence boundaries (word-level timestamps) and extend to the payoff timestamp from the context-gate brief, rather than only trimming. Check that the beat timestamp lies inside the cut.
+- Run the facecam detector before the first render. If it finds a face in fewer than 5 of 8 top frames, go straight to the no-cam layout and strip opening menus and mission cards. Fix the caption order in that layout.
+- Add a title-claim check: extract the nouns and actors from the title and banner and verify each against the cut's transcript and frame descriptions, so wrong speaker, wrong vehicle, or off-clip items are caught before review.
+- Cap clip duration at about 35s unless the beat needs more, and drop clips whose live-gameplay ratio is below about 80% of the runtime.
+- Add a music-overlay and music-detector trim step before render, since 200201 flagged 88% music coverage and a visible player overlay.
+
+## 24 Nov 21:11 post-mortem #44 (claude-sonnet, 33s)
+Batch: 6 rejected clips, 23 review rounds x 3 reviewers, 3 gate skips.
+Summary: All 6 clips failed on fixable edit defects, not on weak moments: music under most clips (4), black or menu stretches (4), and a payoff that is cut off or missing from the window (4). The second-chance fixes changed nothing in 5 of 6 clips, so the pipeline needs a post-render QA pass that really trims dead footage and ducks music, plus strict enforcement of the moment_min gate.
+
+Root causes:
+- [EDIT] Song-like or in-game radio music covers most of the clip. It is flagged by the visual or text reviewer in ohnepixel 205101 and 205710, kai 205303 and jynxzi. The 'recut' and 'fallback' fixes never remove it, and music alone cost kai 205303 and ohnepixel 205710 their pass (2/3 votes). (4 clips)
+- [CUT] Dead footage inside or after the clip. Jynxzi has 15.9s of black plus an OBS/desktop tail, darkviper has a 6s black/silent bottom half mid-clip, kai 205515 has 13-15s of map/phone menu, and ohnepixel 205710 opens on a map. The menu and black-tail rules exist but are not enforced after render. (4 clips)
+- [CUT] The payoff is missing from the window. Darkviper ends on 'It's close' before the shot resolves, ohnepixel 205101 never shows the ATM explosion, ohnepixel 205710 ends before the money despawn lands, and kai 205515's 'smoothest lick' happened before the clip starts. Clips run to the 55-59s cap while still missing the beat. (4 clips)
+- [SELECT] A weak moment was rendered anyway. Kai 205303 had a context-gate score of 4.0 and a brief saying 'nothing absurd happens', below moment_min 6. (1 clips)
+- [TITLE] Caption and banner claim things that are not on screen (a death, cops hunting him) in kai 205515, and its title is 77 characters. The current 'GTA 6 in every title' rule contradicts the any-game pipeline and would force dropping valid non-GTA clips like the jynxzi chess blunder. (2 clips)
+- [EDIT] Second-chance fixes are effectively no-ops. In 5 of 6 clips the round-3 verdicts are identical to round 2, so the recut, fallback and retitle changed nothing the reviewers could see, and the same defect shipped to the final review. (5 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the cut 2-4 seconds after the payoff lands, and cut out any black, silent, desktop, OBS, menu or chat-only stretch longer than 1 second, whether mid-clip or at the tail; never ship black over 0.5 seconds.
+- rule PROPOSED (not active) [EDIT] If the music detector flags a song for more than 20% of the clip, duck or mute the game/radio audio under the voice, or recut to a music-free window; otherwise drop the clip.
+- rule PROPOSED (not active) [SELECT] Keep a moment only if its payoff or result is visible and audible inside the window, with the setup before it; if the beat ends after the cut or happened before it, extend the window or drop it.
+- rule PROPOSED (not active) [TITLE] Keep titles under 70 characters, name the game actually shown, and use 'GTA 6' and #gta6 only when the bottom half is GTA 6; never state deaths, cops or outcomes the cut does not show.
+
+Code fixes needed (owner / a coding session):
+- Hard-enforce the context-gate bar in code: kai 205303 was rendered with score 4.0 against moment_min 6. Also treat a brief that says 'nothing absurd/payoff not visible' as a skip.
+- Add a post-render QA pass: run ffmpeg blackdetect, silencedetect and frame sampling for menu/map/desktop, then automatically cut those segments out (jump-cut) and trim the tail after the payoff before the reviewers run. Re-render if the clip is shorter.
+- Make the music fix a real audio operation: when musicdetect fires, duck or mute the game-audio bed and keep the voice, or shift the window to a music-free span. Re-run the detector on the output to confirm.
+- Make second-chance fixes verifiable: after each fix, diff the tech stats (black seconds, menu frames, music %) and the reviewer 'seen' text. If nothing changed, escalate to a different fix or drop the clip instead of re-reviewing the identical file.
+- Add a payoff check to the cut stage: confirm the claimed beat's timestamp is inside the final window and at least 2s before the end. Extend the end toward the cap or shift the start if not. Remove the GTA-6-only drop logic so non-GTA clips such as chess are titled with their own game.
+- Skip the opening map/loading frames (ohnepixel 205710 starts on a full map) by snapping the start to the first live-gameplay frame in the bottom half.

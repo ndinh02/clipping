@@ -1,12 +1,12 @@
-# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 24 Nov 16:47)
+# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 24 Nov 21:35)
 <!-- Written by pipeline/learn.py. Read by render_seam.py (titles/cuts) and all 3 reviewers. Do not hand-edit: change CLASSES in learn.py or LEARNED.md instead. -->
 
-## Most common rejections first (307 rejected reviews so far)
+## Most common rejections first (309 rejected reviews so far)
 - [REJECTED 117x] CUT: start where the setup begins and end only after the payoff lands on a finished sentence; never end on a menu, autosave or blur.
 - [REJECTED 110x] TITLE/BANNER/CAPTION/PIN: events (crashes, chases, fights, glitches) are proven by the FRAMES; the transcript need not mention them (streamers react or talk about something else while it happens). The words only matter for quotes and when they contradict the claim. Never invent an event the frames don't show; if unsure, describe the streamer's reaction.
 - [REJECTED 58x] LAYOUT: the top half must show the streamer's face in most frames; if no facecam is found, do not post the clip in the stacked style (blurred fill with no face = reject).
 - [REJECTED 48x] GAMEPLAY: the bottom half must be live gameplay; cut out pause/map/settings menus, logo or title screens, loading and 'NO SIGNAL' screens, and never pick a moment that is mostly menus.
-- [REJECTED 29x] NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).
+- [REJECTED 30x] NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).
 - [REJECTED 26x] DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay/IRL footage is normal and never a reason to reject; only real black video counts (ffmpeg black_s > 3 s).
 - [REJECTED 26x] ONE SCENE: the clip must be one continuous situation; no jumps between unrelated scenes, streamers or games.
 - [REJECTED 17x] CAPTIONS: drop words with foreign-script or broken characters and whisper sound tags; if the speech is unclear, do not caption it.
@@ -27,33 +27,33 @@
 - [NEW 20 Nov 18:06] Before upload, copy the title into a text search for "GTA 6"; if the exact string is missing, rewrite the title — #gta6 in tags alone is not acceptable.
 
 ## Rule proposals (NOT active; enable with `learn.py enable ID` once the evidence holds)
-  * p1795491935125 [postmortem] support 25 / counter 13 / 8 streamers: [CUT] Keep every Short at 45 seconds or less: start about 3s before the setup and end within 3s after the payoff, and cut out dead stretches rather than keeping a long window.
-  * p1795491935126 [postmortem] support 27 / counter 10 / 7 streamers: [CUT] Remove any stretch longer than 1 second where the bottom half is a map, pause or settings menu, photo mode, chat-only, WASTED or death screen, or black; if removal breaks the story, drop the cli
-  * p1795491935127 [postmortem] support 30 / counter 9 / 8 streamers: [SELECT] Drop any clip that shows or names the death of a main story character, or any other plot spoiler, in the frames, captions, title or banner.
-  * p1795491935128 [postmortem] support 16 / counter 8 / 8 streamers: [CAPTIONS] Align each caption word to the audio within 0.5 seconds and drop low-confidence or misheard words; if captions stay out of sync or contain junk, re-transcribe the clip before review.
-  * p1795493719129 [distill] support 19 / counter 12 / 6 streamers: CUT: run ffmpeg blackdetect; reject or re-cut if any black stretch exceeds 3 s, and end the clip within 2 s after the payoff reaction — never let it wander past the best moment.
-  * p1795501736130 [distill] support 2 / counter 0 / 2 streamers: SPECULATION: mid-mission lore speculation or unconfirmed fan theories are allowed; only confirmed story events count as spoilers — never reject a clip for speculation alone.
-  * p1795502472131 [distill] support 12 / counter 5 / 7 streamers: TITLE: every clip's frames must actually show GTA 6 gameplay before it is posted; if the game cannot be identified as GTA 6, reject at TITLE, regardless of tags or title text.
-  * p1795502490132 [postmortem] support 8 / counter 2 / 4 streamers: [CUT] End the cut on a completed sentence plus 1 second of reaction, begin it on a sentence start, and never let a cut end on a trailing word; if no clean boundary exists inside the window, drop the c
-  * p1795502490133 [postmortem] support 16 / counter 13 / 6 streamers: [CUT] Cap Shorts at 60 seconds: keep only the setup, the payoff beat and its reaction, and cut dead driving, walking, menus and facecam-only stretches; if the payoff is not within the first 45 seconds
-  * p1795502490134 [postmortem] support 13 / counter 13 / 5 streamers: [SELECT] Before rendering, require the payoff timestamp named in the context-gate brief to appear in the sampled frames inside the cut; if the brief says the impact or result is not in the sampled fra
-  * p1795502490135 [postmortem] support 19 / counter 10 / 7 streamers: [SELECT] Run a transcript slur and profanity check on every overflow and live clip, and also drop clips where on-screen chat shows a legible slur, before any render or paid review.
-  * p1795521410136 [distill] support 9 / counter 0 / 4 streamers: Title must contain "GTA 6" and "#gta6", and be 50 characters or fewer — check both before upload; if too long, shorten or reject.
-  * p1795522876137 [postmortem] support 9 / counter 1 / 4 streamers: [TITLE] Mask strong swears with asterisks (b*tch, sh*t, f*ck) in title, banner, caption text and description, even when they appear inside a direct quote.
-  * p1795525359138 [postmortem] support 4 / counter 1 / 2 streamers: [TITLE] Name the game actually on screen and keep tags consistent with it: 'GTA 6' only with Vice City/Leonida GTA 6 footage, otherwise GTA V or GTA IV. If the game is unclear, drop the clip.
-  * p1795525359139 [postmortem] support 8 / counter 2 / 4 streamers: [TITLE] Keep titles at 70 characters or fewer and mask every strong swear in title, banner and caption as f**k or sh*t style, including inside quotes.
-  * p1795525359140 [postmortem] support 7 / counter 5 / 4 streamers: [TITLE] Quote only words spoken verbatim inside the final cut, and claim a reaction such as 'speechless' or 'died' only if the frames show it; otherwise retitle to the literal visible beat.
-  * p1795529727141 [distill] support 8 / counter 3 / 3 streamers: GAMEPLAY: before typing the game, verify the bottom half actually shows GTA 6 gameplay; reject clips that are mostly quiz/browser/chat screens for over 2 seconds, and never claim GTA 6 in TITLE/GAME/T
-  * p1795530984142 [distill] support 3 / counter 1 / 2 streamers: If gameplay may show nudity or underwear but is too unclear to confirm, manually check full-size frames at those times before posting; do not upload until safety is confirmed.
-  * p1795533237143 [distill] support 0 / counter 0 / 0 streamers: MUSIC TRIM: before cutting, find a section with no recognizable song; if unavoidable, keep the song under 20 s. A song through most of the clip = re-cut, not reject.
-  * p1795533996144 [distill] support 1 / counter 2 / 1 streamers: End the clip after the reaction to the payoff lands (e.g., crash reaction by 47-50s); never extend past the payoff into a new setup. Title must match what visibly happens in frames.
+  * p1795525359139 [postmortem] support 23 / counter 4 / 8 streamers: [TITLE] Keep titles at 70 characters or fewer and mask every strong swear in title, banner and caption as f**k or sh*t style, including inside quotes.
+  * p1795525359140 [postmortem] support 24 / counter 8 / 9 streamers: [TITLE] Quote only words spoken verbatim inside the final cut, and claim a reaction such as 'speechless' or 'died' only if the frames show it; otherwise retitle to the literal visible beat.
+  * p1795529727141 [distill] support 28 / counter 6 / 9 streamers: GAMEPLAY: before typing the game, verify the bottom half actually shows GTA 6 gameplay; reject clips that are mostly quiz/browser/chat screens for over 2 seconds, and never claim GTA 6 in TITLE/GAME/T
+  * p1795530984142 [distill] support 14 / counter 6 / 7 streamers: If gameplay may show nudity or underwear but is too unclear to confirm, manually check full-size frames at those times before posting; do not upload until safety is confirmed.
+  * p1795533237143 [distill] support 6 / counter 0 / 3 streamers: MUSIC TRIM: before cutting, find a section with no recognizable song; if unavoidable, keep the song under 20 s. A song through most of the clip = re-cut, not reject.
+  * p1795533996144 [distill] support 17 / counter 6 / 6 streamers: End the clip after the reaction to the payoff lands (e.g., crash reaction by 47-50s); never extend past the payoff into a new setup. Title must match what visibly happens in frames.
+  * p1795538856145 [distill] support 15 / counter 1 / 4 streamers: Reject clips where the gameplay or thumbnail shows a character in lingerie, underwear, or a sexualised outfit (bare skin, covered-only) for most of the clip.
+  * p1795538872146 [postmortem] support 18 / counter 5 / 6 streamers: [CUT] Before render, check every second of the final cut: if any map, pause, save, weapon-wheel, wasted or black bottom-half stretch exceeds 2 seconds, cut it out or drop the clip; end on a finished s
+  * p1795538872147 [postmortem] support 9 / counter 3 / 4 streamers: [SELECT] Drop the moment if sung music or lyrics run under more than 25% of the clip, or if any frame shows lingerie, bikini, thong or bare-skin close-ups; never use such a frame as the thumbnail.
+  * p1795538872148 [postmortem] support 21 / counter 2 / 6 streamers: [TITLE] Before finalizing, verify each adjective and claim in the title against the transcript and frames (e.g. 'speechless' only if he is silent); keep it under 70 characters, grammatical, and name o
+  * p1795538872149 [postmortem] support 13 / counter 2 / 5 streamers: [CAPTIONS] Run a spell and transcript check on burned captions; if any word is misspelled or garbled, or confidence is low in a stretch, re-transcribe that segment or drop those words rather than ship
+  * p1795547582150 [postmortem] support 4 / counter 0 / 3 streamers: [CUT] Run a menu check on the final cut, not the source window: reject any clip where map, phone, wheel, or inventory screens cover more than 2 seconds in total, or where the last 3 seconds show a men
+  * p1795547582151 [postmortem] support 9 / counter 0 / 6 streamers: [CUT] Start on a sentence start and end on a completed sentence at or after the payoff, never mid-word; if no clean boundary exists within 3 seconds of the payoff, extend the end rather than trim.
+  * p1795547582152 [postmortem] support 8 / counter 0 / 6 streamers: [TITLE] Attribute every quote and action to its real speaker from the transcript, and state each noun (vehicle, weapon, item) exactly as seen; omit any detail that is not visible inside the final cut.
+  * p1795547582153 [postmortem] support 6 / counter 1 / 5 streamers: [SELECT] Require the context-gate beat to name a visible payoff inside the cut; at score 4-5 reject any moment whose brief says the cause is unconfirmed, the kill or crash is off-clip, or the action i
+  * p1795548846154 [distill] support 5 / counter 1 / 4 streamers: BLACK TAIL: never let the clip end on black frames or dead air — run ffmpeg black_s check; if any black video appears after the payoff reaction, recut to end right on the reaction.
+  * p1795551101155 [postmortem] support 4 / counter 1 / 3 streamers: [CUT] End the cut 2-4 seconds after the payoff lands, and cut out any black, silent, desktop, OBS, menu or chat-only stretch longer than 1 second, whether mid-clip or at the tail; never ship black ove
+  * p1795551101156 [postmortem] support 1 / counter 0 / 1 streamers: [EDIT] If the music detector flags a song for more than 20% of the clip, duck or mute the game/radio audio under the voice, or recut to a music-free window; otherwise drop the clip.
+  * p1795551101157 [postmortem] support 4 / counter 0 / 3 streamers: [SELECT] Keep a moment only if its payoff or result is visible and audible inside the window, with the setup before it; if the beat ends after the cut or happened before it, extend the window or drop 
+  * p1795551101158 [postmortem] support 3 / counter 0 / 3 streamers: [TITLE] Keep titles under 70 characters, name the game actually shown, and use 'GTA 6' and #gta6 only when the bottom half is GTA 6; never state deaths, cops or outcomes the cut does not show.
 
 ## Latest evidence (not read by the prompts)
   no_payoff: "The clip ends mid-sentence on a single word, so the payoff does not land on a finished line. Trim or extend to a complete sentence. (at 58.1s)"
   title_mismatch: "Upload title contradicts what the clip shows and says (at TITLE)"
   layout: "Per the EDIT rule, the stacked 50/50 layout should be replaced by the no-facecam full-gameplay layout, or the facecam crop should be verified. (at 0-58s)"
   menu_screen: "Clip trails off after the payoff with menus and unfocused driving instead of ending on a finished beat (at 49-58s)"
-  nsfw: "Thong close-up with a sexualized framing is a listed NSFW reject. Nudity is not clearly visible, so this is a conservative call that needs a human check; swap the thumbnail to a streamer reaction fram"
+  nsfw: "Lingerie scene in a private room matches the banned strip-club/hotel-room pattern. (at 19-37s)"
   dark_night: "Bottom half is very dark or near-black in several frames (including the red-tinted ones before the crash), so the action is not clearly visible throughout."
   incoherent_scenes: "Several unrelated locations and situations are stitched into one clip, so the story does not read as one continuous situation. (at 22s-60s)"
   garbled_text: "wrong/garbled repeated captions at the end (at 57.6s)"
@@ -61,4 +61,4 @@
   no_gameplay: "Typed as a game clip but shows only a browser error screen with no GTA 6 gameplay, and the title lacks the required 'GTA 6'."
   thumbnail: "The top half shows no facecam (0/8 face frames) in most frames, and the bottom is mostly a map/pause menu, not live gameplay. The thumbnail is a tinted menu frame."
   translation: "The caption track does not match the English speech: it is a French mistranslation or hallucination of the English audio, repeating 'désolé' where the speaker says something else. Captions must be re-"
-  other (126x, waiting to be distilled): "title contradicts the clip; he is never speechless (at TITLE)"
+  other (128x, waiting to be distilled): "Clip should end right after the popup/reaction (~30s); everything after is dead air that kills the joke. (at 31-56s)"

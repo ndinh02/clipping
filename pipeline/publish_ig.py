@@ -8,7 +8,8 @@
   .venv/bin/python pipeline/publish_ig.py watch          # loop forever (launch.sh service "instagram")
   .venv/bin/python pipeline/publish_ig.py run --dry-run  # show what would be posted, no sign-in, no upload
 
-What gets posted: clips the YouTube account (--follow, default en) has already published PUBLIC. Those already passed
+What gets posted: clips the YouTube account (--follow, default en) has already published PUBLIC; when those run out,
+also clips approved / review-passed for YouTube that are waiting on its daily cap (--no-overflow to turn off). Those already passed
 your approval / the 3-agent review gate, so Instagram never gets a clip YouTube didn't. Newest first, only clips
 YouTube posted in the last --max-age hours, never the same clip twice.
 Caption: CLIP.ig.txt from render_seam (CLIP.<lang>.ig.txt for a non-English --follow account), trimmed to Instagram's
@@ -241,7 +242,55 @@ def due(a):
         if getattr(a, "max_secs", 0) and video_secs(video) > a.max_secs:
             continue
         rows.append({**r, "video": video})
-    return sorted(rows, key=lambda r: r["at"], reverse=True)
+    rows = sorted(rows, key=lambda r: r["at"], reverse=True)
+    if getattr(a, "overflow", True):
+        seen = {r["file"] for r in rows}
+        rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
+    return rows
+
+
+def _lines(p):
+    try:
+        return {ln.strip() for ln in open(p, encoding="utf-8")} - {""}
+    except OSError:
+        return set()
+
+
+def overflow(a, done, orig):
+    """24 Nov (owner: "Insta still needs more inputs, YouTube reached its max posts per day"): once YouTube's public
+    posts are used up, also take clips that are approved for YouTube (approved.txt) or passed the 3-agent review gate
+    but are still waiting on YouTube's daily cap. Never held / rejected / hidden clips. Newest first, within
+    --overflow-age hours of being made. When YouTube posts it later, Instagram already has it and skips it."""
+    yt_state = YT if a.follow == "en" else os.path.join(YT, a.follow)
+    ok = _lines(os.path.join(yt_state, "approved.txt"))
+    passed, held = set(), set()
+    for rv in read_jsonl(os.path.join(YT, "review.jsonl")):  # last verdict wins
+        f = rv.get("file")
+        if not f:
+            continue
+        (passed.add if rv.get("passed") else passed.discard)(f)
+    hidden = _lines(os.path.join(YT, "panel-hidden.txt"))
+    yt_done = set(yt_posted(a.follow))
+    now, out = time.time(), []
+    for f in ok | passed:
+        if f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f):
+            continue
+        if f.endswith("-phone.mp4") or re.search(r"\.[a-z]{2}\.mp4$", f):
+            continue
+        at = os.path.getmtime(f)
+        if a.overflow_age and now - at > a.overflow_age * 3600:
+            continue
+        if getattr(a, "max_secs", 0) and video_secs(f) > a.max_secs:
+            continue
+        title = ""
+        try:
+            m = re.search(r"^TITLE:\s*(.+)$", open(os.path.splitext(f)[0] + ".txt", encoding="utf-8").read(), re.M)
+            title = m.group(1).strip() if m else ""
+        except OSError:
+            pass
+        out.append({"file": f, "video": f, "at": at, "title": title, "src": "ig-first",
+                    "streamer": os.path.basename(os.path.dirname(f))})
+    return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
 def recent_posts(hours=24):
@@ -425,6 +474,9 @@ def main():
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
     ap.add_argument("--max-secs", type=float, default=42, help="skip clips longer than N s (this account's uploads fail above ~43 s; 0 = no limit)")
+    ap.add_argument("--no-overflow", dest="overflow", action="store_false",
+                    help="only mirror YouTube's public posts (default: also approved clips waiting on YouTube's cap)")
+    ap.add_argument("--overflow-age", type=float, default=36, help="overflow clips: made in the last N hours (0 = any)")
     ap.add_argument("--no-story", action="store_true", help="don't also post each Reel as a Story")
     ap.add_argument("--no-cover", action="store_true", help="post the clip as is, without the big-text cover frame")
     ap.add_argument("--dry-run", action="store_true")
