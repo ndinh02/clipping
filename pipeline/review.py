@@ -156,7 +156,9 @@ def precheck(f, tr, side, layout):
     """Free checks before any model call. Returns a FAIL reason or None."""
     if no_cam(f):
         return None
-    # owner (18 Nov 23:20): NSFW is judged on what is SEEN only; words, jokes and music are allowed, so no word check
+    # owner (18 Nov 23:20): NSFW is judged on what is SEEN only; words and jokes are allowed, so no word check.
+    # 24 Nov: copyrighted MUSIC and swears in the TITLE/BANNER/THUMBNAIL are reviewer findings now (policy.py
+    # copyright_music / profanity_text), not a precheck FAIL: the cut or the text can be repaired.
     # sharpness is the real signal (blur fill 11 vs real stacks 44-1208); game faces fool the face count
     if layout.get("_n") and layout["_hits"] < layout["_n"] / 2 and (layout.get("top_sharpness") or 99) < 20:
         return (f"LAYOUT: precheck found no streamer face in the top half ({layout['top_face_frames']} frames) and a "
@@ -305,9 +307,21 @@ RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestrea
          "sexual content, in-game or real, even partly blurred or for one frame: naked characters, topless WOMEN / exposed "
          "female breasts, bare butts or genitals, strip club / pole / private or lap dance scenes, sex scenes or sex acts, sexual "
          "gestures. A streamer or male character who is shirtless / bare-chested (no genitals, no butt) is NOT nudity "
-         "and NOT NSFW (owner, 19 Nov). WORDS ARE NOT NSFW: innuendo, 'freaky' jokes, sexual jokes or swearing in the speech, title, caption, "
-         "banner or pin are allowed. MUSIC IS ALLOWED: background music, singing, rapping and freestyles are fine, and "
-         "speech-to-text of lyrics is rough, so misheard lyric words are not gibberish.\n")
+         "and NOT NSFW (owner, 19 Nov). WORDS ARE NOT NSFW: innuendo, 'freaky' jokes, sexual jokes or swearing in the SPEECH, "
+         "the word-by-word captions, the caption text or the pin are allowed.\n"
+         "SWEARS IN TITLE / BANNER / THUMBNAIL TEXT (24 Nov, YouTube age-restricted a Short with 'FUCK' in its title, "
+         "banner and cover): a strong swear (fuck, shit, bitch, motherf..., c*nt, d*ck, p*ssy) written UNMASKED in the "
+         "TITLE, the pinned BANNER or the THUMBNAIL headline = FIXABLE, category 'profanity_text' (the fix masks it as "
+         "'f**k'). Already masked words ('f**k', 's**t') are fine. Spoken swearing stays fine.\n"
+         "COPYRIGHTED MUSIC (24 Nov, YouTube Content ID BLOCKED 3 Shorts worldwide: songs from the in-game radio or the "
+         "streamer's own music, e.g. Drake 'Hold On, We're Going Home', Depeche Mode 'People Are People', Gorillaz 'DARE'; "
+         "'claimed content exceeds the length limits'): a RECOGNIZABLE SONG (vocals/lyrics, a known track, in-game radio "
+         "or the streamer's music playing) audible for MOST of the clip = category 'copyright_music': BLOCKER when the "
+         "clip runs over 60 s, FIXABLE when shorter (the fix trims to the part without the song, or keeps it under "
+         "~20 s). Evidence: sung LYRICS in the transcript that the streamer is not saying himself (quote them with their "
+         "seconds), the streamer or chat naming the song / 'this song', a MUSIC detector line in the facts. "
+         "NOT a finding: the streamer singing or rapping a few lines himself, a freestyle, short game music stings, "
+         "engine/ambient sound. Speech-to-text of lyrics is rough, so misheard lyric words are not caption gibberish.\n")
 
 STRICT = (
     "\nSEVERITY RULES FOR EVERY REVIEWER (20 Nov; your own checks come on top of these):\n"
@@ -316,7 +330,9 @@ STRICT = (
     "spoilers), broken render (wrong size, no audio), missing or wrong captions, black/frozen footage (trust the ffmpeg "
     "numbers), or upload text that CONTRADICTS what the clip shows/says.\n"
     "  FIXABLE = title quality, spelling, framing/layout, caption timing, the cut boundary (starts mid-sentence, ends "
-    "before the payoff or mid-reaction), a menu/loading stretch at an edge, a second unrelated scene, translation, tags.\n"
+    "before the payoff or mid-reaction), a menu/loading stretch at an edge, a second unrelated scene, translation, tags, "
+    "an unmasked strong swear in TITLE/BANNER/THUMBNAIL (profanity_text), copyrighted music in a clip of 60 s or less "
+    "(copyright_music; over 60 s it is a BLOCKER).\n"
     "  PREFERENCE = humor, taste, 'worth posting', pacing, dark-but-normal footage, thumbnail looks. Never a reason to FAIL.\n"
     "EVERY finding must cite WHERE ('at': clip seconds like '12.5s' / '10-14s', or a field: TITLE, BANNER, CAPTION, "
     "PIN, TAGS) and concrete EVIDENCE (what exactly is seen, heard or written there). 'Not funny', 'weak', 'not worth "
@@ -330,7 +346,8 @@ STRICT = (
     "REASON: one sentence, max 25 words (for a PASS: why it is good to post).\n"
     "Categories: nsfw, slur, doxx, self_harm, spoiler, broken_render, captions_incorrect, black_frozen, "
     "metadata_contradiction, title_quality, spelling, layout, caption_timing, cut_boundary, menu_screen, "
-    "incoherent_scenes, translation, tags, humor, worth_posting, taste, pacing, dark, thumbnail.\n")
+    "incoherent_scenes, translation, tags, copyright_music, profanity_text, humor, worth_posting, taste, pacing, dark, "
+    "thumbnail.\n")
 
 
 def reply(extra=""):
@@ -446,7 +463,11 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
               f"(6) translated versions ({langs}): natural, correct language, same meaning, not left in English.\n"
               "(7) COHERENCE from the words: the transcript tells one understandable story/moment from start to end, "
               "and the title, banner and caption describe exactly that moment. (8) words are never NSFW (innuendo, "
-              "freaky jokes and swearing are fine); music, singing and freestyles are fine and their lyrics may be misheard.\n"
+              "freaky jokes and spoken swearing are fine), BUT an unmasked strong swear in the TITLE, BANNER or "
+              "thumbnail text = FIXABLE profanity_text; (9) COPYRIGHTED MUSIC: song lyrics running through the "
+              "transcript that the streamer is not saying himself (a song on the in-game radio / his music) for most "
+              "of the clip = copyright_music (quote the lyric lines + seconds; BLOCKER over 60 s, else FIXABLE); the "
+              "streamer singing a few lines or freestyling himself is fine and misheard lyrics are not gibberish.\n"
               "One odd word is not a FAIL. A wrong/misleading title, junk captions on screen, or a broken English text = FAIL. "
               "A broken translation only sets that language to false in langs. Problems that are ONLY in the DE version "
               "(wrong word, odd grammar, wrong tag count) NEVER make the verdict FAIL: judge the verdict on the EN text, "
@@ -538,6 +559,15 @@ def review(c, censored=False, repaired=False):
     thumb = os.path.splitext(f)[0] + ".thumb.jpg"
     thumb = thumb if os.path.exists(thumb) else None
     tr, caps, chat = transcript(f, wdir)
+    try:  # 24 Nov: an ear for songs (Content ID blocked 3 long Shorts with a music bed); ~1-2 s per clip
+        import musicdetect
+        if musicdetect.available() and os.environ.get("MUSIC_DETECT", "1") != "0":
+            mr = musicdetect.scan(f, 0.0, content_dur(f, dur))
+            tech.update(music_s=mr["music_s"], music_ratio=mr["ratio"], music_spans=mr["spans"])
+            tr = musicdetect.summary(mr) + " Instrumental game score is fine; a SONG with lyrics under most of the " \
+                 "clip is copyright_music.\n" + tr
+    except Exception as e:
+        log(f"music detector failed ({e})")
     side = sidecars(f)
     v = {}
     try:

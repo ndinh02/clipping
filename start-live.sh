@@ -9,10 +9,10 @@
 # Stop: Ctrl-C (twice if it is between restarts).
 cd "${0:A:h}"
 # Order = priority (research/AUDIENCE.md, 18 Nov): Tier A = big Shorts fan bases, Tier B = big GTA 6 streams,
-# then the German group (max NATIVE_MAX slot, clips go to the DE channel), then the rest. Ludwig: VOD catch-up instead.
+# then the German group (max NATIVE_MAX slot, clips go to the DE channel), then the rest. 23 Nov: Ludwig moved up to Tier A, Trymacs + all German streamers dropped; tfue dropped (off GTA 6) (user preference).
 CHANNELS=("$@")
-(( $#CHANNELS )) || CHANNELS=(kaicenat yt:IShowSpeed caseoh_ trymacs montanablack88 zarbex xqc theburntpeanut typicalgamer lacy jasontheween darkviperau ohnepixel nickmercs tfue angryginge13 agent00 zerkaa cohhcarnage hutchmf quin69 plaqueboymax ludwig)
-NATIVE=${NATIVE-trymacs,montanablack88,zarbex}   # German streamers: one slot, always translated
+(( $#CHANNELS )) || CHANNELS=(kaicenat yt:IShowSpeed ludwig caseoh_ xqc theburntpeanut typicalgamer lacy jasontheween darkviperau ohnepixel nickmercs angryginge13 agent00 zerkaa cohhcarnage hutchmf quin69 plaqueboymax)
+NATIVE=${NATIVE-}   # German streamers: none by default (23 Nov, user removed them); set NATIVE=a,b to bring some back
 mkdir -p output/live/logs
 LOG=output/live/logs/live-$(date +%Y%m%d-%H%M).log
 
@@ -28,7 +28,7 @@ while true; do
   cleanup   # recorders run in their own process group, so clear leftovers from a crashed run
   .venv/bin/python pipeline/live.py $CHANNELS --max ${MAX:-4} --min-score ${MIN_SCORE:-50} \
     --langs "${LANGS-de}" --lang-min-score ${LANG_MIN:-70} \
-    --native "$NATIVE" --native-max ${NATIVE_MAX:-1} 2>&1 | tee -a "$LOG"
+    --native "$NATIVE" --native-max ${NATIVE_MAX:-1} > >(tee -a "$LOG") 2>&1   # 24 Nov: wait for live.py only, not for whoever still holds the pipe
   echo "$(date +%T) live.py exited, restarting in 10 s (Ctrl-C to stop)" | tee -a "$LOG"
   sleep 10
 done

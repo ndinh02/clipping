@@ -150,6 +150,8 @@ def labels(f, t):
 def clean_title(s):
     s = re.sub(r"[^\w\s'?!.,&$#%-]", "", s, flags=re.UNICODE)  # emoji / symbols Impact can't draw
     s = re.sub(r"\s+", " ", s).strip().upper()
+    from profanity import clean_text  # 24 Nov: 'FUCK' on the cover -> age restriction; masked AFTER the symbol strip
+    s = clean_text(s)
     return FILLER.sub("", s).strip(" .") or s
 
 

@@ -96,6 +96,20 @@
     "_doc": "publish_ig.py: also post every Reel as a Story (log output/instagram/stories.jsonl).",
     "story": true
   },
+  "tiktok": {
+    "_doc": "publish_tiktok.py (launch.sh service 'tiktok'). mode 'draft' = video to the TikTok inbox + caption pushed to the phone (ntfy topic: NTFY_TOPIC env or ntfy_topic here; keep it hard to guess). mode 'direct' = posts itself; until TikTok audits the app only privacy SELF_ONLY works, then PUBLIC_TO_EVERYONE. search_tags = fallback for the 2 trend tags (`publish_tiktok.py tags` overrides for 3 days).",
+    "mode": "draft",
+    "privacy": "SELF_ONLY",
+    "search_tags": [],
+    "ntfy_topic": ""
+  },
+  "repost": {
+    "_doc": "pipeline/repost.py: daily second chance for dead EN Shorts. hide_original = set the old video PRIVATE once its repost is live (needs: repost.py auth).",
+    "hide_original": true
+  },
+  "reminders": [
+    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"}
+  ],
   "cleanup": {
     "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): below-bar raw windows in */low/. Score < delete_below_score and older than delete_after_days -> deleted; the rest older than shrink_after_h -> shrunk to shrink_width px (kept for replay_eval). keep_days > 0 deletes all low/ files older than that.",
     "shrink_after_h": 24,

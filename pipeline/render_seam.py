@@ -475,11 +475,14 @@ def trim_silence(words, lo, hi, kind, moment, src=None, start=0.0, keep=0.25, fl
             merged.append([s_, e_])
     if sum(e - b for b, e in merged) < 12:
         return [[lo, hi]]
-    return cap_segments(merged, moment, limit or FINAL_MAX, min_setup)
+    return cap_segments(merged, moment, limit or FINAL_MAX, min_setup, words)
 
 
-def cap_segments(segs, moment, limit=FINAL_MAX, min_setup=8.0):
+def cap_segments(segs, moment, limit=FINAL_MAX, min_setup=8.0, words=None):
     """Longer than the cap after cutting: drop the oldest setup first, never closer than min_setup s before the moment.
+    Still too long: cut the TAIL (24 Nov: the cap only trimmed setup, so 'late payoff' windows still posted at
+    1:25-2:21; >60 s Shorts got ~0 views, and every copyright BLOCK was a 1:33+ clip with a long music bed).
+    The tail cut lands on a sentence end / pause when one is within 6 s before the cap, never before moment + 4 s.
     The cap comes from the boundary decision (boundary.py: final_max, or final_max_extended when the story needs it)."""
     segs = [list(x) for x in segs]
     over = sum(e - b for b, e in segs) - limit
@@ -494,6 +497,21 @@ def cap_segments(segs, moment, limit=FINAL_MAX, min_setup=8.0):
         else:
             segs[0][0] = b + cut
         over -= cut
+    if over > 0 and segs:
+        # source time where the kept duration reaches `limit`
+        acc, end_t = 0.0, segs[-1][1]
+        for b, e in segs:
+            if acc + (e - b) >= limit:
+                end_t = b + (limit - acc)
+                break
+            acc += e - b
+        end_t = max(end_t, min(segs[-1][1], moment + 4))
+        if words:
+            ends = [w["e"] for i, w in enumerate(words) if end_t - 6 <= w["e"] <= end_t and w["e"] >= moment + 4 and
+                    (w["w"].rstrip().endswith((".", "?", "!")) or i + 1 >= len(words) or words[i + 1]["s"] - w["e"] >= 0.5)]
+            if ends:
+                end_t = max(ends) + 0.3
+        segs = [[b, min(e, end_t)] for b, e in segs if b < end_t - 0.05]
     return segs
 
 
@@ -913,6 +931,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 ev.append(f"Dialogue: 3,{ass_time(a0)},{ass_time(a1)},Chat,,70,70,0,,{{\\an1\\pos(70,{ybot})\\fs{fs}}}" + "\\N".join(lines))
     # D. pinned curiosity banner (whole clip, pops in)
     if banner:
+        from profanity import clean_text  # 24 Nov: 'FUCK' in a burned-in banner -> age restriction (8qzMq_mIXyc)
+        banner = clean_text(banner)
         ev.append(f"Dialogue: 4,{ass_time(0)},{ass_time(dur)},Banner,,0,0,0,,{{\\fscx80\\fscy80\\t(0,180,\\fscx100\\fscy100)}}{esc(banner)}")
     # E. end card over the frozen, blurred last frame
     if streamer:

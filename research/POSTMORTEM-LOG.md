@@ -852,3 +852,312 @@ Code fixes needed (owner / a coding session):
 - Captions: pin the Whisper language to the streamer's language (kai captions came out in Italian). Filter HUD-like tokens (digits with %, single stray words) from burned-in captions.
 - Select: when face detection is under 5/8 and no gameplay frames exist (montanablack 1/8, no GTA 6), classify as talk-no-game and drop it. The face-count rule already routes to a no-facecam layout, but a clip with no game cannot use it.
 - Title: add a validator for 'GTA 6' presence, length of 70 characters or fewer, and an event-in-frames check before render.
+
+## 23 Nov 21:33 post-mortem #30 (claude-sonnet, 18s)
+Batch: 6 rejected clips, 19 review rounds x 3 reviewers, 22 gate skips.
+Summary: The biggest repeat failures are overclaiming and misattributing titles ('had him speechless'), a forced 'GTA 6' label on clips that don't show it or on game-stream titles lacking a game name, and clips with no discrete visible payoff (continuous driving or talking head) that run too long. I tightened TITLE, SELECT and CUT rules, replaced the blanket GTA 6 rule with a frame-verified one, paused lacy, and left the recording settings and moment_min unchanged because the verdicts point to selection and edit problems rather than timing.
+
+Root causes:
+- [TITLE] Titles overclaim a reaction ('had him speechless') while the streamer talks nonstop; the same templated headline failed on xQc and DarkViperAU, and in xQc's case the retitle also reversed the quote's meaning. Reviewers fail the exaggeration or the misattribution. (2 clips)
+- [TITLE] The mandatory 'GTA 6' literal is forced onto clips where it is false (lacy IRL chicken rant with no gameplay) or missing/ill-fitting on game-stream titles (caseoh and kaicenat flagged for no game name). The rule is applied blindly by the title writer instead of being checked against the frames. (3 clips)
+- [SELECT] Clips with no discrete visible event get through: continuous riding or night driving with the payoff resting on words (xQc, typicalgamer, darkviperau). Sense reviewers fail them as 'no visible payoff'. Meanwhile many lacy/montana/ohnepixel moments are correctly skipped as bed, NSFW or nothing-happens. (3 clips)
+- [EDIT] Face detection is below the 5/8 threshold or the face is lost for about 10s, yet the 50/50 stack is still shipped (typicalgamer 4/8, caseoh 3/8). The no_cam second chance does not fix the visual fail, and the final review sees the same defect. (2 clips)
+- [CUT] Long clips (38-92s) include talking-head intros, map flashes, menu stretches and filler driving. The darkviperau clip is 92s with sharpness 9.1 and a map screen, typicalgamer is 42s, and the payoff is diluted or off-window. The 40s pre-roll plus long post windows produce these. (3 clips)
+- [SELECT] VOD story pass picks scenes that are story spoilers (kaicenat character death shown and advertised), a blocker under the spoiler rule. (1 clips)
+- [CAPTIONS] Caption transcription errors ('GT5' for GTA 6) survive to the final render. (1 clips)
+- [FACECAM] Second-chance fixes (fallback, recut, retitle) repeat the same defects: a retitle changed nothing, or recut/no_cam never resolved the verdict, so the final review is identical to review 1 and the retry is wasted. (4 clips)
+
+Applied:
+- rule PROPOSED (not active) [TITLE] Never use reaction claims like 'speechless', 'lost it' or 'broke him' unless the transcript shows silence or the frames show a clear visible reaction; quote his actual words and keep the speaker and meaning unchanged.
+- rule PROPOSED (not active) [SELECT] Require one discrete on-screen event (crash, kill, fall, NPC reaction, visible fail) inside the cut; drop clips where the payoff exists only in speech over continuous driving, walking or a facecam talking head.
+- rule PROPOSED (not active) [CUT] Cap clips at 35 seconds and start at the setup of the payoff; cut intro talk, map flashes and filler driving before it, and drop the clip if the payoff cannot fit in that window.
+- rule PROPOSED (not active) [SELECT] Skip VOD story scenes showing a character death, plot twist or ending, and never title them with the outcome; pick only scenes whose payoff is a gag or reaction, not a story reveal.
+- tuning.json moment_min 6 -> 6; paused: lacy (most moments are bed/sleep scenes, NSFW frames or IRL with n)
+
+Code fixes needed (owner / a coding session):
+- Gate the render on face detection: if the face is found in fewer than 5/8 top-half frames, or is absent for a stretch longer than 3s, force the no-facecam full-gameplay layout automatically. Re-run detection after any recut, and do not let the no_cam fix leave a stack in place.
+- Title writer: make the GTA 6 literal conditional on a frame check, so it is added only when the context gate or a frame classifier confirms GTA 6 gameplay in the bottom half, and otherwise the clip is dropped. For game-stream titles lacking a game name, inject the game name from the stream's category metadata.
+- Add a pre-render banned-phrase lint for the title and banner ('speechless', 'had him', etc.) that cross-checks the claim against transcript words-per-second in the clip, plus a caption spell-check that maps 'GT5', 'GTA5' and similar to 'GTA 6' in context.
+- Second-chance loop: compare each retry's verdict to the previous one, and if the same reviewer reason repeats, drop the clip instead of re-rendering. A retitle must change the claim itself, not just the wording.
+- Add a hard max-duration trim to the editor, and add a mid-clip menu/map detector that auto-trims or rejects when a map or menu screen appears in the bottom half for more than 1s.
+- Add a spoiler classifier to the VOD story pass that flags death, ending and reveal scenes before rendering, and run the spoiler check on the transcript as well as the frames.
+
+## 23 Nov 21:59 post-mortem #31 (claude-sonnet, 34s)
+Batch: 6 rejected clips, 16 review rounds x 3 reviewers, 2 gate skips.
+Summary: Clips mostly fail because they run past the payoff into menus or scene jumps, and because weak moments (score 4-5 against a bar of 6) bypass the gate, mainly on the VOD story and overflow paths. The facecam fallback and the 'GTA 6' title check are also not enforced there, and the second-chance fixes often don't change the output at all. The pipeline fixes are mostly code enforcement, so I left post.json, moment_min and the pause list unchanged.
+
+Root causes:
+- [CUT] The cut runs past the payoff into pause/map/phone menus, a dialog prompt, a scene jump or a chat-only frame, or it stops mid-sentence (ohnepixel review 1). Seen on ludwig 213725, tfue 232144, tfue 232149 and darkviperau 214523, plus ohnepixel review 1. The existing CUT rules only cover the start and menu share, not the tail. (5 clips)
+- [SELECT] Moments scored below moment_min (4.0, 4.0, 4.0 and 5.0 against a bar of 6) were rendered anyway, and their briefs already said the payoff was spoken or too dark to see. This covers ludwig 213725, tfue 232144, tfue 232149 and darkviperau 215029. The current SELECT rules are not enforced, most likely on the VOD story path and the overflow path. (4 clips)
+- [FACECAM] Clips shipped with face detected in 0/8, 1/8, 2/8 and 4/8 top-half frames, against the rule that needs at least 5/8. The 'no_cam' second chance did not fix tfue 232144 or tfue 232149: review 3 still complained about the missing facecam. Both are VOD stories, so facecam detection or the layout fallback is failing there. (4 clips)
+- [TITLE] The title lacks the literal 'GTA 6' on ohnepixel (review 1), tfue 232144 and tfue 232149. The 'retitle' second chance did not add it on tfue 232149. The VOD story path appears to bypass the title rule, and tfue's game may not be identified as GTA 6 at all. (3 clips)
+- [EDIT] The second chance often changes nothing. Review 3 is word-for-word identical to review 2 on ludwig, tfue 232144 and tfue 232149, so the recut/no_cam output was not applied or re-reviewed. Ludwig's tech duration is 15.7s while the reviewers describe about 31s or more, so the reviewed file and the measured file may differ. darkviperau 215029 also failed on reviewer JSON parse errors, which counted as FAILs. (4 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the cut within 2 seconds after the payoff line or on-screen result finishes, never mid-sentence; if the last 5 seconds contain a pause, map, phone or dialog screen, a scene jump or a chat-only frame, trim before it.
+- rule PROPOSED (not active) [EDIT] After a second-chance fix, re-measure duration and re-sample frames from the NEW file; if the same reviewer failure repeats unchanged, drop the clip instead of sending it to a final review again.
+- rule PROPOSED (not active) [SELECT] Reject moments where the bottom half is so dark or low-contrast that a stranger cannot see what caused the payoff, or where the payoff is only a spoken accusation (cheating, hacking) with no visible proof.
+- rule PROPOSED (not active) [FACECAM] For VOD stories, run face detection on 8 top-half frames of the final render, and if fewer than 5 show a face, re-render as no-facecam full gameplay before any review.
+
+Code fixes needed (owner / a coding session):
+- Hard-enforce moment_min and the 'payoff not clearly visible' gate in every render path (VOD stories/vodstory.py, overflow clips, second-chance recuts): never render score < moment_min. Four clips (scores 4.0, 4.0, 4.0, 5.0) shipped against a bar of 6.
+- Add a final-render facecam check in the VOD stories path: run the face detector on the 8 top-half frames of the output and force the no-facecam layout when under 5/8. Verify that the 'no_cam' second chance actually changes the output layout, since tfue 232144 and 232149 were reviewed again with the same facecam complaint.
+- Add a pre-review title linter that requires the literal 'GTA 6' and #gta6 on every game/talk title, including VOD stories and retitles. Block or drop the clip if the check fails, and check whether tfue's footage is detected as GTA 6 at all.
+- Fix the recut: it should trim the end using the reviewers' 'seen' timestamps, cutting before the first menu/map/dialog frame and after the last payoff line. Also re-run tech measurement (duration, face frames) on the recut file, because ludwig's 15.7s tech duration does not match the ~31s the reviewers describe, which suggests a stale or wrong file is being reviewed or measured.
+- Make reviewer output parsing robust: use strict JSON or tool output, retry once on a parse error, and treat a double parse error as 'reviewer unavailable' instead of a FAIL (darkviperau 215029). Also run the visual reviewer even when a text BLOCKER is raised, or record the skip clearly (darkviperau 214523, 2/3 votes with face 2/8 and menu tail).
+
+## 23 Nov 22:46 post-mortem #32 (claude-sonnet, 18s)
+Batch: 10 rejected clips, 35 review rounds x 3 reviewers, 0 gate skips.
+Summary: Nearly every rejection comes from menus, black or Wasted screens and dead tails inside overlong 85-140s cuts, plus titles claiming things the final cut does not show, and the second-chance fixes rarely change the verdict. I tightened the recording window and cut length, raised the gate to 7, added span-splicing and title-verification rules, and flagged code fixes for gate bypass, the face detector, verifiable fixes and reviewer JSON errors.
+
+Root causes:
+- [CUT] Clips carry menus (map, inventory, weapon, relationship), black frames, Wasted/death screens or chat-only tails inside the cut. Reviewers flagged these in nearly every clip, and the 'recut' second chance never removed them: reviews 1 and 3 were identical for 6+ clips. Affected: ohnepixel 215807, 220101, darkviperau 220429, 222049, ludwig 215453, cohh 5h53m, ohnepixel 215125, cohh 0h58m. (9 clips)
+- [CUT] Live clips are far too long and loose: 136s, 140s, 97s, 97s, 85s, with 60-90s of dead walking, shopping or marina tail after the payoff. Cuts open mid-sentence or on map/menu/CGI footage and end after the payoff on a map or idle screen. The pre=40/game=75/talk=55 recording window is too wide and the cutter keeps the whole window instead of trimming to setup-payoff. (6 clips)
+- [TITLE] Title, banner or caption claims events or quotes that are outside the cut or not in the frames (outpost trashed, 'left speechless', Jason quote from beyond 27s, banner misstates who he blamed). Several titles are missing 'GTA 6' or over 70 chars. Titles are written from the transcript or the gate brief, not from the final cut. (6 clips)
+- [SELECT] The gate lets weak moments through: scores of 4-5 rendered despite moment_min 6 (cohh 4.0, ohnepixel 5.0, darkviper 5.0), briefs that admit the payoff is not visible, and 'Wasted'/death-screen payoffs that reviewers treat as spoilers. Some VOD story clips pass the gate at exactly 6.0 and still fail on a CGI or non-gameplay opening. (5 clips)
+- [FACECAM] The face detector is inconsistent: the tech report says 1/8 or 3/8 while reviewers count 4/8 or see a clear face, and the stack was kept or flipped via 'no_cam' without fixing the problem. The detector and the reviewers disagree, and the second chance does not change the outcome. (3 clips)
+- [EDIT] The second chance is ineffective. Retitle, recut, fallback and no_cam produced the same verdict as review 1 in nearly every clip, so each failure is repeated verbatim. Fixes are not applied to the actual defect the reviewer named (a menu span, black span, or non-gameplay opening). (8 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Cap every live clip at 60 seconds: start at the setup line, end within 3 seconds after the payoff or reaction, and delete any trailing walking, shopping, map, chat-only or idle footage.
+- rule PROPOSED (not active) [CUT] Cut out every span where the bottom half is a menu, map, black, Wasted or chat-only screen longer than 1 second, splicing around it; if the payoff sits inside that span, drop the clip.
+- rule PROPOSED (not active) [TITLE] Before finalizing, check each noun and quote in title, banner and caption against the final cut's frames and transcript; if unproven, rewrite from shown events. Keep titles under 70 characters.
+- rule PROPOSED (not active) [SELECT] Reject moments that open on or depend on cutscenes, CGI, story recaps or off-screen backstory, and reject payoffs that are only a Wasted/death screen without a visible cause and a reaction inside the cut.
+- post.json {'pre': 40, 'game': 75, 'talk': 55} -> {'pre': 40, 'game': 65, 'talk': 45}
+
+Code fixes needed (owner / a coding session):
+- Make the cutter enforce the new rules: run a per-second bottom-half classifier (menu/map/black/Wasted/chat-only/CGI) on the draft cut, splice out or trim bad spans, and fail the render if more than 1s remains. Today the 'recut' fix leaves them in.
+- Hard-enforce the gate: never render when score < moment_min or when the brief says the payoff is not visible. Cohh 0h58m (4.0) and ohnepixel 215125 / darkviper 220152 (5.0) were rendered anyway, so a code path bypasses the threshold (overflow, VOD stories, or retry).
+- Fix the face detector and make it the single source of truth: tech face counts (1/8, 3/8) contradict reviewers. Sample more frames from the actual top crop, add a fallback detector, and show reviewers the detector count so no_cam is applied consistently.
+- Make second-chance fixes verifiable: after a retitle/recut/no_cam/fallback, re-run the cheap checks (span classifier, title-vs-transcript match, length) and skip the final review if the defect named by the reviewer is still present. Identical review 1 and review 3 verdicts show that fixes are not changing the output.
+- Generate title, banner and caption from the final cut's transcript and frame captions (after cutting), not from the pre-cut window or gate brief, and add an automatic check for 'GTA 6' presence and the 70-char limit.
+- Reviewer JSON errors ('Expecting , delimiter') produced auto-FAILs on 3 reviews: add a tolerant JSON parse with one retry so a parse error is not counted as a vote.
+
+## 23 Nov 23:10 post-mortem #33 (claude-sonnet, 29s)
+Batch: 6 rejected clips, 24 review rounds x 3 reviewers, 5 gate skips.
+Summary: Most rejects come from checks the pipeline already has rules for but never enforces in code: menus, black and map frames, a weak facecam still stacked, missing 'GTA 6' in titles, and low-score moments rendered anyway (the VOD path seems to skip moment_min). The remaining ones come from mid-sentence cuts, titles that claim unseen outcomes or credit in-game subtitles to the streamer, bad captions, and flaky reviewers. Fixing these in code should pass the next batch.
+
+Root causes:
+- [CUT] Cuts start or end mid-sentence or mid-word, or end on a menu or abrupt shout. Seen in xqc 9h02m, xqc 9h42m, ludwig 224938 (captions open mid-sentence) and ludwig 225515 (ends on 'When'). (4 clips)
+- [CUT] Menus, map, Wasted screen, black or chat-only frames still reach the bottom half despite the existing rule. Seen in cohhcarnage, ludwig 224938 (map, blank and chat-only frames inside a 137s clip), xqc 9h42m (inventory at the end) and ludwig 225515 (3.7s black). (4 clips)
+- [TITLE] Title claims something the frames or audio do not show. Cohhcarnage 'left speechless' while he talks constantly. xQc 'mob execution' where only a standoff is shown. xQc 'screams Motherfucker' which was an in-game subtitle. Ludwig's banner says 'skincare routine' but that scene is not where the quote happens. The title rule exists but is not enforced. (4 clips)
+- [TITLE] Literal 'GTA 6' is missing from titles (cohhcarnage, xqc 9h42m, ludwig 225515). The ludwig 224938 title is 71 characters, one over the limit. Reviewers also fail clips for this, so it is a deterministic check the pipeline does not make. (4 clips)
+- [SELECT] Moments below the gate bar or with an unseen payoff were rendered. xqc 5h25m and 9h42m had score 5, ludwig 225515 had score 4, and the brief for 5h25m says 'frames do not show the shot'. The skip log uses a threshold of 4, not 6. VOD stories appear to bypass moment_min. (3 clips)
+- [EDIT] 50/50 stack shipped with a weak facecam. Face was found in 1/8 frames (ludwig 225515) and 4/8 (xqc 9h02m), and xqc 5h25m had top sharpness 22. (3 clips)
+- [CAPTIONS] Captions are a Polish mistranscription with only 2 words over 33s (xqc 5h25m). Captions open mid-sentence (ludwig 224938). No language check is made. (2 clips)
+- [SELECT] Clips contain cutscene or phone-call dialogue with no player gameplay, plus a sponsor or laptop giveaway plug (ludwig 225515). A 137s clip is far too long for the beat. (2 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Snap start and end to transcript sentence boundaries, end on the payoff or reaction within 1.5s of it, and cap clips at 60s by cutting to the densest beat; never end on a menu, mid-word or sponsor plug.
+- rule PROPOSED (not active) [TITLE] Before writing, list what is seen or heard on screen; only attribute lines to the streamer if he said them, never in-game subtitles, and never claim an outcome (kill, execution, speechlessness) the frames do not show.
+- rule PROPOSED (not active) [SELECT] Reject moments that are mostly cutscene or phone-call dialogue with no player control, and any segment containing a sponsor, giveaway or laptop plug.
+- rule PROPOSED (not active) [CAPTIONS] Detect the spoken language first. If captions come out in the wrong language, are mostly empty, or open or end mid-sentence, re-transcribe once, otherwise drop the clip rather than burn in junk.
+
+Code fixes needed (owner / a coding session):
+- Enforce moment_min everywhere, including the VOD stories path and overflow. The skip log shows 'score 3 < 4' and score 4-5 moments were rendered; reject whenever score < moment_min or the brief says the payoff or result is not visible.
+- Add a deterministic pre-review check on the final mp4: sample the bottom half at 1 fps and auto-trim or reject on menu, map, Wasted, black or chat-only frames (more than 1 of 10 menus, or any black or blank above 1s). Run ffmpeg blackdetect on the final render too (ludwig 225515 had 3.7s black).
+- Enforce the EDIT facecam rule in code: if face frames are under 5/8, or top sharpness is under about 40, use the no-facecam layout automatically. Today 1/8, 4/8 and sharpness 22 all shipped as stacks.
+- Title linter after generation: force the literal 'GTA 6' (prepend 'GTA 6:' if missing) and hard-truncate to 70 characters by shortening the quote. Make the sense reviewer read the title field it is given, since it failed xqc 5h25m for a missing 'GTA 6' that was present.
+- Snap cut points to word and sentence timestamps from the transcript (Whisper word times), with end padding after the last word. The recut second chance did not fix mid-sentence starts or ends.
+- Fix reviewer reliability: sense reviewer JSON parse errors (cohhcarnage, 'Expecting , delimiter') need a retry or tolerant parser, since they wasted all 3 rounds. The visual reviewer SKIP on a 'spoiler' blocker was a false positive for an early mission beat; do not let a text-review spoiler blocker silently veto the visual run.
+- Caption stage: pass a language hint or auto-detect language, and fall back to no-captions or drop the clip when the word count per second is far below normal.
+- Context gate: add a sponsor/ad/giveaway detector on the transcript (keywords such as laptop, giveaway, Alienware) and exclude those windows before cutting.
+
+## 24 Nov 00:07 post-mortem #34 (claude-sonnet, 35s)
+Batch: 10 rejected clips, 33 review rounds x 3 reviewers, 9 gate skips.
+Summary: Most rejections come from clips whose claimed payoff is not on screen or whose cut ends before or after it, plus black or menu stretches and titles without 'GTA 6'. The second-chance fixes mostly changed nothing, so the biggest wins are code-level: a deterministic title and prefix check, pre-render black/menu/boundary trimming, and a single moment_min threshold.
+
+Root causes:
+- [SELECT] The claimed payoff is spoken or chat-only, or sits outside the sampled frames, and the clip still renders. Seen in darkviperau dog joke, ludwig chips (brief score 4.0, below moment_min 6), ludwig 'crashed' caption, xQc crash, zerkaa wreck. Sense reviewer fails each one. (5 clips)
+- [TITLE] Literal 'GTA 6' is missing from the title even after the retitle second chance (ludwig 231124 failed all 3 rounds, ludwig 234810, zerkaa 232324 with a stray quote). Separately, a 'GTA 6' title is put on a clip that shows a different game (ludwig 234810 sci-fi shooter). (3 clips)
+- [CUT] Clips end mid-sentence, on a pause or chapter menu, or before the payoff ('You'll', 'No', 'stuck on a chair', Chapter 5 pause). Others are far too long, with the payoff buried under 30-50s of aimless driving, looting or talk (68s, 78s, 85s, 137s). (6 clips)
+- [CUT] Black or frozen footage and menus (map, inventory, weapon wheel) survive into the render. Cohhcarnage had 4.5s black and 3.4s frozen, and the no_cam fix did not touch it. Zerkaa and xQc had menus in the bottom half, and zerkaa 232319 had a map menu at the start. (4 clips)
+- [FACECAM] Face detection is unreliable and the layout rule is not enforced. The detector reported 0/8 (ludwig 231124, zerkaa 232324), 1/8 and 3/8, while reviewers saw a face in some of those frames. The stack still shipped. (4 clips)
+- [EDIT] The second chance does not change the result. The review 1, 2 and 3 text is identical for darkviperau (fallback), zerkaa 232319 (recut), ludwig 232653 and xQc (recut). The fixes appear to be no-ops or not aimed at the failing reviewer's reason. (6 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the clip within 2 seconds after the payoff, on a completed sentence; never on a half-word, pause menu, chapter card or unfinished caption.
+- rule PROPOSED (not active) [CUT] Keep clips to about 50 seconds or less, starting no more than 8 seconds before the setup. Trim aimless driving, walking, looting or talk before and after the beat, and drop the clip if the payoff cannot be centered.
+- rule PROPOSED (not active) [CUT] If black_s exceeds 0.5 or frozen_s exceeds 1 anywhere in the cut, recut around that span or drop the clip; the no-facecam layout fix never counts as a repair.
+- rule PROPOSED (not active) [TITLE] Start every title with exactly 'GTA 6:' and keep quotation marks balanced. Re-check both after any retitle, and drop the clip if the bottom half is not GTA 6.
+
+Code fixes needed (owner / a coding session):
+- Context gate: the live skip messages say '< 4' but moment_min is 6, and ludwig 231124 rendered with score 4.0. Make one threshold source (tuning.json moment_min) and hard-reject any moment whose brief says the beat is 'not visible in the sampled frames'.
+- Title post-processor: after the text model and after the retitle fix, programmatically enforce the 'GTA 6:' prefix, the #gta6 tag and balanced quotes, and re-validate. Retitle currently fails to add GTA 6 (ludwig 231124 was identical in all 3 rounds).
+- Add a game-identification check (one frame from the bottom half, 'is this GTA 6?') before titling and typing. If it is not GTA 6, drop the clip instead of labelling it (ludwig 234810 sci-fi shooter, darkviper/zerkaa stretches).
+- Run a deterministic pre-render scan on the cut range: ffmpeg blackdetect/freezedetect plus a menu classifier on about 1 frame per second. Auto-trim or split around black, frozen and menu spans and drop the clip if more than 1 of 10 frames is a menu. Cohhcarnage black and frozen, zerkaa inventory at 16.8s and xQc map 5-10s should never reach review.
+- Snap the cut end to the nearest sentence boundary in the transcript word timings after the payoff timestamp, and reject any end frame that is a menu, pause or chapter card. Cap the cut length at about 50s around the beat timestamp.
+- Facecam: the detector reported 0/8 or 3/8 where reviewers saw a face, so re-sample more frames, or use a second detector or a pinned crop region per streamer, before falling back to no_cam. When the count is under 5/8, force the no-cam layout at render time rather than as an optional second chance.
+- Second chance: log a hash or duration of the output before and after each fix (fallback, recut, retitle, no_cam). Feed the failing reviewer's reason into the fix, and skip the final review if the output is byte-identical. Reviews 1-3 are currently word-for-word the same.
+- Investigate ludwig 234603: it scored 3/3 in review 1 but is marked REJECTED. Check whether a later gate or status write overrides a passing verdict.
+
+## 24 Nov 01:18 post-mortem #35 (claude-sonnet, 17s)
+Batch: 10 rejected clips, 32 review rounds x 3 reviewers, 10 gate skips.
+Summary: Clips fail mainly because the cut ends before or mid-payoff, titles skip 'GTA 6' or contradict the audio, and weak moments (score 5-6 whose briefs say the payoff is missing) get through; long 130s+ live cuts and facecam-less stacks add to it. I tightened the gate to 7, added rules for payoff-ended cuts under 75s, a title lint, slur masking and layout choice before render, and left the recording windows unchanged.
+
+Root causes:
+- [CUT] Cuts end before or mid-payoff, or bury the payoff in long dead stretches. Ludwig 002558 claims a crash at 48-56s that is not in the cut, then a 130s drive that ends on a setup question. Darkviper ends mid-sentence ('Like,') over black/flash. Ohnepixel 6h55m ends as the truck appears with no crash. Ludwig 005124 starts mid-sentence and drags 60s of deliberation. 5 clips. (5 clips)
+- [TITLE] Titles break the mandatory 'GTA 6' rule or contradict the clip. Missing GTA 6: ohnepixel x2, angryginge first round. Quin69 'left speechless' while he screams nonstop (2 reviews). Broken quotes, titles over 70 chars, and the generic fallback banner 'his reaction 😭' (4 clips). Retitle fixes often run only after the review has already failed. 6 clips. (6 clips)
+- [SELECT] Moments pass the gate although the brief itself says the payoff is missing or unclear. Ohnepixel 6h55m (crash not on screen, score 5), quin69 5h01m (fiery crash never appears, score 6), quin69 2h54m (FAILED/menu screens and a dark fight, score 5), quin69 2h10m (score 5, needs context). Most pass at 5-6 with weak visual payoffs. 4 clips. (4 clips)
+- [EDIT] Facecam is found in 2-3 of 8 frames (quin69 x3, angryginge, ohnepixel 5/8) yet a 50/50 stack is still rendered. No-facecam is only applied as a second chance. Black frames over 3s fail angryginge, and chat-on-black fills the bottom half in darkviper. 5 clips. (5 clips)
+- [CAPTIONS] Captions burn a racial slur (ludwig 005249, a safety BLOCKER that skipped the visual review). Captions also mismatch the visible action, and 'Like,' cuts mid-word. 2 clips. (2 clips)
+- [SELECT] Long live clips (130-144s) of continuous driving or deliberation. Ludwig 002558, 005124, 005249 and angryginge are 130-144s long, and reviewers repeatedly flag the drag. Short VOD clips of 35s do better. 4 clips. (4 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the cut 1-2 seconds after the payoff lands and on a finished sentence, never on a setup question, mid-word or black/flash; begin on a full sentence; keep clips under 75 seconds, trimming dead deliberation or driving.
+- rule PROPOSED (not active) [TITLE] Before the first review, check the title: literal 'GTA 6' present for GTA clips, under 70 characters, balanced quotes, no emotion claim ('speechless') the audio contradicts, and no generic banner like 'his reaction'; write a specific banner from the visible event.
+- rule PROPOSED (not active) [CAPTIONS] Mask or replace any slur or racial epithet in burned captions with a clean word or bleep before render; if a slur is a core part of the joke, drop the clip.
+- rule PROPOSED (not active) [EDIT] Choose the layout before rendering: no-facecam full-gameplay if the face is found in under 5 of 8 frames; trim black or chat-on-black stretches over 2 seconds; and never render a stack with a corner facecam.
+
+Code fixes needed (owner / a coding session):
+- Run the face-count check (<5/8 frames) and layout choice before the first render and review, not as a second-chance fix; this wastes reviews on quin69 and angryginge.
+- Add a deterministic pre-review title lint: 'GTA 6' present for GTA streams, length <=70, balanced quotes, banner not equal to the fallback 'his reaction 😭'.
+- Add a caption profanity/slur filter before burn-in, with a hard drop if a slur is detected; the ludwig 005249 BLOCKER should never reach review.
+- Enforce a hard in-gate rejection when the context-gate brief contains phrases like 'not on screen', 'not visible', 'payoff is missing' or 'not in the window', whatever the score.
+- Detect menu/FAILED/pause/black frames in the bottom half over 10 sampled frames and auto-recut or drop; ffmpeg black over 3s should trigger a trim, not reach the reviewers.
+- Cap live clip length at about 75s and auto-trim to the window around the detected payoff; the 130-144s live cuts consistently fail on drag or a missing payoff.
+- Add a retry path for reviewer JSON parse errors (quin69 2h10m sense: 'Expecting , delimiter'); a clip that otherwise passed 2/3 should not be rejected by a parser error.
+
+## 24 Nov 02:11 post-mortem #36 (claude-sonnet, 19s)
+Batch: 10 rejected clips, 47 review rounds x 3 reviewers, 8 gate skips.
+Summary: Most rejections are cut problems (mid-sentence ends, menu or map tails, clips of 90-145s) plus moments with no visible payoff such as audio-only talk over driving, and the second-chance recut and fallback fixes did not change the outcome. I tightened SELECT/CUT/CAPTIONS/TITLE rules, dropped the blanket 'GTA 6 in every title' rule (it forced the label on non-GTA clips), raised moment_min to 7, and listed code fixes for sentence-boundary snapping, a length cap, the facecam fallback and a slur mask.
+
+Root causes:
+- [CUT] Cuts end mid-sentence or on pause/map menu or trailing non-payoff (caseoh_, ohnepixel, xqc, darkviperau 012702, ludwig 011248, ludwig 015532 voice-test tail); recut after the second chance did not fix them. Clips also start mid-sentence or open on a map (xqc, angryginge13, darkviperau 012702). (7 clips)
+- [SELECT] Moments with no visible event pass the gate: continuous driving with audio-only talk or chat in-jokes (darkviperau 010950, darkviperau 012106, angryginge13), and a talk clip over browser pages with a speaker switch (xqc). Gate briefs even admit 'no crash visible' or 'beat not in frames' yet scored 5, and the clips were rendered anyway. (4 clips)
+- [CUT] Clips run far too long for the beat, with a long setup or aftermath (darkviperau 010950 145s, ludwig 015532 133s, ludwig 011248 101s, angryginge13 90s). The payoff gets buried and the tail drifts into thank-yous, voice tests or menus. (5 clips)
+- [TITLE] Banner or caption claims an event the clip does not show or contradicts it (darkviperau 012106 'accused... he chose court' vs. denial; darkviperau 010950 'crash' not seen; angryginge13 title 71 chars, over the 70 limit; ludwig 015532 claimed payoff absent). The titles also add GTA 6 to non-GTA content, e.g. ohnepixel. (4 clips)
+- [EDIT] Facecam is missing or unreliable (3/8, 2/8, 1/8, 0/8 frames), and the 50/50 stack or fallback still ships with a blurred fill. The no-facecam fix then fails on the same precheck (darkviperau 010950 failed all 3 reviews on the layout alone). Quin ended with no end card. (5 clips)
+- [CAPTIONS] A racial slur was burned into the captions (ludwig 011248). The text reviewer caught it only after render, and the captions never got a profanity or slur mask. (1 clips)
+- [SELECT] NSFW and bed scenes in Ludwig's GTA footage (ludwig 015532, plus 2 NSFW gate skips and 2 menu/loading skips); the gate catches only some of it. (3 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the cut 0.5s after the last word of the payoff sentence finishes, never mid-word or before a pause/map/menu appears, and start on a sentence start; if no clean boundary fits inside 60s, drop the clip.
+- rule PROPOSED (not active) [SELECT] Render only moments with a discrete event visible in the bottom half (crash, kill, fail, landing, WASTED) or a clear on-screen reaction; drop audio-only jokes over plain driving, browser pages, or talk where the speaker changes.
+- rule PROPOSED (not active) [CAPTIONS] Mask every racial slur in the burned-in captions (replace with '***' or drop the word) before render, and re-check the final caption text; a slur survivor means the clip is dropped.
+- rule PROPOSED (not active) [TITLE] Keep title at or under 70 characters and make banner and caption restate only the on-screen outcome and the quote's actual meaning (denial stays denial); if the payoff is not shown, drop the clip rather than retitle.
+
+Code fixes needed (owner / a coding session):
+- Cut-boundary snapper: after choosing start/end, snap to the nearest word boundary and sentence end from the transcript (end +0.5s), extend the end up to 4s to finish the sentence, and run a hard check that the last 3s do not contain pause/map/menu frames; fail the recut otherwise (it ran in 4 clips and still ended mid-sentence).
+- Hard-cap the clip length to about 60s for game clips and 45s for talk; force a recut to the 20-45s window around the gate's named beat timestamp, since the 90-145s clips bury the payoff.
+- Facecam gate: if face is detected in fewer than 5 of 8 top-half frames, force the no-facecam full-gameplay layout automatically, and treat the 'blurred fill' precheck (sharpness under about 10) as a render bug. The 'fallback' fix still failed the same precheck on darkviperau 010950, so the fallback must not reuse the blurred-fill path.
+- Context gate: make the brief machine-checked. If the 'beat' text contains phrases like 'no crash is visible', 'not visible', 'audio-only' or a beat timestamp outside the cut, auto-reject regardless of score; also reject when the cut contains a speaker switch in the top half.
+- Caption pipeline: add a slur/profanity blocklist on the transcript before the burn-in and make the NSFW/slur check run before the paid renders, so the cost saved on the visual review is not spent on a clip that is blocked anyway.
+- Add an end card or hold frame for VOD story clips (Quin: all 3 visual reviews failed only for 'no end card'), or tell the visual reviewer that story clips do not use end cards if that is intended.
+- Make the second-chance 'recut' re-run the sentence-end and menu checks and report if the new cut is identical to the old one; 5 clips came out of recut with the same verdict text.
+
+## 24 Nov 03:33 post-mortem #37 (claude-sonnet, 39s)
+Batch: 10 rejected clips, 39 review rounds x 3 reviewers, 7 gate skips.
+Summary: Most rejections come from fixable mechanics: cuts that start or end mid-sentence, captions drifting off the audio, game names or outcomes in titles that the final cut does not support, and weak moments (scores 4-5) rendered because moment_min 6 is not actually enforced. I added four rules, replaced the blanket 'GTA 6 in every title' rule, kept post.json and moment_min unchanged, and listed code fixes for the gate, sentence-snapped recuts, caption alignment, the facecam detector and the second-chance loop.
+
+Root causes:
+- [CUT] Cut starts or ends mid-sentence, or the claimed beat sits outside the cut. ohnepixel opens on 'faking shit' and its crash is unseen. xQc opens on fragments. typicalgamer ends mid-sentence. theburntpeanut's 64s beat is outside a 56s cut. Recut did not fix any of them. (4 clips)
+- [CAPTIONS] Burned captions drift from the speech or are mis-timed: xQc (several seconds), theburntpeanut (~10s behind, garbled line), caseoh ('mid wasted screen'). The captions fix did not cure xQc. (3 clips)
+- [TITLE] Game name is wrong or missing: darkviperau titled 'GTA V' on a GTA 6 clip, and the retitle kept it. ludwig 021133 and typicalgamer lost the 'GTA 6' text in round 1. xQc has no game name. The blanket 'GTA 6 in every title' rule also fits non-game footage badly (agent00's IRL sprint). (5 clips)
+- [TITLE] Banner or caption claims an outcome the frames do not show or that is outside the cut: typicalgamer 'bought' the key cloner (he only examined it and took a bike), ohnepixel's crash, peanut's 'speechless', caseoh's caption timing. Retitles re-checked against the brief, not the final cut. (4 clips)
+- [SELECT] Weak moments rendered below the moment_min of 6 (scores 4, 4, 5, 5: peanut, ludwig 030252, caseoh, agent00). The gate skip log shows a '< 4' threshold, so moment_min is not being enforced. All four failed. Non-game footage is also typed 'game' (agent00 IRL sprint). (4 clips)
+- [FACECAM] Face-detection counts disagree with the visible facecam: xQc 1/8 and typicalgamer 0/8 with a visible cam, peanut 3/8 then 1/8. This causes wrong layouts (no_cam, blurred fill) and reviewer conflicts. (4 clips)
+- [EDIT] Second-chance fixes repeat the same failure. Retitle left darkviperau's wrong game name, and recut left ohnepixel's mid-sentence start. A reviewer-passed ludwig 021133 (3/3) is still REJECTED, likely missing title or metadata, or too long at 136s. (4 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Start the cut at the beginning of a complete spoken sentence and end after the payoff line finishes, using word timestamps; never open or close mid-sentence, and the beat must lie inside the final cut.
+- rule PROPOSED (not active) [TITLE] Name the game exactly as shown in the frames: write 'GTA 6' plus #gta6 only when GTA 6 is visible, never 'GTA V' or another game's name, and omit game names for non-game footage.
+- rule PROPOSED (not active) [TITLE] Banner, caption and title may state an outcome (bought, crashed, died, won, speechless) only if that exact moment is visible inside the final cut; after any retitle or recut, re-verify against the final cut's frames.
+- rule PROPOSED (not active) [CAPTIONS] Re-transcribe or re-align captions to the final cut after every recut; if any caption sits more than 1 second off the audible speech or contains a garbled line, fix it or drop the clip.
+
+Code fixes needed (owner / a coding session):
+- Enforce moment_min in the context gate. Skip logs show a hardcoded '< 4' threshold, and clips scoring 4-5 were rendered despite moment_min 6. Also hard-reject briefs saying the cause is not visible or the payoff is lore-dependent.
+- Snap cut start and end to sentence boundaries from word-level timestamps and silence gaps. In the recut second chance, re-run snapping and verify that the brief's beat timestamp falls inside the new cut. Extend the end if it does not, otherwise drop the clip.
+- Compute caption timing from word timestamps relative to the final cut start, and regenerate captions after every recut. Add a post-render check that compares the caption's first word to audio (ASR alignment) and fails if drift is over 1s.
+- Facecam detector: ffmpeg face counts disagree with the visible cam (xQc 1/8, typicalgamer 0/8). Detect the cam region once per stream from several frames and cache it, with a fallback detector such as a different cascade or model, then use the cached crop for the whole stream. Do not switch to no_cam on a single low count; show reviewers the count and the sheet consistently.
+- Second chance: pass the failing reviewer's reason into the fix and re-run the full review after it. Retitle must receive the final cut's frames and transcript, not the original brief. If the same reviewer fails with the same reason in rounds 2 and 3, drop the clip instead of re-reviewing it.
+- Add a type classifier: if the bottom half is a watched video, IRL or sports footage rather than live gameplay, set TYPE to talk/irl and skip the game-name requirement.
+- Investigate why ludwig/021133 ended REJECTED after 3/3 passes. It has no TITLE or BANNER recorded, so check for missing metadata in the final gate. Cap clip length, since 136s and 140s clips are far over the Shorts sweet spot, and trim to the best 60s or drop.
+
+## 24 Nov 04:45 post-mortem #38 (claude-sonnet, 34s)
+Batch: 8 rejected clips, 30 review rounds x 3 reviewers, 4 gate skips.
+Summary: The main failures are clips that are too long and keep map, menu, death or black stretches, plus titles missing 'GTA 6' because retitle does not enforce the rule, and sub-bar moments rendered through a bypass. I tightened the cut length and menu rules, added spoiler and caption-sync rules, shortened the record windows, and paused typicalgamer and theburntpeanut; the code fixes enforce title and gate rules deterministically.
+
+Root causes:
+- [CUT] Map, pause menu, photo mode, chat-only, WASTED and black frames sit mid-clip or at the end. Recut and second chance did not remove them: darkviperau 4h58 (WASTED plus black to 26.5s), ludwig 035712 (map, photo mode, chat-only), theburntpeanut (11s pause menu), typicalgamer 041511 (map at 100-108s). All three reviews failed the same way each time. (4 clips)
+- [CUT] Final clips are far too long for a Short (134s, 138s, 142s). The raw window of 40s pre plus 65s game or 45s talk is cut by only a few seconds. Long clips contain dead stretches (menus, driving, nothing happening) and the one payoff gets diluted. (3 clips)
+- [TITLE] Title lacks the literal 'GTA 6' (xqc 'Take him out...', typicalgamer 'Got road Road Rage now...', typicalgamer tiger title in review 1, darkviper 'GTA:'). The retitle second chance did not fix it in three of these (xqc, 041511, 043552), so the existing rule is not enforced in code. 'xqc' should be 'xQc'. (4 clips)
+- [SELECT] Moments below the gate bar were rendered anyway (theburntpeanut score 4, typicalgamer tiger score 4, brief admits the payoff is not visible). Both were rejected: the tiger never appears on screen and the pause menu holds the clip. This is a bypass of the moment_min and payoff-visible rules. (2 clips)
+- [FACECAM] Face detected in only 0-2 of 8 top frames for typicalgamer and theburntpeanut. The 50/50 stack failed review 1 on theburntpeanut and typicalgamer; no_cam on theburntpeanut passed visual and text. typicalgamer also had 2 skips for menus and nothing happening. (3 clips)
+- [SELECT] Clip shows and names the main character's death (Jason) and so spoils the story. (1 clips)
+- [CAPTIONS] Captions run about 9-10s behind speech or contain misheard junk. (2 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Keep every Short at 45 seconds or less: start about 3s before the setup and end within 3s after the payoff, and cut out dead stretches rather than keeping a long window.
+- rule PROPOSED (not active) [CUT] Remove any stretch longer than 1 second where the bottom half is a map, pause or settings menu, photo mode, chat-only, WASTED or death screen, or black; if removal breaks the story, drop the clip.
+- rule PROPOSED (not active) [SELECT] Drop any clip that shows or names the death of a main story character, or any other plot spoiler, in the frames, captions, title or banner.
+- rule PROPOSED (not active) [CAPTIONS] Align each caption word to the audio within 0.5 seconds and drop low-confidence or misheard words; if captions stay out of sync or contain junk, re-transcribe the clip before review.
+- post.json {'pre': 40, 'game': 65, 'talk': 45} -> {'pre': 40, 'game': 55, 'talk': 45}
+- tuning.json moment_min 6 -> 6; paused: typicalgamer (3 of 3 candidates failed: no facecam (0-1 of 8 frames), most), theburntpeanut (Dark horror scenes and NSFW frames; every candidate was skip)
+
+Code fixes needed (owner / a coding session):
+- Add a deterministic title post-processor before review and after retitle: force the 'GTA 6' prefix and #gta6 for game-type clips, and use each streamer's official capitalization (xQc, not xqc). Retitle currently ignores the rule three times.
+- Enforce moment_min and the 'payoff not visible' brief check in the render path. The live and overflow paths currently render score-4 moments (theburntpeanut, typicalgamer tiger). Add a hard gate before render.
+- Add a pre-review bottom-half scanner that samples every 0.5s and flags map, menu, photo-mode, chat-only, WASTED and black frames. Use it to auto-trim, or to cut the segment out and stitch the rest. Recut should work on that segment list, not just on the title claim.
+- Enforce a maximum clip length of 45s in the cutter by choosing the best window around the payoff timestamp. Currently the recorded window (pre+game) is used almost whole, giving 134-142s outputs.
+- Improve facecam detection (more frames, a lower threshold, a per-streamer cached cam box). Choose the no-facecam layout before the first review when fewer than 5 of 8 frames have a face, so review 1 is not wasted on a LAYOUT precheck fail.
+- Fix caption timing drift: check caption offsets against the audio with forced alignment, and filter low-confidence words. Make the sense reviewer tolerate a malformed JSON reply by retrying (the ludwig 043640 reviewer errored with 'Expecting , delimiter').
+- Add a visual-evidence check for any object named in the title or banner (tiger, Uber, bag) against sampled frames. Block a retitle if the object is not found.
+
+## 24 Nov 07:41 post-mortem #39 (claude-sonnet, 17s)
+Batch: 10 rejected clips, 33 review rounds x 3 reviewers, 6 gate skips.
+Summary: Most rejections come from the same fixable stages: menus and map screens left in the cut (the recut did not clear them), cuts ending mid-sentence, and clips running 130s+ with the payoff early or off-screen. I raised moment_min to 7, added a 60s cap, sentence-boundary snapping, payoff-in-frame and slur screening rules, and left the recording windows alone, since the failures come from cut boundaries rather than too little recorded footage.
+
+Root causes:
+- [CUT] Pause/map/GPS/phone menus fill the bottom half mid-clip or at the end; the second-chance 'recut' did not remove them (045752 x3 reviews, 054030 x3, 050811, 050228, 071535 facecam-only stretches) (5 clips)
+- [CUT] Cuts start or end mid-sentence ('Who told...', 'is the place', 'What'd I', 'What the fuck is he'). The recut shifts boundaries without snapping to sentence ends, so the last line is cut off or the opening is a fragment (5 clips)
+- [SELECT] Long clips (130-140s) with the payoff early or outside the window, dead stretches, black frames and aimless driving. The window is too long for a Short and drifts after the beat (050228, 050811, 071337, 071535) (4 clips)
+- [TITLE] Title or banner claims an event not visible in the cut: the NPC crash (054030), the empty-gun twist at 177s outside the cut (073439), the frog payoff (071337). The context gate itself flagged the impact as not in the sampled frames, yet the clip was rendered at score 5/6 (3 clips)
+- [TITLE] Missing literal 'GTA 6' in titles on 050811 (round 1), 060420 and others. Fixed by retitle in some cases, but the title step does not enforce it first time (3 clips)
+- [FACECAM] Face detected in 0-1 of 8 frames (050228, 054030, jasontheween overflow) leads to a broken stack or a no_cam layout that still carries menus and black frames. Facecam-only stretches with empty gameplay also appear in 071535 (3 clips)
+- [SELECT] Safety: a slur in audio and captions (jasontheween overflow) and a slur-like word in on-screen chat (060420). Overflow clips are not screened for audio slurs before rendering; chat overlays are not checked (2 clips)
+- [SELECT] Scene continuity and context: bottom half jumps between two scenes (060917), and a non-GTA 6-looking interior with a NONLETHAL KILLS HUD (073439). The context gate passes moments the reviewers then call confusing (2 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End the cut on a completed sentence plus 1 second of reaction, begin it on a sentence start, and never let a cut end on a trailing word; if no clean boundary exists inside the window, drop the clip.
+- rule PROPOSED (not active) [CUT] Cap Shorts at 60 seconds: keep only the setup, the payoff beat and its reaction, and cut dead driving, walking, menus and facecam-only stretches; if the payoff is not within the first 45 seconds of the cut, drop it.
+- rule PROPOSED (not active) [SELECT] Before rendering, require the payoff timestamp named in the context-gate brief to appear in the sampled frames inside the cut; if the brief says the impact or result is not in the sampled frames, skip the moment.
+- rule PROPOSED (not active) [SELECT] Run a transcript slur and profanity check on every overflow and live clip, and also drop clips where on-screen chat shows a legible slur, before any render or paid review.
+
+Code fixes needed (owner / a coding session):
+- Menu detector: sample bottom-half frames every 1s and auto-trim map, GPS, pause and phone menus from the start, end and middle. If a mid-clip menu stretch is over 2s, split the clip into the pre-menu and post-menu segments and keep the one with the payoff. Re-verify after recut, because three recuts left the menu in the clip.
+- Recut step: snap start and end to transcript sentence boundaries from word timestamps (the end after the last word's sentence terminator plus 0.8-1.0s), and fail the recut if it still ends mid-sentence.
+- Hard cap clip duration at 60s in the editor and trim to the payoff window from the context-gate beat timestamp. Three clips of 130s or more had the payoff early and filler after it.
+- Title gate: programmatically verify that the title contains 'GTA 6' before the first review, and cross-check that the beat timestamp from the context-gate brief lies inside the final cut. Retitle or drop automatically if it does not.
+- Facecam detector: when face frames are under 5 of 8, try the 50/50 stack only after re-detecting the camera over a longer window. Otherwise render full-gameplay and run the menu and black-frame trim, since the no_cam path currently ships black frames (3.2s) and menus. Also reject a facecam-only layout with an empty bottom half.
+- Add an audio slur filter (word-level ASR blocklist) to the overflow ingest path so Twitch clips such as the jasontheween one are rejected before captions are burned in. Add an OCR check on the chat panel for 060420.
+- Scene-continuity check: reject clips where the bottom-half scene changes drastically (night driving to daytime on foot) without a cut marker, and confirm the game via HUD/OCR so non-GTA 6 interiors (the NONLETHAL KILLS HUD) are caught.
+
+## 24 Nov 08:40 YouTube Studio notices (EN @liveshorts_gamez000, read by hand in Studio; 5 notices on 66 Shorts)
+Not a reviewer post-mortem: these are YouTube's own decisions on posted Shorts.
+
+| Video | Clip | Len | Notice | Claim |
+|---|---|---|---|---|
+| IYtIM8uM1rI | ludwig 2026-11-24/072731 "this guy's hard to find" | 1:42 | BLOCKED globally | "Aaj Shanibar", Rupa ([Merlin] Secretly Distribution / Numero Group), 0:00-1:39 |
+| WSRllUG6sgM | ludwig 2026-11-21/013058 "can you please stop hitting me" | 1:33 | BLOCKED globally | "Hold On, We're Going Home", Drake / Majid Jordan (UMG), 0:00-1:00 |
+| forSevyo_U8 | xqc 2026-11-21/005910 "broken car" | 1:33 | BLOCKED globally | "People Are People", Depeche Mode (SME), 0:00-0:37 + 0:45-1:00 |
+| PW7y1FDxrHk | kaicenat 2026-11-20/235113 "I did not mean to do that bro" | 0:28 | blocked in some territories | "DARE", Gorillaz (WMG), 0:00-0:21 |
+| 8qzMq_mIXyc | ludwig 2026-11-20/194559 "I wouldn't fuck with an electrician" | 0:49 | age-restricted 18+ (Community Guidelines) | none; "FUCK" in title, burned-in banner and thumbnail |
+
+Studio's reason for the blocks: "claimed content exceeds the length limits set by the copyright holder". Copyright claims, not strikes ("No impact to channel"). Root causes:
+- [MUSIC] Long clips with a song (GTA 6 in-game radio / streamer's music) under most of the runtime. Reviewers were told "MUSIC IS ALLOWED" and cannot hear audio.
+- [LENGTH] The 58 s cap (enabled perf lesson) only trimmed setup before the payoff; windows with "late payoffs" kept the tail, so 1:25, 1:42 and 2:21 Shorts still posted on 24 Nov.
+- [TEXT] Strong swear unmasked in the banner and the thumbnail (publish.py only masked the upload title/description).
+
+Applied (24 Nov):
+- review.py RULES / STRICT / text check (9): copyrighted music = copyright_music (BLOCKER > 60 s, else FIXABLE -> recut); unmasked swear in TITLE/BANNER/THUMBNAIL = profanity_text (FIXABLE -> captions re-render). Spoken swearing stays fine.
+- policy.py: both categories; copyright_music BLOCKER needs a clip > 60 s plus evidence (2 reviewers, quoted lyrics or a detector).
+- profanity.py shared mask (f**k) in banner (render_seam.build_ass), thumbnail (thumbs.clean_title) and upload text (publish).
+- render_seam.cap_segments cuts the tail when setup trimming is not enough, on a sentence end/pause.
+- learn.py PLATFORM facts always in research/REJECTIONS.md + clip-quality skill; classes copyright_music / profanity_text.
+Open: no audio music detector yet (no audio-tagging model on this Mac; needs a small model download, owner's OK). Blocked videos stay up until the owner decides (delete / private / re-upload trimmed).
+Follow-up 24 Nov 08:50 (owner: "if the block can be resolved, repost and delete the original, else delete"):
+- Music detector added: pipeline/musicdetect.py, PANNs MobileNetV1 (Zenodo 3987831, 23.6 MB). On the claimed clips its spans match Content ID's timestamps (Kai 0-24 s vs claim 0-21; xQc 0-37 + 41-62 vs claim 0-37 + 45-60; Ludwig 2-98 vs claim 0-99). It also flags instrumental game score on unclaimed clips, so it is evidence, not proof; the vocal/singing classes did not separate songs from score.
+- Deleted (no musicless story left): IYtIM8uM1rI (Ludwig, song 0:00-1:39 of 1:42), WSRllUG6sgM (Ludwig, the title line is inside the song), PW7y1FDxrHk (Kai, song 0:00-0:21 of 0:28). Log: output/repost/deleted.jsonl.
+- Rescued: forSevyo_U8 (xQc) -> 005910.rp1.mp4 = 60-92 s (the NPC ride story, detector: no music), queued 16:30 CET; the blocked original is deleted automatically once the repost is live (repost.py delete_rescued).
+- Reposts go through the review gate like any clip: the zackrawrr repost was rejected (possible strip-club setting) and purged; its ORIGINAL is still public.

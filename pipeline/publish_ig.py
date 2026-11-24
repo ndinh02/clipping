@@ -222,8 +222,13 @@ def due(a):
     done = ig_posted()
     now = time.time()
     rows = []
+    try:  # repost.py: never put a second copy of a clip on Instagram
+        import repost
+        orig = repost.originals()
+    except Exception:
+        orig = {}
     for f, r in yt_posted(a.follow).items():
-        if f in done:
+        if f in done or orig.get(f) in done:
             continue
         if a.max_age and now - r["at"] > a.max_age * 3600:
             continue

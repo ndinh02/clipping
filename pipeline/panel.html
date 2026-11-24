@@ -92,6 +92,12 @@ details.log pre{font:11px/1.45 var(--mono);background:var(--panel);border:1px so
 .cap{font-size:12px;color:#cfc6da}
 .acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 12px}
 .acts .ap{flex:1;min-width:110px;font-weight:700}
+/* Instagram (24 Nov): read-only status, Instagram mirrors the EN channel's public posts */
+.acct.ig b{background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af);-webkit-background-clip:text;background-clip:text;color:transparent}
+.acts .ig{flex:1;min-width:110px;font-weight:700;cursor:default;border-style:dashed}
+.acts .ig.ig-posted{cursor:pointer;border-style:solid;border-color:#dd2a7b;color:#f58fbf;background:rgba(221,42,123,.12)}
+.acts .ig.ig-next{border-color:var(--warn);color:var(--warn)}
+.acts .ig.ig-unconfirmed{border-color:var(--bad,#ff6b6b);color:var(--bad,#ff6b6b)}
 .st-review{}
 .st-approved{background:rgba(61,220,151,.14);border-color:var(--ok);color:var(--ok)}
 .st-posted{background:rgba(111,168,255,.14);border-color:var(--blue);color:var(--blue)}
@@ -123,6 +129,13 @@ table.t tr:hover td{background:var(--panel2)}
 .pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
 .pill.remove{color:#ff8a8a;border-color:#d03b3b;background:rgba(208,59,59,.12)}
 .pill.watch{color:#fab219;border-color:#fab219;background:rgba(250,178,25,.10)}
+.pf-plat{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.pf-plat>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px}
+.pf-row{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.pf-row .t{flex:1}.pf-row .why{color:var(--muted);font-size:12px;margin-top:2px}
+.pf-row button{white-space:nowrap}
+.pill.enabled{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
+.pill.proposed{color:#fab219;border-color:#fab219}.pill.stale,.pill.disabled{color:var(--muted)}
 .pill.keep{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
 .pill.pass{color:#3ddc97;border-color:#0ca30c}.pill.fail{color:#ff8a8a;border-color:#d03b3b}
 .adv{display:grid;gap:8px}
@@ -174,6 +187,10 @@ table.t tr:hover td{background:var(--panel2)}
       <a href="/api/analytics.csv?t=agents">agents.csv</a><a href="/api/analytics.csv?t=sessions">sessions.csv</a><a href="/api/analytics.csv?t=hours">hours.csv</a><a href="/api/analytics" target="_blank">all (JSON)</a>
     </span></h2>
   <div class="kpis" id="an-kpis"></div>
+
+  <h2>📈 What works — real views (perf.py, every 6 h)</h2>
+  <div class="box" id="pf"><div class="note">Loading…</div></div>
+  <div style="height:10px"></div>
 
   <h2>Agents — who works, which model, who can go</h2>
   <div class="box adv" id="an-advice"></div>
@@ -252,10 +269,15 @@ function renderTop(){
     const a = S.accounts[n];
     const nxt = a.next > 0 ? `next in ${Math.ceil(a.next/60)}m` : "can post now";
     return `<span class="acct" title="${a.window}"><b>${i+1} · ${n.toUpperCase()}</b> ${a.channel} · ${a.used}/${a.cap} today · ${nxt}${a.auto?` · <span style="color:var(--warn)">AUTO ≥${a.min_score}</span>`:""}</span>`;
-  }).join("");
+  }).join("") + (S.reminders||[]).map(r =>
+    `<span class="acct" style="background:var(--bad,#c0392b);color:#fff" title="due ${esc(r.due)}">⏰ ${esc(r.text)} <button onclick="remDone(this)" data-t="${esc(r.text)}">done</button></span>`).join("") + (S.ig ? (() => { const g = S.ig;
+    const nxt = !g.running ? `<span class="stale">watcher off</span>` : g.next == null ? "24 h cap reached" : g.next > 0 ? `next in ${Math.ceil(g.next/60)}m` : "can post now";
+    return `<span class="acct ig" title="Instagram posts every clip the EN channel made public (max 42 s, last 12 h), one per 20 min"><b>IG</b> @${esc(g.user)} · ${g.used}/${g.cap} in 24 h · ${g.waiting} waiting · ${nxt}</span>`; })() : "");
   document.querySelectorAll(".mode button").forEach(b => b.classList.toggle("active", b.dataset.mode === S.mode));
   $("#log").textContent = L.log.join("\n");
 }
+
+async function remDone(b){ await post("/api/reminder/done", {text: b.dataset.t}); b.parentNode.remove(); }
 
 const camState = {};  // channel -> "frame" | "peek"
 function renderLive(){
@@ -328,6 +350,9 @@ function cardHTML(c, i){
       posted:`↗ ${n.toUpperCase()} posted`, auto:`⚡ ${n.toUpperCase()} auto`, blocked:`${n.toUpperCase()} – on other channel`}[a.state];
     return `<button class="ap st-${a.state}" data-acc="${n}" data-st="${a.state}" ${a.state==="blocked"?"disabled":""}>${label}</button>`;
   }).join("");
+  const g = c.ig, igBtn = !g ? "" : `<button class="ig ig-${g.state}" ${g.url?`data-url="${esc(g.url)}"`:""} title="Instagram follows the EN YouTube post automatically">${
+    {posted:"↗ IG posted", next:"⏭ IG next", queued:`⏳ IG queued #${g.pos}`, unconfirmed:"⚠️ IG unconfirmed · check app",
+     skipped:`IG – skipped (${g.why})`, waiting:"IG – after EN post"}[g.state] || "IG"}</button>`;
   return `<div class="card ${i===sel?"sel":""} ${isNew?"new":""} rv-${rv.status}" data-i="${i}" data-file="${encodeURIComponent(c.file)}">
     <div class="vid">
       ${v.thumb ? `<img src="${media(v.thumb)}" loading="lazy" alt="">` : ""}
@@ -349,7 +374,7 @@ function cardHTML(c, i){
       </div>` : ""}
       <div class="meta" style="font-family:var(--mono);font-size:11px">${esc(c.rel)}</div>
     </div>
-    <div class="acts">${cancelBtn}${acts}${c.decision ? `<button class="dec" title="why this cut, title and verdict">ⓘ why</button>` : ""}<button class="hide" title="hide from review (x)">${c.hidden?"↩ unhide":"✕"}</button></div>
+    <div class="acts">${cancelBtn}${acts}${igBtn}${c.decision ? `<button class="dec" title="why this cut, title and verdict">ⓘ why</button>` : ""}<button class="hide" title="hide from review (x)">${c.hidden?"↩ unhide":"✕"}</button></div>
   </div>`;
 }
 function decisionHTML(d){  // compact view of CLIP.decision.json (pipeline/decision.py)
@@ -381,7 +406,7 @@ const drafts = {};  // unsent comment text survives the 5 s re-render
 function renderGrid(force){
   const list = visible();
   // don't rebuild while a clip is playing unless something about the list changed
-  const sig = filter + "|" + list.map(c => c.file + Object.values(c.acc).map(a=>a.state).join("") + c.hidden + (viewLang[c.file]||"")
+  const sig = filter + "|" + list.map(c => c.file + Object.values(c.acc).map(a=>a.state).join("") + (c.ig ? c.ig.state : "") + c.hidden + (viewLang[c.file]||"")
     + (c.review ? c.review.status + (c.review.delete_at ? Math.floor((c.review.delete_at - Date.now()/1000)/15) : "") : "")
     + (c.note ? c.note.status + c.note.ts + (c.note.result||"") : "")).join(",");
   if (!force && sig === lastSig) return;
@@ -407,6 +432,7 @@ function wire(card){
   card.querySelector(".play")?.addEventListener("click", () => play(card, c));
   card.querySelectorAll(".langs button").forEach(b => b.onclick = () => { viewLang[c.file] = b.dataset.lang; renderGrid(true); play(document.querySelector(`.card[data-i="${i}"]`), c); });
   card.querySelectorAll(".ap").forEach(b => b.onclick = () => act(c, b.dataset.acc, b.dataset.st));
+  card.querySelector(".ig[data-url]")?.addEventListener("click", e => window.open(e.currentTarget.dataset.url, "_blank"));
   const ns = card.querySelector(".nsend");
   if (ns) { const ta = card.querySelector(".ncomment");
     try { ta.value = drafts[c.file] || ""; } catch(e) {}
@@ -629,7 +655,32 @@ function renderAnalytics(){
   $("#an-foot").textContent = `${d.snapshots} stream snapshots (every 5 min while the panel runs) · z.ai tokens logged from 18 Nov 22:10 on · $ = API list price (your Pro plan is a flat fee; this shows what the work is worth) · everything is also saved in output/analytics/.`;
 }
 let anBusy = false;
+async function loadPerf(){
+  const r = await fetch("/api/perf"); if (!r.ok) return;
+  const d = await r.json(), box = $("#pf");
+  if (!d.platforms) { box.innerHTML = `<div class="note">No report yet (perf.py runs every 6 h).</div>`; return; }
+  const names = {youtube_en:"YouTube EN", youtube_de:"YouTube DE", instagram:"Instagram"};
+  let h = `<div class="pf-plat">` + Object.entries(d.platforms).map(([k,p]) =>
+    `<div><b>${names[k]||k}</b> · ${p.posts} posts · ${p.views.toLocaleString()} views · ${p.hits} hits / ${p.settled} settled · median ${p.median}</div>`).join("") + `</div>`;
+  const ex = d.explain;
+  if (ex) h += `<div class="note" style="margin:6px 0"><b>Why (${esc(ex.by||"llm")}):</b> ${esc(ex.summary||"")}</div>`;
+  (d.alerts||[]).forEach(a => h += `<div class="pf-row"><span class="pill remove">ALERT</span><span class="t">${esc(a)}</span></div>`);
+  (d.lessons||[]).filter(L => L.status !== "stale").forEach(L => {
+    const btn = !L.patch ? `<span class="pill">advice</span>` : L.status === "enabled"
+      ? `<button data-pf="${L.id}" data-on="0">↩ disable</button>` : `<button data-pf="${L.id}" data-on="1">✓ enable</button>`;
+    h += `<div class="pf-row"><span class="pill ${L.status}">${L.status}</span><div class="t"><b>${esc(L.title)}</b>
+      <div class="why">${esc(L.why)}${(L.evidence||[]).length ? "<br>" + L.evidence.map(esc).join("<br>") : ""}</div></div>${btn}</div>`;
+  });
+  h += `<div class="note" style="margin-top:6px">Only enabled lessons change the pipeline (live, no restart). Full tables: research/PERFORMANCE.md · updated ${ago(d.at)} ago</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("button[data-pf]").forEach(b => b.onclick = async () => {
+    if (await post(b.dataset.on === "1" ? "/api/perf/enable" : "/api/perf/disable", {id: b.dataset.pf})) {
+      toast(b.dataset.on === "1" ? "✓ lesson enabled" : "lesson disabled"); loadPerf();
+    }
+  });
+}
 async function loadAnalytics(){
+  loadPerf().catch(() => {});
   if (anBusy) return; anBusy = true;
   try { const r = await fetch("/api/analytics"); if (r.ok) { A = await r.json(); renderAnalytics(); } else toast("analytics: " + r.status); }
   catch(e) { toast("analytics not reachable"); } finally { anBusy = false; }

@@ -51,8 +51,17 @@ DISTILL_EVERY = 600
 CLASSES = [
     ("nsfw", r"^nsfw|strip.?club|lap.?dance|topless|naked|nude|thong|sex scene",
      "NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or "
-     "thong/bikini close-ups. Words, innuendo, jokes and music are allowed.",
+     "thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).",
      "visual reviewer + overflow title filter"),
+    ("copyright_music", r"copyright_music|copyrighted (music|song)|content id|music claim",
+     "COPYRIGHTED MUSIC (24 Nov, Content ID blocked 3 Shorts worldwide): a recognizable song (in-game radio, the "
+     "streamer's music) under most of the clip gets it blocked when the clip is long. Keep clips <= 58 s and cut away "
+     "from stretches where a song with vocals plays; the song may be audible for ~20 s at most.",
+     "review.py rules + render_seam cap_segments (tail cut) + policy.py copyright_music"),
+    ("profanity_text", r"profanity_text|unmasked swear|swear in (the )?(title|banner|thumbnail)",
+     "SWEARS IN TEXT (24 Nov, a Short went 18+): never write fuck/shit/bitch unmasked in the TITLE, BANNER or "
+     "thumbnail; mask as f**k (profanity.clean_text does it at render/upload).",
+     "profanity.py (banner, thumbnail, upload text)"),
     ("title_mismatch",
      r"(title|banner|caption|headline|pin|text)\b.{0,90}(promis|claim|describ|says|about|match|not (shown|in|visible)"
      r"|never (appear|show|confirm)|isn.t shown|off-screen|fits none|opposite|invent|made.up|fabricat|not confirm"
@@ -341,6 +350,29 @@ def _dupe(rule, rules):
     return any(len(w & set(re.findall(r"[a-z]{4,}", r["rule"].lower()))) >= max(4, 0.6 * len(w)) for r in rules)
 
 
+# Facts from YouTube Studio, not from reviewer FAILs: always in REJECTIONS.md + the skill (24 Nov 2026).
+PLATFORM = [
+    "COPYRIGHTED MUSIC: Content ID BLOCKED 3 Shorts worldwide and 1 in some countries (Drake 'Hold On, We're Going "
+    "Home' UMG, Depeche Mode 'People Are People' SME, Rupa 'Aaj Shanibar' Merlin, Gorillaz 'DARE' WMG): songs from the "
+    "GTA 6 in-game radio or the streamer's music. Studio: 'claimed content exceeds the length limits'. Every global "
+    "block was a 1:33-1:42 clip with 37-99 s of the song; a 0:28 clip with 21 s was only blocked in some territories. "
+    "Reviewers: a recognizable song under most of the clip = copyright_music, BLOCKER over 60 s, FIXABLE (recut) "
+    "otherwise. Not claims: the streamer singing/freestyling himself, game sound effects.",
+    "SWEARS IN TEXT: 8qzMq_mIXyc ('I wouldn't fuck with an electrician') went 18+ (YouTube Community Guidelines age "
+    "restriction): 'FUCK' was in the title, the burned-in banner AND the thumbnail. Unmasked strong swears in "
+    "TITLE/BANNER/THUMBNAIL = FIXABLE profanity_text; masked 'f**k' is fine; spoken swearing stays fine.",
+    "LENGTH: keep Shorts <= 58 s. Over 60 s they got ~0 views AND carried every music block.",
+]
+PLATFORM_CODE = [
+    "Code: profanity.py masks swears in the banner (render_seam.build_ass), thumbnail (thumbs.clean_title) and upload "
+    "text (publish.build_meta); render_seam.cap_segments now cuts the TAIL too, so the boundary cap (58 s) really holds; "
+    "policy.py copyright_music / profanity_text categories (repair recut / captions).",
+    "Code: musicdetect.py (PANNs MobileNetV1 AudioSet tagger, pipeline/models/panns/) gives the reviewers music spans; "
+    "a > 60 s clip with music under >= half of it is an automatic copyright_music BLOCKER (recut). It also fires on "
+    "instrumental game score, so for shorter clips it is evidence only. repost.py rescue/delete handles blocked uploads.",
+]
+
+
 def write_rules():
     """Regenerate research/REJECTIONS.md and the clip-quality skill from the rejection log."""
     s, st = stats(), _new_rules()
@@ -353,6 +385,7 @@ def write_rules():
              f"## Most common rejections first ({total} rejected reviews so far)"]
     for k, _, rule, _ in ranked:
         lines.append(f"- [REJECTED {s[k]['n']}x] {rule}")
+    lines += ["", "## YouTube notices (platform facts, always active; YouTube Studio 24 Nov)"] + [f"- {x}" for x in PLATFORM]
     if st["rules"]:
         lines += ["", "## New rules distilled from unusual rejections"]
         lines += [f"- [NEW {datetime.fromtimestamp(r['ts']):%d %b %H:%M}] {r['rule']}" for r in st["rules"]]
@@ -381,6 +414,8 @@ def write_rules():
                      f"   Latest: \"{s[k]['last'][:160]}\"")
     for r in st["rules"]:
         skill.append(f"- (new) {r['rule']}")
+    skill += ["", "## YouTube claims + restrictions (Studio notices, 24 Nov; WORKFLOW.md, research/POSTMORTEM-LOG.md)"]
+    skill += [f"- {x}" for x in PLATFORM] + [f"- {x}" for x in PLATFORM_CODE]
     skill += ["", "## Context gate: understand the moment BEFORE rendering (owner, 18 Nov 23:40)",
               "55 of the first 56 clips were rejected because we clipped whatever chat spammed and the blind title "
               "writer guessed what happened. Now `pipeline/moment.py` (Claude Haiku + 10 frames, dense around the beat, "
@@ -456,7 +491,8 @@ def write_rules():
               "- Title-only failures are repaired once: review.py re-runs titler.py on the clip's cut with what the "
               "visual reviewer saw + the reject reason, rebuilds the thumbnail and re-reviews.",
               "- Cheap prechecks in review.py fail clips before any model call: no face + blurred top half (NSFW is visual "
-              "only, judged by the visual reviewer; words, jokes and music are allowed).",
+              "only, judged by the visual reviewer; words and jokes are allowed). Copyrighted songs (copyright_music) and "
+              "unmasked swears in title/banner/thumbnail (profanity_text) are reviewer findings since 24 Nov.",
               "- When a class keeps growing, fix it in code (column 'Fix lives in'), not only in the prompt.",
               "- `.venv/bin/python pipeline/learn.py rebuild` relearns from the whole review history."]
     os.makedirs(os.path.dirname(SKILL), exist_ok=True)

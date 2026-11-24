@@ -80,9 +80,19 @@ def _chat(chat, dur):
 def _rules():
     try:
         import render_seam
-        return render_seam.learned()[:2200]
+        out = render_seam.learned()[:2200]
     except Exception:
-        return ""
+        out = ""
+    try:  # 24 Nov perf.py lesson "titles" (owner-enabled): this channel's own titles that earned real views
+        import clipcfg, perf
+        if clipcfg.get("perf").get("title_examples") or os.environ.get("PERF_TITLE_EXAMPLES"):  # repost.py sets it
+            ws = perf.winning_titles()
+            if ws:
+                out += ("\nTITLES THAT EARNED VIEWS ON THIS CHANNEL (real YouTube views; copy their SHAPE: concrete event, "
+                        "who, the twist; never their words or claims):\n" + "\n".join(f"  {v} views: {t}" for v, t in ws))
+    except Exception:
+        pass
+    return out
 
 
 def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category=""):

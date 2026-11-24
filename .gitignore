@@ -26,3 +26,8 @@ keep/
 cost-tracker/
 *.bak
 *.bak-*
+
+# third-party clones, runtime backups, agent worktrees (24 Nov)
+vendor/
+backups/
+.claude/worktrees/

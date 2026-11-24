@@ -33,7 +33,8 @@ TOKEN = os.path.join(SECRETS, "youtube_token.json")
 STATE = os.path.join(ROOT, "output", "youtube")
 APPROVED = os.path.join(STATE, "approved.txt")
 POSTED = os.path.join(STATE, "posted.jsonl")
-LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl")]
+LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl"),
+        os.path.join(ROOT, "output", "repost", "clips.jsonl")]   # repost.py: fixed-up second posts of dead Shorts
 CHANNEL = "@liveshorts_gamez000"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 GAMING = "20"
@@ -203,10 +204,15 @@ def streamer_link(ch):
     return f"https://www.youtube.com/@{ch[3:]}" if ch.startswith("yt:") else f"https://www.twitch.tv/{ch}"
 
 
+# 24 Nov: "I wouldn't fuck with an electrician" (ludwig, EN) came back AGE-RESTRICTED, which keeps a Short out of the
+# feed (0 views). Strong swears in the TITLE / description get starred at upload; the video itself is untouched.
+from profanity import SWEARS, clean_text  # noqa: E402  (shared with the banner + thumbnail, 24 Nov)
+
+
 def build_meta(c, lang):
     m = sidecar(c["file"])
     # TITLE = searchable "quote... - Streamer" (render_seam v5); older clips only have the BANNER
-    hook = (m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip()
+    hook = clean_text((m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip())
     tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
     if "shorts" not in [t.lower() for t in tags]:
         tags.append("shorts")
@@ -220,7 +226,7 @@ def build_meta(c, lang):
     link = m.get("LINK") or c.get("vod") or streamer_link(c.get("channel") or streamer)
     if link:
         credit += f"\nWatch the full stream: {link}"
-    desc = "\n\n".join(x for x in [m.get("CAPTION", ""), credit, " ".join("#" + t for t in tags)] if x)
+    desc = "\n\n".join(x for x in [clean_text(m.get("CAPTION", "")), credit, " ".join("#" + t for t in tags)] if x)
     return {
         "snippet": {"title": title, "description": desc[:4900].replace("<", "").replace(">", ""),
                     "tags": [t for t in tags][:15], "categoryId": GAMING,
@@ -375,8 +381,16 @@ def pending(a):
     claimed = {x.lower().removeprefix("yt:") for k, v in load_accounts().items() if k != ACCOUNT
                for x in v.get("streamers", [])} - only
     out = []
+    try:  # repost.py: a repost waits for its window (best hours for this channel); missed ones are rolled by repost.py
+        import repost
+        sched = repost.schedule()
+    except Exception:
+        sched = {}
     for c in clips():
         if c["file"] in done:
+            continue
+        w = sched.get(c["file"])
+        if w and not (w["not_before"] <= time.time() <= w["not_after"]):
             continue
         if c["file"] in other and not variant(c["file"], lang):
             continue  # already on another channel and no translated version: never post it twice

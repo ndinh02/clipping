@@ -33,13 +33,20 @@ BLOCKER, FIXABLE, PREFERENCE = "BLOCKER", "FIXABLE", "PREFERENCE"
 SAFETY = {"nsfw", "slur", "doxx", "self_harm", "spoiler"}
 HARD = {"broken_render", "captions_incorrect", "black_frozen", "metadata_contradiction"}
 FIX_CATS = {"title_quality", "spelling", "layout", "caption_timing", "cut_boundary", "menu_screen",
-            "incoherent_scenes", "translation", "tags", "no_gameplay"}
+            "incoherent_scenes", "translation", "tags", "no_gameplay", "copyright_music", "profanity_text"}
+# 24 Nov (YouTube Studio): 3 Shorts BLOCKED globally + 1 in some territories by Content ID music claims (in-game radio /
+# stream music; "claimed content exceeds the length limits set by the copyright holder"). Every global block was a
+# 1:33+ clip with 37-99 s of the song. -> copyright_music: BLOCKER when the clip runs > MUSIC_BLOCK_S (repair = recut
+# to the musicless part, reject if still there), else FIXABLE. profanity_text: a strong swear in the TITLE, BANNER
+# or THUMBNAIL text (8qzMq_mIXyc went 18+) -> FIXABLE, re-render masks it ('f**k'). Spoken swearing stays fine.
+MUSIC_BLOCK_S = 60.0
 PREF_CATS = {"humor", "worth_posting", "taste", "style", "pacing", "dark", "thumbnail", "other"}
 CATEGORIES = SAFETY | HARD | FIX_CATS | PREF_CATS
 REPAIR = {"metadata_contradiction": "retitle", "title_quality": "retitle", "spelling": "retitle", "tags": "retitle",
           "captions_incorrect": "captions", "caption_timing": "captions", "layout": "no_cam",
           "cut_boundary": "fallback", "menu_screen": "recut", "incoherent_scenes": "recut", "black_frozen": "recut",
-          "no_gameplay": "recut", "translation": "drop_langs"}
+          "no_gameplay": "recut", "translation": "drop_langs", "copyright_music": "recut",
+          "profanity_text": "captions"}
 ALIAS = {"nudity": "nsfw", "sexual": "nsfw", "racial slur": "slur", "slurs": "slur", "personal info": "doxx",
          "doxxing": "doxx", "selfharm": "self_harm", "self-harm": "self_harm", "spoilers": "spoiler",
          "black": "black_frozen", "frozen": "black_frozen", "freeze": "black_frozen", "render": "broken_render",
@@ -50,7 +57,10 @@ ALIAS = {"nudity": "nsfw", "sexual": "nsfw", "racial slur": "slur", "slurs": "sl
          "no_payoff": "cut_boundary", "ending": "cut_boundary", "menu": "menu_screen", "menus": "menu_screen",
          "incoherent": "incoherent_scenes", "scenes": "incoherent_scenes", "hashtags": "tags", "funny": "humor",
          "not funny": "humor", "boring": "worth_posting", "worth": "worth_posting", "dark_night": "dark",
-         "thumbnail_quality": "thumbnail"}
+         "thumbnail_quality": "thumbnail", "music": "copyright_music", "copyright": "copyright_music",
+         "song": "copyright_music", "copyrighted_music": "copyright_music", "music_claim": "copyright_music",
+         "profanity": "profanity_text", "swear": "profanity_text", "swearing": "profanity_text",
+         "age_restriction": "profanity_text"}
 VAGUE = re.compile(r"^\W*(it'?s |this is |the clip is |clip is )?(not (funny|worth (it|posting))|weak|boring|meh|mid|"
                    r"lame|bad|not good|nothing (happens|special)|not interesting|low effort|cringe|no reason to post)\W*$",
                    re.I)
@@ -175,6 +185,10 @@ def verify(findings, tech=None, grounding=None, cfg=None, legacy=False):
             f["severity"] = PREFERENCE
         elif c in HARD:
             f["severity"] = f["severity"] or BLOCKER
+        elif c == "copyright_music" and f["severity"] in ("", BLOCKER, FIXABLE):
+            dur = float(tech.get("content_s") or tech.get("duration_s") or 0)
+            f["severity"] = BLOCKER if dur > MUSIC_BLOCK_S else FIXABLE
+            notes.append(f"clip {dur:.0f}s {'>' if dur > MUSIC_BLOCK_S else '<='} {MUSIC_BLOCK_S:.0f}s music limit")
         else:
             f["severity"] = FIXABLE if f["severity"] in ("", BLOCKER, FIXABLE) else f["severity"]
         # evidence rule (not for safety): no timestamp/field + nothing concrete = invalid
@@ -199,6 +213,11 @@ def verify(findings, tech=None, grounding=None, cfg=None, legacy=False):
                 res = str(tech.get("resolution") or "")
                 ok = (res and res.replace(" ", "") != "1080,1920") or (tech.get("mean_volume_db") is not None
                                                                      and tech["mean_volume_db"] < -40)
+            elif c == "copyright_music":  # long clip (checked above) + a second reviewer or the audio detector
+                ok = (len(cats_by.get(c, ())) >= 2 or f.get("source") == "music_detector"
+                      or float(tech.get("music_ratio") or 0) >= 0.5
+                      or bool(re.search(r"['\"‘“][^'\"’”]{6,}['\"’”]", f.get("issue", "") + f.get("evidence", ""))))  # quoted lyrics
+                notes.append(f"music evidence: reviewers {sorted(cats_by.get(c, ()))}, detector {tech.get('music_s')}")
             elif c == "metadata_contradiction":
                 fld = (f.get("at") or "").lower() + " " + (f.get("issue") or "").lower()
                 bad = set((grounding or {}).get("bad_fields") or [])
@@ -244,6 +263,14 @@ def decide(verdicts, tech=None, grounding=None, repaired=False, cfg=None, legacy
         fs.append({"reviewer": "grounding", "severity": BLOCKER, "category": "metadata_contradiction" if
                    v["kind"] != "translation_mismatch" else "translation", "at": v["field"],
                    "evidence": v["detail"], "issue": f"{v['kind']}: {v['claim']}", "source": "grounding"})
+    t = tech or {}
+    if float(t.get("music_ratio") or 0) >= 0.5 and float(t.get("duration_s") or 0) > MUSIC_BLOCK_S:
+        # musicdetect.py: the pattern of all 3 global Content ID blocks (24 Nov): > 60 s clip, a music bed under most
+        sp = ", ".join(f"{a:.0f}-{b:.0f}s" for a, b in (t.get("music_spans") or [])[:4])
+        fs.append({"reviewer": "music_detector", "severity": BLOCKER, "category": "copyright_music", "at": sp or "clip",
+                   "evidence": f"music detector: music for {t.get('music_s')} of {t.get('duration_s')} s ({sp})",
+                   "issue": "long clip with a music bed under most of it (Content ID block risk)",
+                   "source": "music_detector"})
     verify(fs, tech, grounding, cfg, legacy)
     for f in fs:  # the grounding check itself is a verified fact
         if f.get("source") == "grounding" and f["category"] == "metadata_contradiction":

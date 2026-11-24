@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (reuses the exact queue / approval logic the watchers use)
+import publish_ig as IG  # noqa: E402  (Instagram status: what publish_ig.py watch posted / will post)
 import analytics as AN  # noqa: E402  (the Analytics tab: cost, tokens, agents, streams, clip quality)
 
 ROOT = P.ROOT
@@ -33,14 +34,57 @@ os.makedirs(FRAMES, exist_ok=True)
 
 # ---------- state ----------
 
+# Owner 24 Nov: the panel watches the EN YouTube channel + Instagram, not the DE channel (its watcher still posts).
+# PANEL_ACCOUNTS="en de" brings DE back into the panel.
+PANEL_ACCOUNTS = os.environ.get("PANEL_ACCOUNTS", "en").split()
+
+
 def accounts():
-    """Accounts that can post: a channel in accounts.json and a saved sign-in."""
+    """Accounts shown in the panel: in PANEL_ACCOUNTS, with a channel in accounts.json and a saved sign-in."""
     out = {}
     for k, v in P.load_accounts().items():
         _, tok = P.account_paths(k)
-        if v.get("channel") and os.path.exists(tok):
+        if k in PANEL_ACCOUNTS and v.get("channel") and os.path.exists(tok):
             out[k] = v
     return out
+
+
+# same defaults as `publish_ig.py watch` (launch.sh runs it without flags)
+IG_ARGS = argparse.Namespace(follow="en", gap=20, daily_max=20, max_age=12, delay=0, max_secs=42)
+
+
+def ig_state():
+    """Instagram summary + per-clip status. Read-only: Instagram mirrors the EN channel's public posts by itself."""
+    if not os.path.exists(IG.SECRET):
+        return None, {}
+    try:
+        user = json.load(open(IG.SECRET)).get("username", "")  # only the handle; the token never leaves the file
+    except (OSError, ValueError):
+        user = ""
+    done, yt = IG.ig_posted(), IG.yt_posted(IG_ARGS.follow)
+    try:
+        due = [r["file"] for r in IG.due(IG_ARGS)]
+    except Exception:
+        due = []
+    recent = IG.recent_posts()
+    last = max((r.get("t", 0) for r in done.values()), default=0)
+    running = subprocess.run(["pgrep", "-f", "pipeline/publish_ig.py watch"], capture_output=True).returncode == 0
+    summary = {"user": user, "used": len(recent), "cap": IG_ARGS.daily_max, "waiting": len(due), "running": running,
+               "next": max(0, last + IG_ARGS.gap * 60 - time.time()) if len(recent) < IG_ARGS.daily_max else None}
+    per = {}
+    for f, r in done.items():
+        if r.get("event") == "done":
+            per[f] = {"state": "posted", "url": r.get("url")}
+        elif r.get("event") == "publishing":
+            per[f] = {"state": "unconfirmed"}
+    for i, f in enumerate(due):
+        per.setdefault(f, {"state": "next" if i == 0 else "queued", "pos": i + 1})
+    for f, r in yt.items():  # public on YouTube but not due: too old or too long
+        if f not in per:
+            video = r.get("uploaded") or f
+            long_ = os.path.exists(video) and IG.video_secs(video) > IG_ARGS.max_secs
+            per[f] = {"state": "skipped", "why": f"longer than {IG_ARGS.max_secs:g}s" if long_ else "too old"}
+    return summary, per
 
 
 def ns_for(name, acc):
@@ -102,6 +146,7 @@ def state():
             }
         mode = P.get_mode()
         clips = P.clips()
+    ig, ig_per = ig_state()
     revs = {}
     for rv in P.read_jsonl(P.REVIEW_LOG):
         if rv.get("file"):
@@ -150,7 +195,7 @@ def state():
         else:  # review.py reviews every clip (owner, 18 Nov)
             r["review"] = {"status": "pending"}
 
-        for lang in ("de",):
+        for lang in [l for l in ("de",) if l in per]:  # translation preview only when its channel is in the panel
             v = f"{base}.{lang}.mp4"
             if os.path.exists(v):
                 r["variants"][lang] = {"file": v, "title": P.sidecar(v).get("TITLE", ""),
@@ -167,12 +212,20 @@ def state():
             else:
                 st = "review"
             r["acc"][name] = {"state": st, "url": s["posted"].get(f)}
+        if ig is not None:
+            r["ig"] = ig_per.get(f, {"state": "waiting"})  # waiting = not public on YouTube yet
         r["decision"] = os.path.exists(base + ".decision.json")
         rows.append(r)
     for s in per.values():
         for k in ("approved", "posted", "good"):
             s.pop(k)
-    return {"now": time.time(), "mode": mode, "accounts": per, "live": live_status(), "clips": rows}
+    try:
+        import clipcfg
+        rem = clipcfg.due_reminders()
+    except Exception:
+        rem = []
+    return {"now": time.time(), "mode": mode, "accounts": per, "ig": ig, "live": live_status(), "clips": rows,
+            "reminders": rem}
 
 
 # ---------- actions ----------
@@ -389,6 +442,9 @@ class H(BaseHTTPRequestHandler):
                                  "text/html; charset=utf-8", extra)
             if u.path == "/api/state":
                 return self.send(200, state())
+            if u.path == "/api/perf":   # perf.py report: real views -> lessons (24 Nov)
+                import perf
+                return self.send(200, perf.jload(perf.REPORT, {}))
             if u.path == "/api/analytics":
                 return self.send(200, analytics_data(0 if q.get("fresh") else 20))
             if u.path == "/api/analytics.csv":
@@ -445,6 +501,15 @@ class H(BaseHTTPRequestHandler):
             elif path == "/api/note" and f:
                 keep(f, True)   # a commented clip is kept (never auto-deleted while you work on it)
                 add_note(f, body.get("note"))
+            elif path in ("/api/perf/enable", "/api/perf/disable"):
+                import perf
+                try:
+                    perf.set_status(str(body.get("id", "")), "enabled" if path.endswith("enable") else "disabled")
+                except SystemExit as ex:
+                    return self.send(400, {"error": str(ex)})
+            elif path == "/api/reminder/done" and body.get("text"):
+                import clipcfg
+                clipcfg.reminder_done(str(body["text"]))
             elif path == "/api/mode" and body.get("mode") in ("awake", "sleep"):
                 set_mode(body["mode"])
             else:

@@ -347,7 +347,12 @@ class Recorder:
             cmd = (f"'{STREAMLINK}' --twitch-disable-ads --stdout '{stream_url(self.ch)}' {QUALITY} 2>/dev/null | "
                    f"ffmpeg -v error -i - -c copy -map 0:v:0 -map 0:a:0 -f segment -segment_time {SEG} "
                    f"-reset_timestamps 1 -strftime 1 '{self.dir}/%s.ts'")
-            self.proc = subprocess.Popen(cmd, shell=True, start_new_session=True)
+            # 24 Nov: never inherit live.py's stdout/stderr. start-live.sh pipes live.py into tee; recorders run in
+            # their own session and outlive a killed live.py, so an inherited pipe kept tee open and start-live.sh
+            # hung instead of restarting live.py. ffmpeg errors go to recorder.log in the buffer dir instead.
+            with open(os.path.join(self.dir, "recorder.log"), "ab") as errlog:
+                self.proc = subprocess.Popen(cmd, shell=True, start_new_session=True,
+                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errlog)
             self.proc.wait()
             if self.on:
                 log(f"[{self.ch}] stream ended/offline, retrying in 60 s")
@@ -522,6 +527,12 @@ def main():
             late = chan_state(ch)["late"]
             ev["late"] = late
             need = (a.audio_min_score if audio else a.min_score) - (LATE_DROP if late else 0)
+            try:  # 24 Nov perf.py lessons (owner-enabled, from real views): per-streamer bar + global score floor
+                import clipcfg
+                pc = clipcfg.get("perf")
+                need = max(need + pc["streamer_adjust"].get(ch.lower().removeprefix("yt:"), 0), pc["score_floor"])
+            except Exception:
+                pass
             # 18 Nov 23:35: audio clips with NO chat reaction were the weakest (Trymacs chat 0.0, all rejected).
             # Late in a stream chat is half asleep, so a small echo is enough; moment.py's frames judge the rest.
             quiet_chat = audio and sc["chat"] < (LATE_AUDIO_CHAT if late else AUDIO_MIN_CHAT)

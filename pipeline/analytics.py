@@ -498,7 +498,12 @@ def all_clips():
     posted = {}
     for acc_dir in [YTSTATE] + [d for d in glob.glob(os.path.join(YTSTATE, "*")) if os.path.isdir(d)]:
         acc = "en" if acc_dir == YTSTATE else os.path.basename(acc_dir)
-        for p in jl(os.path.join(acc_dir, "posted.jsonl")):
+        seen = set()
+        for p in reversed(jl(os.path.join(acc_dir, "posted.jsonl"))):  # latest record per video wins
+            # 24 Nov: publish.py logs each upload twice (uploaded + "done"); counting both doubled every view total
+            if p.get("video_id") in seen:
+                continue
+            seen.add(p.get("video_id"))
             base = re.sub(r"\.de\.mp4$", ".mp4", p.get("file", ""))
             posted.setdefault(base, []).append({"acc": acc, "id": p.get("video_id"), "url": p.get("url"),
                                                 "at": p.get("at"), "title": p.get("title"), "slot": p.get("slot")})

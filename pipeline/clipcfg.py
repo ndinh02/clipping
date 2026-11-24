@@ -26,6 +26,8 @@ DEFAULTS = {
               "skip_types": ["talk"], "skip_kinds": ["talk", "idle", "story", "roast_take"]},
     "posting": {"window": "", "slots": [], "slot_min": 240, "jitter_min": 4},
     "instagram": {"story": True},
+    # publish_tiktok.py (24 Nov, from Clippy): draft = inbox + caption to phone; direct needs an audited app
+    "tiktok": {"mode": "draft", "privacy": "SELF_ONLY", "search_tags": [], "ntfy_topic": ""},
     "cleanup": {"shrink_after_h": 24, "shrink_width": 640, "delete_below_score": 30, "delete_after_days": 3,
                 "keep_days": 0},
     "review": {"approve_min_score": 6.0, "consensus_min": 2,
@@ -33,7 +35,20 @@ DEFAULTS = {
                "auto_post_split": False, "hold_expire_h": 12, "require_evidence": True,
                "frames_max": 36, "frame_every_s": 1.5},
     "learning": {"auto_enable": False, "min_support": 5, "min_streamers": 3, "max_counter_rate": 0.25},
+    # perf.py (24 Nov): real views -> lessons. streamer_adjust / title_examples are set by ENABLED lessons.
+    "perf": {"every_h": 6, "explain_every_h": 12, "settle_h": 24, "hit_views": 100, "dead_views": 5, "min_n": 4,
+             "auto_enable": False, "auto_min_n": 8, "streamer_adjust": {}, "score_floor": 0, "title_examples": False},
+    # repost.py (24 Nov): dead EN Shorts get a fixed-up second post in the best window, once a day
+    "repost": {"enabled": True, "run_at": "10:00", "max_views": 20, "min_age_h": 48, "max_age_days": 10, "per_day": 3,
+               "min_score": 50, "window": "12:00-18:00", "gap_min": 90, "hide_original": False},
+    # vodstory.py watch (24 Nov): when every watched streamer is offline, or live but quiet (no clip worth posting
+    # for quiet_min), farm their recent GTA VODs so the queue never runs dry. per_pass contexts every check.
+    "backlog": {"enabled": True, "quiet_min": 90, "per_pass": 2, "days": 7, "min_views": 20, "skip_raised": True},
+    # panel + service reminders for the owner: [{"text": ..., "due": "YYYY-MM-DD HH:MM" (CET), "done": false}]
+    "reminders": [],
 }
+# Enabled perf.py lessons, merged over the file (owner-approved tuning from real views)
+APPLIED = os.path.join(ROOT, "output", "perf", "applied.json")
 
 _cache = {"mtime": None, "cfg": None}
 
@@ -54,7 +69,7 @@ def load(path=None):
     """The whole effective config (defaults + file). A broken file never breaks the pipeline: defaults win."""
     p = path or PATH
     try:
-        m = os.path.getmtime(p)
+        m = (os.path.getmtime(p), os.path.getmtime(APPLIED) if path is None and os.path.exists(APPLIED) else 0)
     except OSError:
         return copy.deepcopy(DEFAULTS)
     if path is None and _cache["mtime"] == m and _cache["cfg"] is not None:
@@ -63,6 +78,11 @@ def load(path=None):
         cfg = _merge(DEFAULTS, json.load(open(p, encoding="utf-8")))
     except (OSError, ValueError):
         cfg = copy.deepcopy(DEFAULTS)
+    if path is None:
+        try:
+            cfg = _merge(cfg, json.load(open(APPLIED, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
     if path is None:
         _cache.update(mtime=m, cfg=cfg)
     return copy.deepcopy(cfg)
@@ -74,3 +94,45 @@ def get(section):
 
 if __name__ == "__main__":
     print(json.dumps(load(), indent=1))
+
+
+# --- owner reminders (24 Nov): config "reminders" -> panel chip + macOS notification every 6 h while due ---
+REMIND_STATE = os.path.join(ROOT, "output", "reminders.json")
+
+
+def due_reminders():
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=1))).strftime("%Y-%m-%d %H:%M")
+    done = set()
+    try:
+        done = set(json.load(open(REMIND_STATE)).get("done", []))
+    except (OSError, ValueError):
+        pass
+    return [r for r in get("reminders") if not r.get("done") and r.get("text") not in done and r.get("due", "") <= now]
+
+
+def reminder_done(text):
+    st = {}
+    try:
+        st = json.load(open(REMIND_STATE))
+    except (OSError, ValueError):
+        pass
+    st["done"] = sorted(set(st.get("done", [])) | {text})
+    json.dump(st, open(REMIND_STATE, "w"), indent=1)
+
+
+def notify_due(every_h=6):
+    """macOS banner for due reminders, at most once per every_h hours each."""
+    import subprocess, time
+    st = {}
+    try:
+        st = json.load(open(REMIND_STATE))
+    except (OSError, ValueError):
+        pass
+    last = st.setdefault("notified", {})
+    for r in due_reminders():
+        t = r["text"]
+        if time.time() - last.get(t, 0) >= every_h * 3600:
+            subprocess.run(["osascript", "-e", f'display notification {json.dumps(t)} with title "Clipping reminder" sound name "Glass"'])
+            last[t] = time.time()
+    json.dump(st, open(REMIND_STATE, "w"), indent=1)
