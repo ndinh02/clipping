@@ -748,9 +748,42 @@ def plan_live(dur):
     return [[0.0, dur, "stack"]]
 
 
-def fx_flash(meta, words, moment, segs, dur, near=2.5):
-    """Red flash ONLY on a shock / bruh beat (user, 18 Nov: not on every loud word). One flash, on the loudest word
-    within ±2.5 s of the beat the meta call named (FXAT), else of the chat moment. words are on the clip clock."""
+def motion_env(src):
+    """10 Hz on-screen motion: mean abs frame difference at 64x36 gray (a crash, explosion or hard hit spikes it)."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", "fps=10,scale=64:36", "-f", "rawvideo",
+                          "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    f = np.frombuffer(raw, np.uint8)[: len(raw) // 2304 * 2304].reshape(-1, 36, 64).astype(np.float32)
+    return np.r_[0.0, np.abs(np.diff(f, axis=0)).mean((1, 2))] if len(f) > 1 else np.zeros(1)
+
+
+def fx_spike(env, mot, t, dur, win=2.0, top=0.95):
+    """The real beat near t: the 0.1 s step within +-win s whose sudden loudness (vs the 3 s before it) or on-screen
+    motion (vs the clip median) is in the clip's own top 5 %. -> (t, why) or None when nothing there stands out."""
+    n = min(len(env), len(mot))
+    if n < 30:
+        return None
+    env, mot = np.asarray(env[:n], float), np.asarray(mot[:n], float)
+    rise = np.array([env[i] / (np.median(env[max(0, i - 30): max(1, i - 3)]) + 1e-6) for i in range(n)])
+    mrel = mot / (np.median(mot) + 1e-6)
+    lo, hi = 10, max(11, min(n, int((dur - 0.5) * 10)))  # never in the first second / the last half second
+    ra, rm = np.sort(rise[lo:hi]), np.sort(mrel[lo:hi])
+    best = None
+    for i in range(max(lo, int((t - win) * 10)), min(hi, int((t + win) * 10) + 1)):
+        ka = np.searchsorted(ra, rise[i]) / len(ra) if rise[i] >= 2.0 else 0.0
+        km = np.searchsorted(rm, mrel[i]) / len(rm) if mrel[i] >= 3.0 else 0.0
+        k = max(ka, km)
+        if best is None or k > best[0]:
+            best = (k, i / 10, f"loudness x{rise[i]:.1f}" if ka >= km else f"motion x{mrel[i]:.1f}")
+    if best is None or best[0] < top:
+        return None
+    return best[1], f"{best[2]}, top {100 * (1 - best[0]):.0f}% of the clip"
+
+
+def fx_flash(meta, words, moment, segs, dur, env=None, mot=None):
+    """Red flash ONLY on a shock / bruh beat (user, 18 Nov: not on every loud word). The meta call names the beat
+    (FXAT) from the transcript; 24 Nov (owner: "too random, shows up when nothing is going on") the flash now also
+    needs proof on screen or in the audio: a loudness or motion spike in the clip's top 5 % within +-2 s of that beat,
+    and lands on that spike. No spike -> no flash. words are on the clip clock."""
     fx = (meta.get("fx") or "none").strip().lower()
     if not fx.startswith(("shock", "bruh")):
         print(f"fx: none ({fx or 'not given'}) → no red flash", flush=True)
@@ -758,18 +791,21 @@ def fx_flash(meta, words, moment, segs, dur, near=2.5):
     try:
         src_t = float(re.sub(r"[^\d.]", "", meta.get("fxat", "")))
     except ValueError:
-        src_t = moment
-    if not segs or not segs[0][0] <= src_t <= segs[-1][1]:
-        src_t = moment  # the named beat is outside the cut: use the chat moment
-    t = remap(src_t, segs)
-    close = [w for w in words if abs(w["s"] - t) <= near]
-    if close:
-        t = max(close, key=lambda w: w.get("energy", 1.0))["s"]
-    if not 1.0 <= t <= dur - 0.5:
-        print(f"fx: {fx.split()[0]} beat at {t:.1f}s is in the first second / end → no flash", flush=True)
+        print(f"fx: {fx.split()[0]} but no beat time → no red flash", flush=True)
         return []
-    print(f"fx: {fx.split()[0]} → red flash at {t:.1f}s", flush=True)
-    return [t]
+    if not segs or not segs[0][0] <= src_t <= segs[-1][1]:
+        print(f"fx: {fx.split()[0]} beat {src_t:.1f}s is outside the cut → no red flash", flush=True)
+        return []
+    t = remap(src_t, segs)
+    if env is None or mot is None:
+        print(f"fx: {fx.split()[0]} at {t:.1f}s but no audio/motion to check → no red flash", flush=True)
+        return []
+    hit = fx_spike(env, mot, t, dur)
+    if not hit:
+        print(f"fx: {fx.split()[0]} beat at {t:.1f}s has no real spike (nothing happens) → no red flash", flush=True)
+        return []
+    print(f"fx: {fx.split()[0]} → red flash at {hit[0]:.1f}s ({hit[1]}; named beat {t:.1f}s)", flush=True)
+    return [hit[0]]
 
 
 def strip_cam(shots, has_chat):
@@ -934,8 +970,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         from profanity import clean_text  # 24 Nov: 'FUCK' in a burned-in banner -> age restriction (8qzMq_mIXyc)
         banner = clean_text(banner)
         ev.append(f"Dialogue: 4,{ass_time(0)},{ass_time(dur)},Banner,,0,0,0,,{{\\fscx80\\fscy80\\t(0,180,\\fscx100\\fscy100)}}{esc(banner)}")
-    # E. end card over the frozen, blurred last frame
-    if streamer:
+    # E. end card over the frozen, blurred last frame. 24 Nov (owner): off by default (end_len 0): 'LIVE NOW' is false
+    # for VOD footage and 2 s of dead frame at the end hurts the loop. Only paid campaign clips (--ad) keep it.
+    if streamer and end_len > 0:
         e0, e1 = ass_time(dur), ass_time(dur + end_len)
         ev.append(f"Dialogue: 4,{e0},{e1},Pill,,0,0,0,,{{\\pos(540,700)\\fad(120,0)}}{L['live']}")
         ev.append(f"Dialogue: 4,{e0},{e1},Name,,0,0,0,,{{\\pos(540,900)\\fad(120,0)\\blur1}}{esc(streamer)}")
@@ -945,6 +982,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 AD_LABEL = "#ad #Werbung"
+VOD_NOTE = (" NOTE: this is VOD footage from an earlier stream, posted later. Never write live, LIVE, right now, "
+            "today, just now or 🔴 in the title, banner or caption.")
+_LIVE_WORDS = re.compile(r"\s*(🔴|\b(?:live now|live|right now|rn|today|just now|tonight)\b)", re.I)
+
+
+GAME_NOTE = (" GAME-ONLY FORMAT: the video shows only the gameplay, no facecam. Title and banner are about the IN-GAME "
+             "event (what happens on screen in GTA 6), never name the streamer or say 'he'/'his reaction'. Example shape: "
+             "'GTA 6 NPC physics are actually insane 😭'. The streamer credit goes in the caption only.")
+
+
+def no_name(t, streamer):
+    """Remove the '- Streamer' credit suffix from a game-only title/banner."""
+    nm = re.escape(streamer.lower().removeprefix("yt:").rstrip("_"))
+    out = re.sub(rf"\s*[-–|]\s*@?{nm}\w*", "", t, flags=re.I)  # the '- Name' suffix and a 'Name:' lead-in; cutting a name out
+    out = re.sub(rf"^@?{nm}\w*\s*:\s*", "GTA 6: ", out, flags=re.I)
+    return re.sub(r"\s{2,}", " ", out).strip(" -–|") or t         # mid-sentence breaks grammar; the titler note does that
+
+
+def not_live(t):
+    """Drop 'live / right now / today' claims from a VOD clip's text (the titler is told too; this is the backstop)."""
+    out = re.sub(r"\s{2,}", " ", _LIVE_WORDS.sub("", t)).strip()
+    out = re.sub(r"\s+([,.!?:;])", r"\1", out)
+    return out or t
 
 
 # ---------------------------------------------------------------- translated versions (DE channel)
@@ -1013,7 +1073,7 @@ def translate(kit, lang):
         f"BANNER (curiosity hook, lowercase, max 9 words, keep the emoji): {meta.get('banner', '')}\n"
         f"CAPTION (lowercase line + a question): {meta.get('caption', '')}\n"
         f"TAGS (4 hashtags, keep the game/topic tag, add one in {L['name']}): {meta.get('tags', '')}\n"
-        f"TITLE (keep the shape: same start (game name, streamer or a quote ending in '...'), then ' - ' streamer): {meta.get('title', '')}\n"
+        f"TITLE (keep the shape: same start and word order, streamer name where it is, no added ' - name' ending): {meta.get('title', '')}\n"
         f"PIN (pinned comment, lowercase, max 12 words): {meta.get('pin', '')}\n\n"
         "Subtitle lines of what the streamer says (spoken, short; keep the line count and numbering, "
         "each line max 30 characters, you may shorten):\n" + lines + "\n\n"
@@ -1225,7 +1285,8 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
     shutil.rmtree(tmp, ignore_errors=True)
     json.dump(kit, open(os.path.join(kdir, "kit.json"), "w"))
     rw, rc, _, rd = teased_review(kit["words"], kit["chat"], None, kit["dur"], kit.get("tease"))
-    json.dump({"words": rw, "chat": rc, "meta": kit["meta"], "dur": rd, "tease": kit.get("tease")},
+    json.dump({"words": rw, "chat": rc, "meta": kit["meta"], "dur": rd, "tease": kit.get("tease"),
+               "shots": review_shots(kit.get("shots"), kit.get("tease"))},
               open(os.path.splitext(out)[0] + ".review.json", "w"), default=str)
     print(f"rerendered: {out}  no_cam={no_cam}  trim={trim}  captions {before}->{len(kit['words'])} words", flush=True)
     return out
@@ -1316,6 +1377,13 @@ def apply_tease(out, tease):
     os.replace(tmp, out)
 
 
+def review_shots(shots, tease):
+    """[(start, end, layout)] on the posted clip's clock (the tease is prepended), kept in review.json so thumbs.py
+    knows the layout after the .kit folder is cleaned up (24 Nov: v7 covers cropped the streamer's shirt)."""
+    off = tease["len"] if tease else 0.0
+    return [[round(float(a_) + off, 2), round(float(b_) + off, 2), k] for a_, b_, k in (shots or [])]
+
+
 def teased_review(words, chat, pm, dur, tease):
     """review.json timeline for a teased clip: the tease's own words first, everything else shifted by its length,
     so the reviewers' transcript lines up with the video they see. dur still excludes the end card."""
@@ -1380,10 +1448,12 @@ def final_render(cut, kit, ass, out):
         seq += f"[c{i}o]"
     fontsdir = FONTS.replace(":", "\\:")
     g += (f"{seq}concat=n={len(shots)}:v=1:a=0,fps=30,"
-          f"tpad=stop_mode=clone:stop_duration={kit['end_len']},"
-          f"gblur=sigma=28:enable='gte(t,{kit['dur']:.3f})',eq=brightness=-0.22:saturation=0.7:enable='gte(t,{kit['dur']:.3f})',"
-          f"ass={ass}:fontsdir={fontsdir}[vout];"
-          f"[0:a]apad=pad_dur={kit['end_len']},loudnorm=I=-14:TP=-1.5:LRA=7[aout]")
+          + (f"tpad=stop_mode=clone:stop_duration={kit['end_len']},"
+             f"gblur=sigma=28:enable='gte(t,{kit['dur']:.3f})',eq=brightness=-0.22:saturation=0.7:enable='gte(t,{kit['dur']:.3f})',"
+             if kit["end_len"] > 0 else "")
+          + f"ass={ass}:fontsdir={fontsdir}[vout];"
+          + (f"[0:a]apad=pad_dur={kit['end_len']}," if kit["end_len"] > 0 else "[0:a]")
+          + "loudnorm=I=-14:TP=-1.5:LRA=7[aout]")
     sh(["ffmpeg", "-v", "error", "-y", "-i", cut, "-filter_complex", g, "-map", "[vout]", "-map", "[aout]",
         "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k",
         "-ar", "48000", "-movflags", "+faststart", out])
@@ -1410,12 +1480,14 @@ def main():
     ap.add_argument("--category", default="", help="stream category (Twitch game_name, e.g. 'Minecraft', 'Just Chatting'); "
                     "default: the streamer's current category from output/live/streams.json")
     ap.add_argument("--link", default="", help="end-card link, default twitch.tv/STREAMER")
-    ap.add_argument("--end-len", type=float, default=2.0)
+    ap.add_argument("--end-len", type=float, default=None, help="end card seconds; default 0 (no card), 2 with --ad")
     ap.add_argument("--style", choices=["kailive", "kaispeed", "chatjump"], default="kailive",
                     help="kailive (v7, default): fixed 50/50 streamer/gameplay stack, one-word boxed captions, red flashes. "
                          "kaispeed (v6): Kai/Speed cuts + chat. chatjump: v5 black-chat cutaways")
     ap.add_argument("--chat-jumps", type=float, default=None,
                     help="one black-screen chat cutaway per N s at chat bursts (0 = off; default 6; kailive: 12 = one short 0.8 s jump max)")
+    ap.add_argument("--game-only", action="store_true", help="gameplay only: no facecam, no streamer name in title/banner "
+                    "(credit stays in the description). 24 Nov test: 77%% of winning GTA 6 Shorts name no streamer")
     ap.add_argument("--ad", action="store_true", help="paid campaign clip: add #ad #Werbung to the caption + AD line")
     ap.add_argument("--langs", default="", help="also render translated versions, e.g. de -> OUT.de.mp4")
     ap.add_argument("--kit", help="keep cut + plan in this folder so --from-kit can translate later")
@@ -1435,6 +1507,10 @@ def main():
                     "clip's decision record")
     ap.add_argument("--no-gate", action="store_true", help="skip the context gate (moment.py); exit 3 = gate skipped it")
     a = ap.parse_args()
+    if a.end_len is None:
+        a.end_len = 2.0 if a.ad else 0.0
+    if a.game_only:
+        a.cam = "none"
     if not a.category and a.streamer:
         import topic
         a.category = topic.stream_category(a.streamer)
@@ -1483,7 +1559,7 @@ def main():
     # FACE GATE (post-mortem 18 Nov 23:31): the v7 stack needs the streamer's face on top. Check the cam on 8 frames
     # of this window at 2x (given box -> cached per streamer -> corner search, facecam.check_cam). No face in >= 4/8
     # -> skip (exit 3) instead of the blurred no-cam fill, which never passed review.
-    if os.environ.get("FACE_GATE", "1") != "0" and not a.no_gate:
+    if os.environ.get("FACE_GATE", "1") != "0" and not a.no_gate and not a.game_only:
         try:
             import facecam
             fc = facecam.check_cam(a.src, start, start + length, a.cam, a.streamer)
@@ -1634,9 +1710,17 @@ def main():
         import titler
         draft = {k: meta.get(k, "") for k in titler.FIELDS}
         trimmed_words = [w for w in win_words if not any(s0 <= w["s"] < e0 for s0, e0 in segs)]
+        vodish = a.keep_cut or f"{os.sep}output{os.sep}vod{os.sep}" in os.path.abspath(a.out)
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
-                                    context=a.context, draft=draft, category=a.category,
-                                    trimmed_words=trimmed_words, source=a.link)
+                                    context=(a.context or "") + (VOD_NOTE if vodish else ""), draft=draft,
+                                    owner=GAME_NOTE.strip() if a.game_only else "",
+                                    category=a.category, trimmed_words=trimmed_words, source=a.link)
+        if a.game_only and a.streamer:  # the game is the star: no streamer name in what the viewer sees first
+            fields = {k: (no_name(v, a.streamer) if k in ("title", "banner") and isinstance(v, str) else v)
+                      for k, v in fields.items()}
+        if vodish:  # 24 Nov: backlog footage, posted days later: never claim it is live / happening now
+            fields = {k: (not_live(v) if k in ("title", "banner", "caption") and isinstance(v, str) else v)
+                      for k, v in fields.items()}
         if a.ad and not fields["caption"].startswith(AD_LABEL):
             fields["caption"] = f"{AD_LABEL} {fields['caption']}".strip()
         meta.update(fields)
@@ -1659,7 +1743,7 @@ def main():
     flashes = []
     if live:
         acts = []  # owner 18 Nov 23:20: *LAUGHS* came from CHAT words ("lol"), not from the streamer. Off.
-        flashes = fx_flash(meta, words, moment, segs, dur)
+        flashes = fx_flash(meta, words, moment, segs, dur, env=env, mot=motion_env(cut))
         shots = plan_live(dur)
         if a.chat_jumps:  # minimal (user, 18 Nov): streamer + gameplay stay the focus. At most ONE short black-chat
             # flash per clip, only on a real burst (>= 2x the clip's chat rate), never in the hook or over the moment
@@ -1702,7 +1786,8 @@ def main():
         tease = kit.get("tease")  # final_render drops it if ffmpeg failed
         rw, rc, rpm, rd = teased_review(words, chat, pm, dur, tease)
         json.dump({"words": rw, "chat": rc, "meta": meta, "dur": rd, "pm": rpm, "tease": tease,
-                   "flashes": [f_ + tease["len"] for f_ in flashes] if tease else flashes},
+                   "flashes": [f_ + tease["len"] for f_ in flashes] if tease else flashes,
+                   "shots": review_shots(shots, tease)},
                   open(os.path.splitext(a.out)[0] + ".review.json", "w"), default=str)
     except Exception as e:
         print(f"review.json not written: {e}", flush=True)

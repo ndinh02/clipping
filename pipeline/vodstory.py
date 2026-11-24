@@ -87,7 +87,7 @@ def ended(h, hours=36):
             continue
         age = (now - dt.datetime.fromisoformat(v["created_at"].replace("Z", "+00:00"))).total_seconds() / 3600
         import topic
-        if age <= hours and (not topic.ONLY or topic.is_focus(v["title"])):
+        if age <= hours and (not topic.ONLY or topic.is_focus(v["title"]) or vod_is_gta(h, v)):
             out.append(v)
     return out
 
@@ -124,11 +124,34 @@ def backlog_due(h):
     return logins, why
 
 
+_GID = {}
+
+
+def gta_game_id(h):
+    if "gta" not in _GID:
+        try:
+            _GID["gta"] = h.get("games", name="Grand Theft Auto VI")["data"][0]["id"]
+        except Exception:
+            _GID["gta"] = None
+    return _GID["gta"]
+
+
+def vod_is_gta(h, v):
+    """Titles lie ("🟨LOSING MY MIND🟨"); the viewers' clips carry the game the stream was in."""
+    gid = gta_game_id(h)
+    try:
+        cl = [c for c in h.get("clips", broadcaster_id=v["user_id"], started_at=v["created_at"], first=100)["data"]
+              if c.get("video_id") == v["id"]]
+    except Exception:
+        return False
+    return bool(gid) and sum(c.get("game_id") == gid for c in cl) >= max(3, len(cl) // 4)
+
+
 def secs(d):  # "7h19m10s" -> seconds
     return sum(int(n) * {"h": 3600, "m": 60, "s": 1}[u] for n, u in re.findall(r"(\d+)([hms])", d))
 
 
-def contexts(h, v, n, max_clips=300):
+def contexts(h, v, n, max_clips=300, game_id=None):
     """Cluster the VOD's viewer clips by time; each cluster = one context worth a story."""
     clips, cur = [], None
     while True:
@@ -152,6 +175,8 @@ def contexts(h, v, n, max_clips=300):
     if clips:
         os.makedirs(OUT, exist_ok=True)
         json.dump(clips, open(cache, "w"))
+    if game_id:  # mixed streams (Jynxzi: GTA then chess): only the stretches clipped while the game was on
+        clips = [c for c in clips if c.get("game_id") == game_id]
     clips.sort(key=lambda c: c["vod_offset"])
     groups = []
     for c in clips:
@@ -426,15 +451,23 @@ def do_context(v, g, k, a):
         # FACE PER CUT (19 Nov review: Monte switches full-screen cam <-> tiny corner cam, story cuts lost his face
         # -> LAYOUT fail). One box for the whole story; cuts without a face in it are dropped.
         import facecam
-        fc = facecam.check_cam(src, cuts[0][0], cuts[-1][1], None, login, n=12, need=5)
+        beat_raw = float(d.get("beat") or cuts[-1][1] - 3)
+        go = bool(g.get("game_only"))
+        if go:  # GAME-ONLY (24 Nov): no facecam on purpose; only drop cuts where the streamer's face fills the screen
+            keep = [c_ for c_ in cuts if big_faces(list(facecam.frames(src, n=4, t0=c_[0], t1=c_[1]))) < 2]
+            kept = sum(b - a_ for a_, b in keep)
+            if kept < max(15, 0.65 * dur) or not any(a_ - 1 <= beat_raw <= b + 1 for a_, b in keep):
+                mark(key, status="no_game", why=f"gameplay kept {kept:.0f}/{dur:.0f}s")
+                return None
+            cuts, dur, cam = keep, kept, None
+        fc = {"rect": "none", "how": "game-only"} if go else facecam.check_cam(src, cuts[0][0], cuts[-1][1], None, login, n=12, need=5)
         cam = fc["rect"]
         if not cam:
             log(f"[{login}] ⏭ no steady facecam in this context ({fc['how']})")
             mark(key, status="no_face", why=fc["how"])
             return None
-        beat_raw = float(d.get("beat") or cuts[-1][1] - 3)
-        keep = []
-        for c_ in cuts:
+        keep = [] if not go else list(cuts)
+        for c_ in ([] if go else cuts):
             imgs = list(facecam.frames(src, n=4, t0=c_[0], t1=c_[1]))
             if facecam.face_frames(imgs, cam) >= 2 and big_faces(imgs) < 2:
                 keep.append(c_)
@@ -450,15 +483,17 @@ def do_context(v, g, k, a):
             return None
         story = concat(src, cuts, os.path.join(tmp, "story.mp4"))
         beat = remap(beat_raw, cuts)
-        out = os.path.join(wdir, f"{tag}.mp4")
+        out = os.path.join(wdir, f"{tag}{'_go' if go else ''}.mp4")  # _go = game-only (perf.py 'format')
         ctx = (f"Edited story from the VOD ({len(cuts)} cuts of one context): {d.get('story', '')} "
                f"Viewer clip titles: " + "; ".join(c["title"] for c in g["clips"][:6]))
-        cmd = [PY, os.path.join(HERE, "render_seam.py"), story, "--cam", ",".join(map(str, cam)), "--start", "0",
+        cmd = [PY, os.path.join(HERE, "render_seam.py"), story, "--cam", "none" if go else ",".join(map(str, cam)), "--start", "0",
                "--len", f"{dur:.2f}", "--type", "auto", "--hint", "game", "--spike", f"{beat:.1f}", "--keep-cut",
                "--streamer", login, "--link", f"twitch.tv/{login}", "--context", ctx[:900], "--out", out,
                "--kit", os.path.splitext(out)[0] + ".kit"]
         if login in GERMAN:
             cmd += ["--langs", "de"]
+        if go:
+            cmd.append("--game-only")
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
             why = ((r.stderr or "").strip().splitlines() or ["?"])[-1]
@@ -512,32 +547,106 @@ SPOILER = re.compile(r"\bend(ing|ed)?\b|final(e| mission| boss)|credits|last mis
                      r"\bdies\b|\bdeath of\b|betray|plot twist|spoiler", re.I)
 
 
-def farm_queue(h, logins, since, min_views):
+FARM_CFG = os.path.join(OUT, "farm.json")  # edit live: add streamers the day after they finish the story
+FARM_DEFAULT = {"logins": ["jasontheween", "lacy", "xqc", "agent00"], "min_views": 20, "floors": {"jasontheween": 10},
+                "exclude": ["kaicenat"], "buffer": 12, "hours": "03:00-09:00", "since": "2026-11-18"}
+
+
+def farm_cfg():
+    if not os.path.exists(FARM_CFG):
+        os.makedirs(OUT, exist_ok=True)
+        json.dump(FARM_DEFAULT, open(FARM_CFG, "w"), indent=1)
+    try:
+        return {**FARM_DEFAULT, **json.load(open(FARM_CFG))}
+    except ValueError:
+        return dict(FARM_DEFAULT)
+
+
+def streamer_weights():
+    """Our own results decide how often a streamer's VOD stretches come up (research/VOD-POSTING-PLAN.md §3):
+    weight = perf.py lift on the EN channel (n >= 3 settled posts), clamped 0.3-3; untested = 1.
+    A streamer the perf lessons already punish (+20 score bar) gets 0 = not farmed."""
+    w = {}
+    try:
+        rows = json.load(open(os.path.join(ROOT, "output", "perf", "report.json")))["platforms"]["youtube_en"]["tables"]["streamer"]
+        for r in rows:
+            if r["n"] >= 3:
+                w[r["value"].lower()] = max(0.3, min(3.0, r["lift"]))
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        import clipcfg
+        for k, v in (clipcfg.get("perf").get("streamer_adjust") or {}).items():
+            if v >= 20:
+                w[k.lower()] = 0.0
+    except Exception:
+        pass
+    # owner/market overrides in farm.json "weights" (24 Nov market research: research/GTA6-SHORTS-MARKET.md) win
+    w.update({k.lower(): float(v) for k, v in (farm_cfg().get("weights") or {}).items()})
+    return w
+
+
+THIRST = re.compile(r"shower|jiggle|twerk|\bbbl\b|booty|thirst|cake|bikini|onlyfans|\bass\b|boobs?|titties|strip", re.I)
+
+
+def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
+    weights = streamer_weights()
+    logins = [l for l in logins if l not in exclude and weights.get(l, 1.0) > 0]
     ids = h.user_ids(logins)
     per = {}
     for l in logins:
         if l not in ids:
             log(f"[farm] {l}: no Twitch id, skipped")
             continue
-        vs = [v for v in h.get("videos", user_id=ids[l], type="archive", first=40)["data"]
-              if v["created_at"] >= since and re.search(r"gta ?(6|vi)\b|grand theft auto vi", v["title"], re.I)]
+        # 24 Nov: the game comes from the viewer clips' game tag, not the VOD title (CaseOh: "🟨LOSING MY MIND🟨")
+        vs = [v for v in h.get("videos", user_id=ids[l], type="archive", first=40)["data"] if v["created_at"] >= since]
+        gid = gta_game_id(h)
         gs = []
         for v in vs:
-            for g in contexts(h, v, 9999, max_clips=2000):
-                if g["top"]["view_count"] < min_views:
+            for g in contexts(h, v, 9999, max_clips=2000, game_id=gid):
+                if g["top"]["view_count"] < (floors or {}).get(l, min_views):
                     continue
                 if any(SPOILER.search(c["title"]) for c in g["clips"]):
                     continue
+                if THIRST.search(g["top"]["title"]):  # body/shower stretches: the NSFW gates kill them after the download
+                    continue
                 g["v"] = v
+                g["game_only"] = l in set(farm_cfg().get("game_only") or [])
                 gs.append(g)
         gs.sort(key=lambda g: -g["score"])
         per[l] = gs
-        log(f"[farm] {l}: {len(vs)} VODs, {len(gs)} contexts >= {min_views} views")
-    order, k = [], 0  # round-robin: best of each streamer, then the 2nd best of each, ...
-    while any(k < len(g) for g in per.values()):
-        order += [g[k] for g in per.values() if k < len(g)]
-        k += 1
-    return order
+        log(f"[farm] {l}: {len(vs)} VODs, {len(gs)} contexts >= {(floors or {}).get(l, min_views)} views, "
+            f"weight {weights.get(l, 1.0):.1f}")
+    # weighted round-robin (stride): a weight-3 streamer comes up 3x as often; each list stays peaks-first
+    order, idx, pas = [], {l: 0 for l in per}, {l: 0.0 for l in per}
+    while True:
+        live_ = [l for l in per if idx[l] < len(per[l])]
+        if not live_:
+            return order
+        l = min(live_, key=lambda x: (pas[x], -weights.get(x, 1.0)))
+        order.append(per[l][idx[l]])
+        idx[l] += 1
+        pas[l] += 1.0 / max(weights.get(l, 1.0), 0.05)
+
+
+def buffer_count():
+    """VOD story clips that wait to be posted: rendered < 60 h ago, not posted on EN, not failed in review."""
+    try:
+        import publish
+        done, failed = set(publish.posted()), publish.review_failed()
+    except Exception:
+        done, failed = set(), set()
+    n = 0
+    for ln in open(LOG) if os.path.exists(LOG) else []:
+        try:
+            c = json.loads(ln)
+        except ValueError:
+            continue
+        f = c.get("file") or ""
+        if (c.get("source") == "vod_story" and os.path.exists(f) and f not in done and f not in failed
+                and time.time() - os.path.getmtime(f) < 60 * 3600):
+            n += 1
+    return n
 
 
 def hms(t):
@@ -585,7 +694,8 @@ def write_plan(q, logins, a):
 def farm(h, a):
     logins = [l.lower() for l in a.logins]
     lock = os.path.join(OUT, "run.lock")
-    q = farm_queue(h, logins, a.since, a.min_views)
+    cfg = farm_cfg()
+    q = farm_queue(h, logins, a.since, a.min_views, cfg.get("floors"), cfg.get("exclude", []))
     done = done_keys()
     los = {}
     for kk in done:
@@ -597,6 +707,12 @@ def farm(h, a):
         return write_plan(q, logins, a)
     made = []
     for n, g in enumerate(q[: a.limit or None], 1):
+        if a.buffer and (b := buffer_count()) >= a.buffer:
+            log(f"[farm] buffer full ({b} VOD clips waiting to post), stopping")
+            break
+        if a.farm_hours and not in_hours(a.farm_hours):
+            log(f"[farm] outside farm hours {a.farm_hours}, stopping")
+            break
         while True:  # yield to the `stories` watcher / other vodstory runs between contexts
             try:
                 p = int(open(lock).read())
@@ -626,13 +742,36 @@ def farm(h, a):
     return made
 
 
+def in_hours(span):
+    from zoneinfo import ZoneInfo
+    a_, b_ = ((int(x.split(":")[0]) * 60 + int(x.split(":")[1])) for x in span.split("-"))
+    t = dt.datetime.now(ZoneInfo("Europe/Berlin"))
+    m = t.hour * 60 + t.minute
+    return a_ <= m < b_ if a_ <= b_ else (m >= a_ or m < b_)
+
+
+def farm_watch():
+    """launch.sh service "farm": inside farm hours (default 03-09 Berlin, lowest live load) top the VOD buffer up
+    to `buffer` clips from farm.json's streamers. Re-reads farm.json every pass."""
+    while True:
+        cfg = farm_cfg()
+        if in_hours(cfg["hours"]) and buffer_count() < cfg["buffer"]:
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), "farm", *cfg["logins"],
+                                "--since", cfg["since"], "--min-views", str(cfg["min_views"]),
+                                "--buffer", str(cfg["buffer"]), "--farm-hours", cfg["hours"]])
+            log(f"[farm] pass finished (exit {r.returncode})")
+        time.sleep(15 * 60)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["ended", "vod", "watch", "farm"])
+    ap.add_argument("cmd", choices=["ended", "vod", "watch", "farm", "farm-watch"])
     ap.add_argument("logins", nargs="*", help="farm: Twitch logins whose whole playthrough to farm")
     ap.add_argument("--since", default="2026-11-18", help="farm: only archives created on/after this date")
     ap.add_argument("--min-views", type=int, default=20, help="farm: skip contexts whose best viewer clip has fewer")
     ap.add_argument("--limit", type=int, default=0, help="farm: stop after N contexts (0 = all)")
+    ap.add_argument("--buffer", type=int, default=0, help="farm: stop once N VOD clips wait to be posted")
+    ap.add_argument("--farm-hours", default="", help="farm: only work inside this Berlin span, e.g. 03:00-09:00")
     ap.add_argument("--plan", action="store_true", help="farm: only rank + write research/FARM-PLAN.md, edit nothing")
     ap.add_argument("--plan-top", type=int, default=40, help="farm --plan: rows per streamer in the markdown")
     ap.add_argument("--every", type=float, default=20, help="watch: minutes between checks")
@@ -645,6 +784,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "vod" and not a.vid and a.logins:  # `vod 123`: the greedy logins list swallows the id
         a.vid = a.logins[0]
+    if a.cmd == "farm-watch":
+        return farm_watch()
     if a.cmd == "farm":
         if not a.logins:
             ap.error("farm needs Twitch logins, e.g. farm kaicenat xqc")

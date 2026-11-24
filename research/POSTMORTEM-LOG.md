@@ -1161,3 +1161,57 @@ Follow-up 24 Nov 08:50 (owner: "if the block can be resolved, repost and delete 
 - Deleted (no musicless story left): IYtIM8uM1rI (Ludwig, song 0:00-1:39 of 1:42), WSRllUG6sgM (Ludwig, the title line is inside the song), PW7y1FDxrHk (Kai, song 0:00-0:21 of 0:28). Log: output/repost/deleted.jsonl.
 - Rescued: forSevyo_U8 (xQc) -> 005910.rp1.mp4 = 60-92 s (the NPC ride story, detector: no music), queued 16:30 CET; the blocked original is deleted automatically once the repost is live (repost.py delete_rescued).
 - Reposts go through the review gate like any clip: the zackrawrr repost was rejected (possible strip-club setting) and purged; its ORIGINAL is still public.
+
+## 24 Nov 13:21 post-mortem #40 (claude-sonnet, 36s)
+Batch: 10 rejected clips, 36 review rounds x 3 reviewers, 15 gate skips.
+Summary: Most rejections come from the cut and not the moment: clips open on menus or an empty intro, end before the claimed payoff, or ship driving with no event, and the 'recut' fix never actually trims. The hard-coded 'GTA 6' title rule, the weak facecam detector and unmasked swears caused the rest, so I replaced the GTA-only rules with game-agnostic ones, paused angryginge13, and left post.json and moment_min unchanged.
+
+Root causes:
+- [CUT] Clip opens on pause/map/photo-mode menus or a facecam-only intro with no live gameplay (caseoh deer 0-4.5s, zerkaa map 2-6s, zackrawrr 9s of talking only). The 'recut' second chance changed nothing: the verdicts are identical before and after it. Mid-clip phone menus and a 3s FAILED card also drew FAILs. (4 clips)
+- [CUT] The claimed payoff lies outside the shipped window. The deer clip ends before the self-explosion, the caseoh 2h43m clip ends mid-sentence at 17s while the FAILED beat is at 34s, angryginge 100947 ships 57s of driving while the rant is at 170-184s, and the Battlefield death beat is out of the cut. (4 clips)
+- [FACECAM] The detector finds the face in only 0-4 of 8 frames (caseoh 3/8, 0/8, 0/8; angryginge 3/8, 4/8), and reviewers disagree with it on caseoh. The stack layout then fails, and the no_cam/fallback layout did not rescue any clip. (5 clips)
+- [TITLE] The forced literal 'GTA 6' rule is wrong for a multi-game pipeline. The Battlefield clip was titled 'GTA 6', zackrawrr's GTA 6 claim was flagged as unsupported, and other titles lacked a game name entirely. Strong swears were also left unmasked in the zackrawrr title. (5 clips)
+- [SELECT] Continuous driving or talking with no discrete visible event still gets rendered (angryginge 124540 and 100947, caseoh 2h43m). Nothing is checked against the brief's beat timestamp, so the beat can fall outside the window. (3 clips)
+- [SELECT] angryginge13 fails on almost every path. Four candidates were skipped for NSFW, one for menus and one for no_face, and all three rendered clips were rejected for no facecam, no event or garbled captions. (3 clips)
+
+Applied:
+- rule PROPOSED (not active) [TITLE] Name the game actually shown in the frames in the title or tag (e.g. 'Battlefield', 'GTA 6' only if visible); never write a game name the frames do not confirm.
+- rule PROPOSED (not active) [TITLE] Mask strong swears with asterisks (b*tch, sh*t, f*ck) in title, banner, caption text and description, even when they appear inside a direct quote.
+- rule PROPOSED (not active) [CUT] End the cut about 2 seconds after the title's payoff lands and never mid-sentence; if the payoff timestamp is outside the window, extend the end to include it or drop the clip.
+- rule PROPOSED (not active) [SELECT] Drop the clip if a browser, desktop, shop page, screen share or any other non-gameplay screen fills the bottom half for more than 2 seconds, and never type it as 'game'.
+- tuning.json moment_min 6 -> 6; paused: angryginge13 (Most of their moments are skipped for NSFW or menus, and eve)
+
+Code fixes needed (owner / a coding session):
+- Recut is a no-op: after a recut, run a frame check on the first 4s and last 3s of the new cut (menu/map/pause/black/facecam-only detector on the bottom half). Re-trim the start to the first live-gameplay frame, or drop the clip, instead of re-reviewing an identical file.
+- Make recut and the final render check that the context-gate beat timestamp lies inside the cut, with 2s of margin after it. If it does not, extend the end (VOD stories can pull more source) or drop the clip. Forbid ending on a half-finished sentence by snapping the end to a transcript sentence boundary.
+- Facecam detector: it disagrees with reviewers (caseoh 0/8 while the face is visible). Fall back to a fixed-region or template check for known streamers' cam positions, and sample more than 8 frames. If the face is still missing in 4 or more of 8 frames, force the full-gameplay layout. Verify that the no_cam fallback actually re-renders, because it did not help in any case.
+- Remove the hard-coded 'GTA 6' and '#gta6' injection in the title stage and the non-GTA 6 skip in the bottom-half check. Derive the game name from the stream metadata or the context gate. The sense reviewer also saw the GAME field wrongly say 'Just Chatting' for a Vice City clip.
+- Add a deterministic swear masker applied to title, banner, caption and description before review. Also enforce the title length limit (70 chars), and collapse repeated or garbled caption stacks at clip end.
+- VOD story path: enforce the moment_min and 'payoff not visible' gate there too. A score-5 Battlefield clip and several clips with out-of-window beats reached review. Shorten or speed through mission FAILED cards and phone menus longer than 1.5s mid-clip.
+- Fix the sense reviewer JSON parse errors ('Expecting , delimiter'), which cost two caseoh clips a valid third vote. Use stricter JSON output or a repair/retry step.
+
+## 24 Nov 14:02 post-mortem #41 (claude-sonnet, 31s)
+Batch: 6 rejected clips, 23 review rounds x 3 reviewers, 7 gate skips.
+Summary: Most rejections trace to metadata and cut-boundary bugs, not bad footage. The hardcoded 'GTA 6' rule mislabels GTA IV/V VODs, swears and long titles go unmasked or unchecked, and the cut often ends before or without the payoff. Weak 4-5 scored moments leaked past a bar of 6, menus survived the recuts, and a broken sense-reviewer JSON parse turned a 2/3 pass into a rejection.
+
+Root causes:
+- [TITLE] The 'GTA 6 in every title + #gta6' rule forces wrong game names. The IShowSpeed VOD is GTA IV/V (4h29m tagged #gta6gameplay, 1h41m titled 'GTA' with GTA 4 tags), and the Zerkaa retitle still missed 'GTA 6' and ran over 70 characters. The sense reviewer fails these on metadata contradicting the footage. (3 clips)
+- [TITLE] Title formatting violations: unmasked 'shit' in the title (2h33m, 2 of 3 reviewers failed it) and titles over 70 characters (1h41m, 134529). Titles also claim things not in the cut: 'speechless' (132924), a '50 hours' quote never said (3h30m), and a death that comes after the cut ends (2h33m). (5 clips)
+- [CUT] The payoff is missing from the final cut. 2h33m ends at 38.8s mid-action, while the WASTED screen comes around 87s. 132924 ends on trailing driving talk. 3h30m ends on a blurred frame without the claimed beat. Clips end before or without the beat they advertise. (3 clips)
+- [SELECT] Weak moments are rendered. The briefs show scores of 4.0, 4.0, 4.0 and 5.0 for rendered clips, yet moment_min is 6. The skip log also says '< 4', so the live bar looks like 4, not 6. The briefs describe mild cutscene talk, rambling, or 'marginal beat', and no edit can rescue those. (4 clips)
+- [EDIT] Menus fill the bottom half in clips that still ship: map and property menus for about 8s (132924) and a save-overwrite prompt plus a purple phone page for over half the clip (3h30m). The existing menu rule is not enforced after the cut and recut. (2 clips)
+- [SELECT] Reviewer infrastructure failure: the 'sense' reviewer returned malformed JSON in all 3 rounds of the 1h41m clip. It was counted as a FAIL even though visual and text passed in every round (2/3). (1 clips)
+
+Applied:
+- rule PROPOSED (not active) [TITLE] Name the game actually on screen and keep tags consistent with it: 'GTA 6' only with Vice City/Leonida GTA 6 footage, otherwise GTA V or GTA IV. If the game is unclear, drop the clip.
+- rule PROPOSED (not active) [TITLE] Keep titles at 70 characters or fewer and mask every strong swear in title, banner and caption as f**k or sh*t style, including inside quotes.
+- rule PROPOSED (not active) [TITLE] Quote only words spoken verbatim inside the final cut, and claim a reaction such as 'speechless' or 'died' only if the frames show it; otherwise retitle to the literal visible beat.
+- rule PROPOSED (not active) [CUT] End the cut 1-2 seconds after the payoff line or event. If the claimed beat falls after the cut end or the clip ends mid-action, extend the window or drop the clip.
+
+Code fixes needed (owner / a coding session):
+- Enforce moment_min everywhere: rendered clips had gate scores of 4.0-5.0 against a bar of 6, and skip logs print '< 4'. Check whether VOD, overflow or live paths use a hardcoded or default bar of 4, and block rendering when score < moment_min or the brief says the payoff is not visible.
+- Make the sense reviewer robust: parse its JSON with a repair or retry step (it failed with 'Expecting , delimiter' in 3 of 3 rounds on 1h41m), and treat a reviewer error as abstain or retry rather than a FAIL vote.
+- Add a hard post-render menu check: sample the bottom half at 10 or more frames with a menu/map/save-prompt/phone-page classifier and reject or recut if more than 1 frame is a menu. This should also run on the post-second-chance render, because the 'recut' fix on 3h30m and 132924 left menus in.
+- Add a post-cut check that the beat timestamp from the context-gate brief lies inside [start, end] of the final cut. For 2h33m the beat was around 87s and the clip ended at 39s. Fail or auto-extend instead of rendering.
+- Run a title linter before review: character count of 70 or fewer, a swear-mask regex, and a game-name detector fed by a game-ID frame check (HUD or logo) so the game name and hashtags are derived from the footage, not hardcoded to GTA 6.
+- Pass the real game ID per VOD (OIeLbmyraRQ is GTA IV/V) to the title and tag generator, so tags like #gta6gameplay are not applied to GTA V footage.

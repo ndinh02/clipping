@@ -43,7 +43,7 @@ MUSIC_BLOCK_S = 60.0
 PREF_CATS = {"humor", "worth_posting", "taste", "style", "pacing", "dark", "thumbnail", "other"}
 CATEGORIES = SAFETY | HARD | FIX_CATS | PREF_CATS
 REPAIR = {"metadata_contradiction": "retitle", "title_quality": "retitle", "spelling": "retitle", "tags": "retitle",
-          "captions_incorrect": "captions", "caption_timing": "captions", "layout": "no_cam",
+          "captions_incorrect": "captions", "caption_timing": "captions", "layout": "recam",
           "cut_boundary": "fallback", "menu_screen": "recut", "incoherent_scenes": "recut", "black_frozen": "recut",
           "no_gameplay": "recut", "translation": "drop_langs", "copyright_music": "recut",
           "profanity_text": "captions"}

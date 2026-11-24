@@ -82,7 +82,30 @@ LAUNCH = [
     {"name": "launch day (EU)", "start": "2026-11-19 09:00", "end": "2026-11-19 21:00", "gap": 15, "cap": 12},
     {"name": "launch day US PEAK", "start": "2026-11-19 21:00", "end": "2026-11-20 05:00", "gap": 10, "cap": 26},
     {"name": "launch day US West Coast", "start": "2026-11-20 05:00", "end": "2026-11-20 09:00", "gap": 20, "cap": 30},
-] + _us_peak_days("2026-11-20", 10)  # Fri 20 Nov → Mon 30 Nov 09:00 CET
+] + _us_peak_days("2026-11-20", 4)  # Fri 20 Nov → Tue 24 Nov 09:00 CET, then the Berlin clock below
+
+
+def _berlin_clock(first, days):
+    """24 Nov (research/VOD-POSTING-PLAN.md): our own views by post time (Berlin), 48 settled EN posts:
+    12-18 best (avg 660 / 268), 00-03 good (348), 09-12 weak (32), 18-24 and 03-09 dead (0-2 on 22 posts).
+    US streamers sleep ~11-21 Berlin, so 12-18 is the main window for VOD backlog clips; 00-03 is for live US clips.
+    cap = cumulative uploads per quota day (resets 09:00). vod = VOD clips allowed inside this window."""
+    from datetime import timedelta
+    out, d0 = [], datetime.strptime(first, "%Y-%m-%d")
+    for i in range(days):
+        d, n = d0 + timedelta(days=i), d0 + timedelta(days=i + 1)
+        f = lambda x, h: f"{x:%Y-%m-%d} {h}"
+        out += [
+            {"name": "EU morning (weak, tests)", "start": f(d, "09:00"), "end": f(d, "12:00"), "gap": 45, "cap": 3, "vod": 2},
+            {"name": "BEST: US morning + EU afternoon", "start": f(d, "12:00"), "end": f(d, "18:00"), "gap": 30, "cap": 11, "vod": 6},
+            {"name": "dead zone (1 test post)", "start": f(d, "18:00"), "end": f(n, "00:00"), "gap": 60, "cap": 13, "vod": 1},
+            {"name": "US evening (live first)", "start": f(n, "00:00"), "end": f(n, "03:00"), "gap": 20, "cap": 19, "vod": 6},
+            {"name": "US late night (dead)", "start": f(n, "03:00"), "end": f(n, "09:00"), "gap": 60, "cap": 20, "vod": 0},
+        ]
+    return out
+
+
+LAUNCH += _berlin_clock("2026-11-24", 28)  # Tue 24 Nov 09:00 → 22 Dec
 
 
 def log(*a):
@@ -371,6 +394,21 @@ def review_failed():
     return {f for f, r in last.items() if r.get("passed") is False and r.get("disposition") != "hold"}
 
 
+def is_vod(c):
+    """Backlog footage (VOD story / farm / vod.py catch-up), not a live or overflow clip."""
+    return "/output/vod/" in (c.get("file") or "")
+
+
+VOD_MAX_AGE_H = 60  # VOD clips wait in a buffer for their window (vodstory farm --buffer), live clips go stale in hours
+
+
+def vod_posts_in_window(w):
+    if not w:
+        return 0
+    a = datetime.strptime(w["start"], "%Y-%m-%d %H:%M").replace(tzinfo=CET).timestamp()
+    return sum(1 for p in posts() if p.get("at", 0) >= a and is_vod(p))
+
+
 def pending(a):
     ok, done, other = approved(), posted(), posted_elsewhere()
     gate = review_passed()
@@ -397,7 +435,7 @@ def pending(a):
         score = c.get("score")
         age_h = (time.time() - (c.get("ready") or os.path.getmtime(c["file"]))) / 3600
         auto_ok = (a.auto and score is not None and score >= a.min_score
-                   and (not getattr(a, "max_age", 0) or age_h <= a.max_age)  # never auto-post stale/unscored
+                   and (not getattr(a, "max_age", 0) or age_h <= (VOD_MAX_AGE_H if is_vod(c) else a.max_age))
                    and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
                    # DE: auto-post only translated renders or the account's own (native-language) streamers
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
@@ -633,9 +671,14 @@ def pick(rows, a):
     """Newest ready clip, but avoid a run of more than --max-streak uploads from one streamer.
     If only that streamer has clips ready, post it anyway after twice the gap."""
     ready = [c for c, good in rows if good]
+    # 24 Nov: live clips first (time-sensitive); VOD backlog only inside the window's VOD budget
+    w = window() if getattr(a, "launch", False) else None
+    vod_ok = w is None or "vod" not in w or vod_posts_in_window(w) < w["vod"]
+    last, n = streak()
+    ready = [c for c in ready if not is_vod(c)] + [c for c in ready if is_vod(c) and vod_ok
+                                                   and not (streamer_of(c) == last and n >= 2)]
     if not ready:
         return None, 0
-    last, n = streak()
     if a.max_streak and n >= a.max_streak:
         other = [c for c in ready if streamer_of(c) != last]
         if other:

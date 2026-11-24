@@ -30,7 +30,7 @@ BIG = ("kai", "cenat", "speed", "ishowspeed", "caseoh")  # fan bases big enough 
 DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseOh", "caseoh_": "CaseOh", "xqc": "xQc",
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
            "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
-           "nickmercs": "NICKMERCS", "tfue": "Tfue", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
+           "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
            "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69"}  # folder name -> how a title writes it
 
 
@@ -95,7 +95,9 @@ def _rules():
     return out
 
 
-def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category=""):
+def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category="", recent=None):
+    import titlestyle
+    recent = titlestyle.recent_titles() if recent is None else recent
     name = streamer or "streamer"
     big = any(b in name.lower() for b in BIG)
     name = DISPLAY.get(name.lower(), name)   # 'kaicenat' -> 'Kai Cenat' (the folder name is lowercase)
@@ -135,19 +137,7 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         "slurs or insults in the title (a quoted f-word is still on the cover): pick a clean line he said, or describe "
         "what he did instead of quoting him. Only claims that are in "
         "what_happens / the transcript. "
-        + (f"{name} has a big fan base, so the title STARTS with the name and has NO ' - {name}' ending: "
-           f"'{name} swears he is a good driver" + (f" in {lb}" if gm else "") + " 😭', "
-           f"'{name}: \"no matter what I'm always bad at this\"" + (f" {lb}" if gm else "") + " 😭' (examples of the "
-           "SHAPE, never copy their facts). If he says a line: put it in quotes, verbatim, with the name"
-           + (f" and {lb}" if gm else "") + " around it. "
-           if big else
-           (f"Shape: '{lb}' + what he did/said + a short Gen Z punch, then ' - {name}', e.g. "
-            f"'{lb} had him begging for mercy... - {name}' (shape only). If the main_event is a line he says: a "
-            f"half-sentence he really says ending in '...', but '{lb}' must still appear, then ' - {name}'. "
-            if gm else
-            f"Shape: what he did/said (or what happened to him) + a short Gen Z punch, then ' - {name}', e.g. "
-            f"'he did NOT expect that answer 😭 - {name}' (shape only). If the main_event is a line he says: a "
-            f"half-sentence he really says ending in '...', then ' - {name}'. "))
+        + "\n" + titlestyle.prompt_block(name, lb if gm else "", recent)
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
         "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"
@@ -249,13 +239,19 @@ def _topic_what(category):
     return topic.what(category)
 
 
+def _game(category):
+    import topic
+    return topic.title_label(category) if topic.is_game(category) else ""
+
+
 def fallback_title(name, big, category=""):
     """The safe 'his reaction' title when nothing better can be verified."""
     import topic
     lb = topic.title_label(category)
-    if big:
-        return f"{name} has no words for {lb} 😭" if lb else f"{name} has no words 😭"
-    return f"{lb} had him speechless 😭 - {name}" if lb else f"he was left speechless 😭 - {name}"
+    # name first, no '- Name' tail, no 'had him' (titlestyle.py, 24 Nov); the emoji rotates so fallbacks don't repeat
+    import zlib
+    e = ["😭", "💀", "🥀", "😳"][zlib.crc32(name.encode()) % 4]
+    return f"{name} Was Left Speechless in {lb} {e}" if lb else f"{name} Was Left Speechless {e}"
 
 
 def facts_block(name, category, source, dur, words):
@@ -325,6 +321,21 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                                                    category), "title")
         except Exception as e:
             d, rep["error"] = {}, str(e)[:200]
+        try:  # 24 Nov (owner: titles too repetitive): one rewrite when it repeats our old pattern / the last titles
+            import titlestyle, topic
+            gl = topic.title_label(category) if topic.is_game(category) else ""
+            probs = titlestyle.problems(str(d.get("title") or ""), titlestyle.recent_titles(), name, gl) if d else []
+            if probs:
+                rep["title_repeats"] = {"title": d.get("title"), "why": probs}
+                d2, steps["title_redo"] = _ask_json(build_prompt(
+                    look, tr, ch, streamer, brief, context, dtxt,
+                    ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or "")
+                    + f"YOUR LAST TITLE '{d.get('title')}' REPEATS OUR OLD PATTERN: " + "; ".join(probs)
+                    + ". Keep the same true facts, change the shape.\n", category), "title")
+                if _usable(d2, streamer) and len(titlestyle.problems(str(d2.get("title") or ""), titlestyle.recent_titles(), name, gl)) < len(probs):
+                    d = d2
+        except Exception as e:
+            steps["title_redo"] = f"failed: {str(e)[:80]}"
         rep["model"] = " > ".join(f"{k}:{v}" for k, v in steps.items())
         if _usable(d, streamer):
             for k in ("title", "banner", "pin"):
@@ -353,18 +364,28 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
             if bad:
                 vr["recheck"]["unbacked"] = [c["claim"] for c in bad]
                 f1 = f2
-                fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), streamer)
+                fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), DISPLAY.get((streamer or "").lower(), streamer), _game(category))
                 if fb:
                     f1["TITLE"], vr["fallback"] = fb, "quote"
         for k in titlecheck.FIELDS:
             out[k.lower()] = f1[k]
         if not titlecheck.quote_ok(out["title"], tr_cut):  # misquote ('always gotta push it' was never said)
-            fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), streamer)
+            fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), DISPLAY.get((streamer or "").lower(), streamer), _game(category))
             vr["misquote"] = out["title"]
             out["title"] = fb or fallback_title(streamer or "streamer", False, category)
         rep["verify"] = vr
     except Exception as e:
         rep["verify"] = {"error": str(e)[:200]}
+    # 24 Nov retitle: the model sometimes wrote 'Streamer ...' for the name, and game titles lost 'GTA 6'
+    who_ = DISPLAY.get((streamer or "").lower(), streamer or "")
+    if who_ and out.get("title"):
+        out["title"] = re.sub(r"^(the )?streamer\b", who_, out["title"], flags=re.I)
+    gl = _game(category)
+    if gl and out.get("title") and gl.lower() not in out["title"].lower():
+        m = re.match(r"^(.*?)(\s*[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]*)$", out["title"])
+        t2 = re.sub(r"\s+in gta\b\s*$", "", m.group(1), flags=re.I) + f" in {gl}" + m.group(2)
+        if len(t2) <= 80:
+            out["title"] = t2
     # never ship an empty title
     who = streamer or "streamer"
     out["title"] = out["title"] or fallback_title(who, False, category)

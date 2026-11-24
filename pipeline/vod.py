@@ -61,13 +61,49 @@ def twitch_chat(vid, work):
     return msgs, streamer
 
 
+COOKIES = os.path.join(ROOT, ".secrets", "youtube_cookies.txt")  # 24 Nov: YouTube bot wall on VODs; owner-exported
+
+
+YT_BROWSER = os.environ.get("CLIP_YT_BROWSER", "chrome")  # 24 Nov (owner): read Chrome's live YouTube login at
+# download time. An exported file goes stale within hours (YouTube rotates the cookies) and reusing a stale copy can
+# sign Chrome out. CLIP_YT_BROWSER="" turns it off.
+
+
+def yt_auth_options(url):
+    """Cookie sources to try for YouTube, freshest first: Chrome's live session, then the exported file. Twitch: none."""
+    if not re.search(r"youtube\.com|youtu\.be", url):
+        return [[]]
+    opts = [["--cookies-from-browser", YT_BROWSER]] if YT_BROWSER else []
+    if os.path.exists(COOKIES):
+        opts.append(["--cookies", COOKIES])
+    return opts or [[]]
+
+
+def yt_dlp(args, url, timeout=None):
+    """Run yt-dlp, trying each cookie source until one works. Returns the last CompletedProcess."""
+    r = None
+    for auth in yt_auth_options(url):
+        try:
+            r = subprocess.run(["yt-dlp", "--no-warnings", "--js-runtimes", "node", *auth, *args, url],
+                               capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            log(f"yt-dlp ({' '.join(auth[:2]) or 'no cookies'}): timed out")
+            continue
+        if r.returncode == 0:
+            return r
+        err = (r.stderr.strip().splitlines() or ["?"])[-1]
+        log(f"yt-dlp ({' '.join(auth[:2]) or 'no cookies'}): {err[:200]}")
+    return r
+
+
 def youtube_chat(url, work):
     base = os.path.join(work, "chat")
     path = base + ".live_chat.json"
     if not os.path.exists(path):
         log("downloading YouTube chat replay…")
-        subprocess.run(["yt-dlp", "--no-warnings", "-q", "--js-runtimes", "node", "--skip-download", "--write-subs",
-                        "--sub-langs", "live_chat", "-o", base, url], check=True)
+        r = yt_dlp(["-q", "--skip-download", "--write-subs", "--sub-langs", "live_chat", "-o", base], url)
+        if not r or r.returncode or not os.path.exists(path):
+            raise SystemExit("chat replay download failed (see yt-dlp lines above)")
     msgs = [(m["t"], m["text"], m["user"], YT_COLORS[sum(map(ord, m["user"])) % len(YT_COLORS)])
             for m in load_yt_chat(path)]
     return msgs
@@ -86,13 +122,47 @@ def detect(chat, t_from, t_to):
     return evs
 
 
+REACT = re.compile(r"face_with_tears|rolling_on_the_floor|skull|loudly_crying|😂|🤣|💀|😭|\blmf?ao+\b|\blo+l+\b|"
+                   r"\bha(ha)+|\bno{3,}\b|\bwtf\b|\bomg\b|\bbro{2,}\b|\?{2,}|\bwh?a+t+\b", re.I)
+
+
+def detect_react(msgs, t_from, t_to, bin_s=10, gap=600):
+    """HUGE CHATS (24 Nov, IShowSpeed: 17 msg/s all stream, the rate never rises more than 1.8x, so rate spikes find
+    nothing). What moves is the SHARE of laugh/shock messages (nooo, LMAO, 😂, ???): 3.7 % baseline -> 18-27 % on
+    the moments. Peaks of that share over a 5-min trailing baseline, one per `gap` seconds, as detector-style events."""
+    import statistics
+    tot, rx = {}, {}
+    for t, text, *_ in msgs:
+        if t_from <= t <= t_to:
+            i = int(t // bin_s)
+            tot[i] = tot.get(i, 0) + 1
+            if REACT.search(text):
+                rx[i] = rx.get(i, 0) + 1
+    if not tot:
+        return []
+    n = max(tot) + 1
+    frac = [rx.get(i, 0) / max(1, tot.get(i, 0)) for i in range(n)]
+    cand = []
+    for i in range(30, n - 1):
+        base = statistics.median(frac[i - 30:i]) or 0.01
+        f = (frac[i] + frac[i + 1]) / 2
+        if tot.get(i, 0) >= 20:
+            cand.append((f - base, f, base, i))
+    cand.sort(reverse=True)
+    evs = []
+    for d, f, base, i in cand:
+        if all(abs(i * bin_s - e["t"]) > gap for e in evs):
+            m_ = tot.get(i, 0) + tot.get(i + 1, 0)
+            evs.append({"t": float((i + 2) * bin_s), "z": round(d / max(base, 0.01), 1), "ratio": round(f / base, 1),
+                        "msgs": m_, "react": round(f * m_), "type": "game"})
+    for e in evs:
+        e["chat_pts"] = chat_points(e["ratio"], e["msgs"], e["react"])
+    return evs
+
+
 def download_section(url, t0, t1, out):
-    r = subprocess.run(["yt-dlp", "--no-warnings", "-q", "--js-runtimes", "node",
-                        "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
-                        "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites", url],
-                       capture_output=True, text=True)
-    if r.returncode:
-        log("yt-dlp: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    yt_dlp(["-q", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
+            "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites"], url)
     return out if os.path.exists(out) else None
 
 
@@ -105,9 +175,15 @@ def main():
     ap.add_argument("--from", dest="t_from", type=float, default=0)
     ap.add_argument("--to", dest="t_to", type=float, default=float("inf"))
     ap.add_argument("--no-render", action="store_true")
+    ap.add_argument("--category", default="", help="game/category for the titler (default: the focus game if the VOD "
+                    "title matches it, see topic.py)")
+    ap.add_argument("--signal", choices=["auto", "rate", "react"], default="auto",
+                    help="chat signal: rate spikes, or the laugh/shock share (auto: react when chat > 8 msg/s)")
     ap.add_argument("--ad", action="store_true", help="paid campaign source (e.g. Rivet): label clips #ad #Werbung")
     ap.add_argument("--langs", default="", help="also render translated versions for the DE channel, e.g. de")
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "vod"))
+    ap.add_argument("--suffix", default="", help="appended to clip file names, e.g. _v2 for a re-render (review keys "
+                                                 "verdicts by path, so a re-render needs a new name)")
     a = ap.parse_args()
 
     m = re.search(r"twitch\.tv/videos/(\d+)", a.url)
@@ -119,20 +195,47 @@ def main():
     else:
         msgs, streamer = youtube_chat(a.url, work), ""
     streamer = a.streamer or streamer or "streamer"
+    if not a.category:  # 24 Nov: without it the titler guessed the game (Speed's GTA 6 finale tagged #gta4)
+        try:
+            import topic
+            r = yt_dlp(["--skip-download", "--print", "title"], a.url, timeout=90)
+            title = r.stdout.strip() if r and not r.returncode else ""
+            ym = re.search(r"(?:v=|youtu\.be/|/live/|/shorts/)([\w-]{11})", a.url)
+            if not title and ym:  # cookies rotate within hours; the Data API needs none (1 quota unit)
+                import publish
+                it = publish.service().videos().list(part="snippet", id=ym.group(1)).execute().get("items") or []
+                title = it[0]["snippet"]["title"] if it else ""
+            if topic.FOCUS and topic.is_focus(title):
+                a.category = topic.FOCUS
+            elif re.search(r"\bgta ?(6|vi)\b|grand theft auto vi\b", title, re.I):
+                a.category = "Grand Theft Auto VI"
+            log(f"category: {a.category or '(unknown)'}  ({title[:60]})")
+        except Exception as e:
+            log(f"category lookup failed: {e}")
     link = f"twitch.tv/{streamer}" if m else f"youtube.com/@{streamer}"
     log(f"{len(msgs)} chat messages; scanning for spikes…")
 
-    evs = detect(OfflineChat(msgs), a.t_from, a.t_to)
+    rate = len([1 for mm in msgs if a.t_from <= mm[0] <= a.t_to]) / max(1.0, min(a.t_to, msgs[-1][0] if msgs else 1) - a.t_from)
+    if a.signal == "react" or (a.signal == "auto" and rate > 8):
+        log(f"huge chat ({rate:.0f} msg/s): picking moments by the laugh/shock share of chat")
+        evs = detect_react(msgs, a.t_from, a.t_to)
+    else:
+        evs = detect(OfflineChat(msgs), a.t_from, a.t_to)
     evs.sort(key=lambda e: -e["chat_pts"])
     log(f"{len(evs)} spikes; checking the best {min(len(evs), a.top * 2)} with audio")
 
     done, cam = 0, None
     logf = os.path.join(a.out, "clips.jsonl")
-    for ev in evs[: a.top * 2]:
+    tried_p = os.path.join(work, "tried.json")  # 24 Nov: moments already rendered or gate-skipped are not redone
+    tried = json.load(open(tried_p)) if os.path.exists(tried_p) else {}
+    done = sum(1 for v in tried.values() if v == "ok")
+    for ev in evs[: a.top * 3]:
         if done >= a.top:
             break
         t0 = max(0.0, ev["t"] - PRE)
         tag = f"{int(ev['t'] // 3600):d}h{int(ev['t'] % 3600 // 60):02d}m{int(ev['t'] % 60):02d}s"
+        if tag in tried:
+            continue
         src = download_section(a.url, t0, ev["t"] + POST, os.path.join(work, f"{tag}_src.mp4"))
         if not src:
             log(f"[{tag}] download failed, skipped")
@@ -141,12 +244,14 @@ def main():
         rec = {"vod": a.url, "channel": streamer if m else f"yt:{streamer}", "at": tag, **sc, "z": ev["z"], "ratio": ev["ratio"], "type": ev["type"]}
         if sc["score"] < a.min_score:
             os.makedirs(os.path.join(work, "low"), exist_ok=True)
-            os.replace(src, os.path.join(work, "low", f"{tag}_s{sc['score']:02d}.mp4"))
+            os.replace(src, os.path.join(work, "low", f"{tag}_s{sc['score']:02d}{a.suffix}.mp4"))
+            tried[tag] = "low"
+            json.dump(tried, open(tried_p, "w"))
             log(f"[{tag}] ⏭  score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → low/")
             continue
-        done += 1
         if a.no_render:
-            keep = os.path.join(work, f"{tag}_s{sc['score']:02d}.mp4")
+            done += 1
+            keep = os.path.join(work, f"{tag}_s{sc['score']:02d}{a.suffix}.mp4")
             os.replace(src, keep)
             log(f"[{tag}] ✂️  score {sc['score']} → {keep}")
             rec["file"] = keep
@@ -160,7 +265,7 @@ def main():
             cj = os.path.join(work, f"{tag}_chat.json")
             json.dump([[mm[0] - t0, mm[2], mm[3], mm[1]] for mm in OfflineChat(msgs).window_full(t0 - 30, ev["t"] + POST)],
                       open(cj, "w"))
-            out = os.path.join(work, f"{tag}_s{sc['score']:02d}.mp4")
+            out = os.path.join(work, f"{tag}_s{sc['score']:02d}{a.suffix}.mp4")
             log(f"[{tag}] score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → rendering")
             r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)),
                                 "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
@@ -168,7 +273,7 @@ def main():
                                                          "score": sc.get("score"), "z": ev.get("z"),
                                                          "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db")}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
-                                "--link", link, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
+                                "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
                                + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)
             os.remove(cj)
             for d in glob.glob(os.path.join(work, "seam_*")):
@@ -176,7 +281,12 @@ def main():
             if r.returncode:
                 why = (r.stderr.strip().splitlines() or ['?'])[-1]
                 log(f"[{tag}] {'⏭ context gate skipped it' if r.returncode == 3 else 'render failed'}: {why}")
+                tried[tag] = "gate" if r.returncode == 3 else "failed"
+                json.dump(tried, open(tried_p, "w"))
                 continue
+            done += 1  # only finished clips count toward --top (a gate skip used to use up a slot)
+            tried[tag] = "ok"
+            json.dump(tried, open(tried_p, "w"))
             if os.path.exists(src):
                 os.remove(src)
             rec["file"] = out

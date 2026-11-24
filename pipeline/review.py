@@ -762,7 +762,10 @@ def settle(c, rec, why):
 # Every failure class that has a mechanical fix. A clip whose FAILs are ALL fixable gets one repair + one re-review;
 # anything else (nsfw, no payoff, incoherent scenes, menus, spoilers, no gameplay, unknown) needs different footage
 # and stays rejected. The kit (cut.mp4 + plan, kept by render_seam --kit) makes re-renders possible without the source.
-FIXES = {"title_mismatch": "retitle", "thumbnail": "retitle", "layout": "no_cam",
+# 24 Nov (owner: "two CaseOh videos with none of him on them"): a "layout" FAIL (face missing in some frames) used to
+# map to no_cam, which deleted the streamer from the clip. It now re-detects the cam on the kit's cut and keeps the
+# face layout; gameplay-only is only ever chosen by render_seam's face gate or by an owner note asking for it.
+FIXES = {"title_mismatch": "retitle", "thumbnail": "retitle", "layout": "recam",
          "garbled_text": "captions", "translation": "drop_langs",
          # 18 Nov 23:40 (owner: re-render from what the reviewers said): menus / dead start or end / a second scene
          # can often be cut away inside the kept cut; recut_window() asks a model for the coherent part or says no
@@ -793,8 +796,8 @@ def plan_fixes(rec, f):
         if not (fb and os.path.exists(os.path.join(k, "src.mp4"))):
             fixes.discard("fallback")
             fixes.add("recut")
-    if fixes & {"no_cam", "captions", "recut"} and not k:
-        fixes -= {"no_cam", "captions", "recut"}
+    if fixes & {"no_cam", "recam", "captions", "recut"} and not k:
+        fixes -= {"no_cam", "recam", "captions", "recut"}
     if "thumbnail" in fixes:
         fixes.discard("thumbnail")
     return (fixes or None), ("" if fixes else "no kit to re-render from")
@@ -942,9 +945,11 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
     """Apply the footage fixes (recut / no_cam / captions) to the clip by re-rendering it from its kit.
     strict: a recut the planner refuses raises (second chance); otherwise it is skipped and the other fixes still run.
     Returns a short summary of what was done ('' = nothing)."""
-    fixes = set(fixes) & {"no_cam", "captions", "recut", "fallback"}
+    fixes = set(fixes) & {"no_cam", "recam", "captions", "recut", "fallback"}
     if not fixes or not kit_of(f):
         return ""
+    if "no_cam" in fixes:
+        fixes.discard("recam")
     done, trim = [], None
     if "fallback" in fixes:  # 20 Nov audit: re-render the boundary decision's safer/longer candidate from the source
         import render_seam
@@ -986,7 +991,13 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
             log(f"   ♻️ no recut: {why[:160]}")
             done.append(f"no recut ({why[:80]})")
             fixes.discard("recut")
-    if not fixes & {"no_cam", "captions", "recut"}:
+    if "recam" in fixes:
+        fixes.discard("recam")
+        msg = recam(k)
+        done.append(msg)
+        if msg.startswith("facecam re-found"):
+            fixes.add("rerender")
+    if not fixes & {"no_cam", "captions", "recut", "rerender"}:
         return "; ".join(done)
     drop = sorted(quoted_words(rec)) if "captions" in fixes and rec else []
     cmd = [sys.executable, os.path.join(HERE, "render_seam.py"), "--rerender-kit", kit_of(f)]
@@ -1003,6 +1014,32 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
         raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
     log(f"   ♻️ {(r.stdout.strip().splitlines() or ['re-rendered'])[-1]}" + (f"  dropped {drop}" if drop else ""))
     return "; ".join(done)
+
+
+def recam(k):
+    """Layout fix that keeps the streamer: re-run the face gate (given box -> cached box -> 2x corner search) on the
+    kit's cut and point the kit at the box it finds. Never strips the cam; with no better box the clip keeps its cam
+    and the re-review / owner decides."""
+    kj = os.path.join(k, "kit.json")
+    kit = json.load(open(kj))
+    cam = kit.get("cam")
+    if not cam or cam == "none":
+        return "no facecam to re-find (gameplay-only clip)"
+    try:
+        import facecam
+        fc = facecam.check_cam(os.path.join(k, "cut.mp4"), 0.0, kit.get("dur"), cam, kit.get("streamer", ""))
+    except Exception as e:
+        return f"facecam kept (re-detect failed: {str(e)[:80]})"
+    r = fc.get("rect")
+    if not r:
+        return f"facecam kept (no better box: face in {fc.get('hits')}/{fc.get('n')} frames)"
+    new = ",".join(map(str, r))
+    if new == cam:
+        return f"facecam kept (same box, face in {fc['hits']}/{fc['n']} frames)"
+    kit["cam"] = new
+    json.dump(kit, open(kj, "w"))
+    log(f"   ♻️ facecam {cam} -> {new} ({fc['how']}, face in {fc['hits']}/{fc['n']})")
+    return f"facecam re-found {new}"
 
 
 # Owner 20 Nov ("recut the video too"): a panel comment also fixes the FOOTAGE, not only the text.
@@ -1022,7 +1059,7 @@ def note_fixes(rec, f, note):
     reasons = [vs[k].get("reason", "") for k in vs if not vs[k].get("pass") and not vs[k].get("skipped")]
     for t in reasons + [note]:
         for cls in learn.classify(t):
-            if FIXES.get(cls) in ("recut", "no_cam", "captions"):
+            if FIXES.get(cls) in ("recut", "recam", "captions"):
                 fixes.add(FIXES[cls])
     if NOTE_RECUT.search(note) or any(DARK.search(t) for t in reasons):
         fixes.add("recut")

@@ -93,15 +93,13 @@ def what(category):
 def title_shape(category, name="name"):
     """The title rule for a clip's category, shared by every title writer and checker."""
     lb = label(category)
-    if lb and is_game(category):
-        return (f"GAME FIRST: people search and scroll for the game itself, less for streamers. TYPE game: start with "
-                f"'{lb}' + the game thing in words people search, then a Gen Z punch, then ' - {name}', e.g. "
-                f"'{lb} bosses are actually insane 😭 - {name}'. TYPE talk: a half-sentence the streamer actually says, "
-                f"ending in '...', then ' - {name}'. For huge streamers the name may come first: '{name} vs {lb} 😭'.")
-    return (f"STREAMER/EVENT FIRST (non-game stream{', ' + lb if lb else ''}): name what happens in words people search "
-            f"(the person, the place, the challenge, the reaction), then ' - {name}', e.g. 'this stranger did NOT expect "
-            f"that 😭 - {name}'. TYPE talk: a half-sentence the streamer actually says, ending in '...', then ' - {name}'. "
-            f"For huge streamers the name may come first.")
+    # 24 Nov (owner: titles too repetitive): the top GTA 6 streamer Shorts lead with the NAME + a verb and put the
+    # game late; ours all started 'GTA 6 ...' and ended ' - Name'. Full rules + variety guard: titlestyle.py.
+    g = f" in {lb}" if lb and is_game(category) else ""
+    return (f"NAME FIRST + A VERB, Title Case: what {name} did, found, failed at or how he reacted, the game late "
+            f"('{name} Checked Lucia's Phone{g or ' ...'}', '{name} Got Humbled By An NPC{g}', '{name} Finds The "
+            f"Weirdest Car{g} 💀'). Third-person event over a quote; quote only when his short line IS the joke. "
+            f"Never end in ' - {name}', never 'had him', 0-2 varied emoji.")
 
 
 # ---------- per-channel / per-clip category ----------
@@ -127,9 +125,13 @@ def clip_category(clip, streamer=""):
     """The clip's category: GAME: line of its .txt sidecar, else the streamer's current stream, else ''."""
     try:
         with open(os.path.splitext(clip)[0] + ".txt", encoding="utf-8") as fh:
-            m = re.search(r"^GAME: *(.*)$", fh.read(), re.M)
+            txt = fh.read()
+            m = re.search(r"^GAME: *(.*)$", txt, re.M)
             if m:
                 return m.group(1).strip()
+            # VOD story clips have no GAME: line; their #gta6 tag / old GTA 6 title says it (24 Nov retitle)
+            if re.search(r"^(TAGS|TITLE):.*(#gta6\b|\bgta ?(6|vi)\b)", txt, re.M | re.I):
+                return "Grand Theft Auto VI"
     except OSError:
         pass
     return stream_category(streamer) if streamer else ""

@@ -39,6 +39,8 @@ LESSONS = os.path.join(STATE, "lessons.json")
 APPLIED = os.path.join(STATE, "applied.json")
 MD = os.path.join(ROOT, "research", "PERFORMANCE.md")
 ET = timezone(timedelta(hours=-5))                 # US Eastern (no DST in late Nov): where the views come from
+from zoneinfo import ZoneInfo  # noqa: E402
+BERLIN = ZoneInfo("Europe/Berlin")
 CET = timezone(timedelta(hours=1))
 
 
@@ -213,6 +215,7 @@ def features(r, clip, crowd):
     title = re.sub(r"\s*#shorts?\b", "", r.get("title") or "", flags=re.I).strip()
     name = (r.get("streamer") or "").lower()
     h_et = datetime.fromtimestamp(r["posted"], ET).hour
+    h_b = datetime.fromtimestamp(r["posted"], BERLIN).hour  # 24 Nov: the posting clock (publish.py) is in Berlin time
     secs = r.get("secs")
     src = ("vod-story" if "/vod/stories/" in f else "vod" if "/vod/" in f else "overflow" if "/overflow/" in f
            else "live")
@@ -231,6 +234,9 @@ def features(r, clip, crowd):
                                          else ">60s"),
         "post_et": ("night 0-6 ET" if h_et < 6 else "morning 6-12 ET" if h_et < 12 else "afternoon 12-18 ET"
                     if h_et < 18 else "evening 18-24 ET"),
+        "post_berlin": f"{h_b // 3 * 3:02d}-{h_b // 3 * 3 + 3:02d} Berlin",
+        "format": "game-only" if re.search(r"_go(\.de)?$", base) else "facecam",
+        "streamer_src": f"{name or '?'} / {'vod' if src.startswith('vod') else 'live'}",
         "crowd_2h": "0 others" if crowd == 0 else "1 other" if crowd == 1 else "2+ others",
         "late_stream": "late" if clip.get("late") else "early/mid",
         "tease": None if dec.get("tease") is None and dec.get("teased") is None else
@@ -455,7 +461,7 @@ def analyze(do_explain=False):
         rs = [r for r in allr if r["acc"] in accs]
         settled = [r for r in rs if r["settled"]]
         tables = {feat: buckets(settled, feat, c["min_n"]) for feat in
-                  ("streamer", "length", "post_et", "crowd_2h", "source", "type", "trigger", "kind", "score",
+                  ("streamer", "streamer_src", "format", "length", "post_et", "post_berlin", "crowd_2h", "source", "type", "trigger", "kind", "score",
                    "review_q", "late_stream", "tease", "title_question", "title_name", "title_len", "title_emoji")}
         views = [r["views"] for r in settled]
         rep["platforms"][plat] = {

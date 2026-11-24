@@ -11,7 +11,7 @@ Reference frames and the old `shorts-animatic` zip were removed in the 19 Nov cl
 | Speech pace | **206 words/min**, zero pauses ≥ 0.25 s (every breath is cut out) |
 | Loudness | −14.3 LUFS, very even (LRA 4.9) |
 | Hook | Bold prediction as the first sentence: *"Every design tool canvas is about to get a new layer."* The visual on frame 1 is a brand logo, then the speaker. |
-| Ending | Branded end card ("LIVE NOW" + handles) → CTA |
+| Ending | No end card since 24 Nov (the clip ends on its payoff; credit lives in the description). Paid `--ad` clips keep the card |
 
 ## The four shot types (rotate between them; never hold one longer than ~3 s)
 1. **Seam split (signature look).** Context on top (screen, B-roll, logo), speaker cam below. The split sits at **~50% height**. Caption label sits exactly **on the seam**.
@@ -62,7 +62,7 @@ Gen Z / Gen Alpha, short, lowercase post caption, one question to farm comments,
 - **Label**: 76 px (was 50), up to 4 words, **active word in GTA pink `#FF4FA3`** (karaoke).
 - **Serif words**: picked by **how loud the streamer says them**, with a bonus for hype words (bro, crazy, broke, bug, lag…), ≥ 3.5 s apart.
 - **Hook**: written from the clip's own transcript by Claude (`claude -p`, Haiku, on your Pro plan). The post caption + hashtags + credit are saved next to the video as `.txt`.
-- **End card (2 s)**: last frame frozen, blurred and darkened. Red "● LIVE NOW" pill, streamer name big in serif, twitch link, pink "FOLLOW FOR MORE GTA 6".
+- **End card: OFF since 24 Nov** (owner: "LIVE NOW" is false for VOD footage, and 2 s of frozen frame hurts the loop). `--end-len 2` or `--ad` brings it back. Old spec: last frame frozen, blurred and darkened. Red "● LIVE NOW" pill, streamer name big in serif, twitch link, pink "FOLLOW FOR MORE GTA 6".
 
 ## v3: story structure + chat as content (17 Nov)
 Every clip tells a 3-act story instead of ping-ponging face ↔ game:
@@ -110,7 +110,7 @@ Measured on the streamers' Shorts (`research/STREAMERS.md`; raw downloads remove
 - **Captions (changed 18 Nov, after your note that pink on black was hard to read; reference: Ludwig Short `TWxa7j7cur4`):** white bold Helvetica Neue 84 px, black outline + soft shadow, no box, sentence case. Up to 5 words, 2 lines. Words already spoken are white, words still to come grey. The loudest word of each phrase is in CAPS. Positioned on the chest/seam (cam 1250, face zoom 1450, game 1390), above the Shorts UI. No pink anywhere in captions or the end card.
 - **`*ACTION*` stage directions** in silences over 1 s, e.g. `*LAUGHS*`, `*SHOCKED*`, `*DEAD*`. The most common chat reaction word in that silence picks the action. It's a fixed keyword map, not AI. Kai's own captions are written by hand, so ours are a rough copy of the form.
 - **Chat is back (18 Nov, your call):** black-screen chat jumps (about 1.1 s) at chat bursts, at most one per 6 s and never over the moment. After the moment, the reaction tail is streamer on top + chat below. Chat panels end at y = 1600, above the Shorts UI, on a darker background (−0.46), 64 px text under the streamer. Fallback name colours have no pink. No serif words.
-- **Kept:** the pinned banner at the top, the end card (2 s, credit and link), `🎥 @streamer` in the caption.
+- **Kept:** the pinned banner at the top, `🎥 @streamer` in the caption. (End card removed 24 Nov.)
 - Test renders (v5-test) were removed 19 Nov. Test chat was synthetic; check with real chat before posting.
 Not copied: Speed's trending sound (only allowed in-app at upload), and the Kai/Speed face and personality, which we can't copy.
 
@@ -121,7 +121,7 @@ Reference: Kai Cenat Live Short `GoVqTZn7kSY` ("Kai Cenat Says The Reason He's S
 - **Red flash:** a full-frame red tint (≈ 65 %) that fades in about 0.45 s on the loudest words (top 10 % energy, ≥ 3 s apart, max one per 4 s). In the ref it lands on "COULDN'T".
 - **Length:** a 12 s loop (moment − 7 s to + 5 s). The ref is 8 s.
 - **No banner** on screen (it would sit on the face). It's still written to the `.txt`. No serif words.
-- **Kept:** `*ACTION*` tags in silences (same word box), the end card (2 s), `🎥 @streamer`, −14 LUFS.
+- **Kept:** `*ACTION*` tags in silences (same word box), `🎥 @streamer`, −14 LUFS. (End card removed 24 Nov.)
 - **Chat: minimal (your call, 18 Nov): the streamer and gameplay stay the focus.** At most **one** black-screen chat flash per clip, **0.8 s**, only on a real chat burst (≥ 2× the clip's chat rate). It never lands in the first 2 s (the hook) or over the moment. No burst → no chat at all. `--chat-jumps 0` turns it off. v6 = `--style kaispeed`, v5 = `--style chatjump`.
 - Test with chat (render removed 19 Nov): one chat flash at 4.0–4.8 s, the rest is the split.
 - `live.py` doesn't pass `--style`, so the running live loop uses v7 from its next render. No restart is needed.

@@ -51,8 +51,8 @@ def prompt(fields, ev, streamer="", category=""):
         "it; mark it NO only when no frame evidence shows it, or his words contradict it. Opinions and reactions ('insane', 'bro "
         "was not ready', '😭') are not claims. Chat guesses are not evidence.\n"
         "Step 2: rewrite ONLY what holds a NO claim, keeping the same voice and format: Gen Z lowercase banner/pin, "
-        f"TITLE max 70 characters, " + (f"game-first ('{lb} ... - {streamer or 'name'}'), " if lb and topic.is_game(category) else "")
-        + "keep the ' - name' ending, max 1 "
+        "TITLE max 70 characters, keep the title's own shape (name first + a verb; never add a ' - name' ending), "
+        "max 2 "
         "emoji, BANNER max 9 words, PIN max 12 words. If unsure what happened, describe the streamer's reaction "
         "or what he says instead. Lines with only OK claims are copied unchanged.\n"
         "HARD RULES for rewrites (19 Nov, a rewrite invented 'then walks off' and killed the clip):\n"
@@ -128,9 +128,9 @@ def quote_ok(title, transcript):
     return True
 
 
-def quote_title(transcript, hint="", streamer=""):
+def quote_title(transcript, hint="", streamer="", game=""):
     """Safe fallback: his own sentence that best matches the main event, as 'His words... 😭 - name'. '' if none fits."""
-    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", transcript or "") if 2 <= len(_norm(x)) <= 9]
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", transcript or "") if 4 <= len(_norm(x)) <= 9]
     if not sents:
         return ""
     stop = {"the", "a", "he", "his", "him", "and", "to", "it", "is", "of", "i", "you", "your", "that", "this", "says"}
@@ -139,8 +139,10 @@ def quote_title(transcript, hint="", streamer=""):
     if h and not (h & set(_norm(best))):
         return ""
     line = best.rstrip(".!?")
-    tail = f"... 😭 - {streamer}" if streamer else "... 😭"
-    return (line + tail) if len(line + tail) <= 75 else ""
+    # name first, no ' - name' tail (titlestyle.py, 24 Nov); the '...' keeps grounding.py reading it as a quote
+    where = f" in {game}" if game and game.lower() not in line.lower() else ""
+    t = f'{streamer}: "{line}..."{where} 😭' if streamer else f'"{line}..."{where} 😭'
+    return t if len(t) <= 80 else ""
 
 
 def check_meta(meta, words, streamer=""):
