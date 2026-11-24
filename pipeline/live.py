@@ -19,6 +19,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from chat import Chat, YTChat, SpikeDetector  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import facecam  # noqa: E402
 import topic  # noqa: E402
 from score import moment_score, audio_points, MIN_SCORE  # noqa: E402
 from audiospike import AudioSpike  # noqa: E402  (2nd trigger: the streamer's own big reactions)
@@ -159,15 +160,27 @@ def _cam_ok(c):
     return bool(c) and c[2] >= 160 and c[3] >= 140 and 0.9 <= c[2] / c[3] <= 2.2
 
 
-def stable_cam(src, prev=None):
+def stable_cam(src, prev=None, ch=""):
     """Facecam only if two halves of the clip agree on it (18 Nov: single detections sometimes landed on a tree or a
-    HUD sliver and got cached for 10 min, which showed up as random zooms). Disagreement keeps the last good box."""
+    HUD sliver and got cached for 10 min, which showed up as random zooms). Disagreement keeps the last good box.
+    24 Nov: the face nearest the channel's usual cam spot (facecam.home) wins while it is on screen, so a
+    co-streamer's picture-in-picture (KAI VS SPEED) can't replace the owner's cam."""
+    near = facecam.home(ch) if ch else None
     try:
         d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
                                  capture_output=True, text=True).stdout.strip())
     except ValueError:
         d = 0.0
-    a, b = (find_cam(src, 0.0, d / 2), find_cam(src, d / 2, d)) if d > 8 else (find_cam(src), None)
+    a, b = (find_cam(src, 0.0, d / 2, near), find_cam(src, d / 2, d, near)) if d > 8 else (find_cam(src, near=near), None)
+    if near:  # the owner's cam is still on screen at its usual spot: keep it, whatever else has a face
+        imgs = list(facecam.frames(src, n=8))
+        if imgs:
+            H, W = imgs[0].shape[:2]
+            agreed = _cam_ok(a) and _cam_ok(b) and _iou(a, b) >= 0.3
+            if not (agreed and facecam.at_home(a, ch, W, H)):
+                hb, hh = facecam.home_cam(imgs, ch)
+                if hb and hh >= 4 and _cam_ok(hb):
+                    return hb, f"home spot, face in {hh}/8 ({a} vs {b})"
     if _cam_ok(a) and _cam_ok(b) and _iou(a, b) >= 0.3:
         return tuple(int(round((x + y) / 2)) & ~1 for x, y in zip(a, b)), "confirmed"
     if prev and _cam_ok(prev):
@@ -581,11 +594,13 @@ def main():
             stamp = datetime.fromtimestamp(ev["t"]).strftime("%H%M%S")
             odir = os.path.join(a.out, datetime.fromtimestamp(ev["t"]).strftime("%Y-%m-%d"), name(ch))
             if ch not in cams or time.time() - cams[ch][1] > 600:
-                found, why = stable_cam(src, cams.get(ch, (None, 0))[0] or last_good.get(ch))
+                found, why = stable_cam(src, cams.get(ch, (None, 0))[0] or last_good.get(ch), ch)
                 cams[ch] = (found, time.time())
                 if found:
                     last_good[ch] = found
                     save_cam(ch, found)
+                    if why == "confirmed":
+                        facecam.note_home(ch, found)
                 log(f"[{ch}] facecam: {found or 'none found → gameplay only'} ({why})")
             cam = cams[ch][0]
             # no facecam: render_seam keeps every shot on the gameplay (no centre-zoom guess, 18 Nov)

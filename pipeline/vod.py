@@ -16,6 +16,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from chat import SpikeDetector, YT_COLORS  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import facecam  # noqa: E402
 from score import chat_points, moment_score, MIN_SCORE  # noqa: E402
 from yt_chat_analyze import load as load_yt_chat  # noqa: E402
 
@@ -256,7 +257,7 @@ def main():
             log(f"[{tag}] ✂️  score {sc['score']} → {keep}")
             rec["file"] = keep
         else:
-            cam = cam or find_cam(src)
+            cam = cam or find_cam(src, near=facecam.home(streamer))  # 24 Nov: owner cam over a co-streamer PIP
             if not cam:
                 w, h = map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                                                 "stream=width,height", "-of", "csv=p=0", src],

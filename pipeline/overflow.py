@@ -19,6 +19,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from twitch_api import Helix  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import facecam  # noqa: E402
 import topic  # noqa: E402
 
 PY = os.path.join(ROOT, ".venv", "bin", "python")
@@ -131,7 +132,7 @@ def render(c, x, viewers):
     if r.returncode or not os.path.exists(src):
         log(f"[{c}] download failed: {(r.stderr or r.stdout).strip()[-200:]}")
         return None
-    cam = find_cam(src)
+    cam = find_cam(src, near=facecam.home(c))  # 24 Nov: owner cam over a co-streamer PIP
     dur = float(x["duration"])
     sc = score_of(x["view_count"], viewers)
     out = os.path.join(odir, f"{safe}.mp4")
