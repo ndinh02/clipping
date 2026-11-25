@@ -270,7 +270,7 @@ def main():
             log(f"[{tag}] score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → rendering")
             r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)),
                                 "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
-                                "--trigger", json.dumps({"t_vod": ev["t"], "source": "vod", "type": ev.get("type"),
+                                "--trigger", json.dumps({"t_vod": ev["t"], "vod": a.url, "source": "vod", "type": ev.get("type"),
                                                          "score": sc.get("score"), "z": ev.get("z"),
                                                          "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db")}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,

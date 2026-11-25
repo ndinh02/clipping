@@ -982,6 +982,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 AD_LABEL = "#ad #Werbung"
+def find_mission(a):
+    """25 Nov: the GTA 6 story mission this clip is in, from the mission card the game showed minutes earlier
+    (missionwatch.py: VOD = read the VOD back from the moment, live = the 'missions' service log). Saved next to
+    the clip (<out>.mission.json) so review/retitle passes reuse it. {} when unknown or not a mission game."""
+    try:
+        import searchname, missionwatch
+        if not searchname._section(a.category):
+            return {}
+        trig = json.loads(a.trigger) if a.trigger else {}
+        if trig.get("vod") and trig.get("t_vod") is not None:
+            hit = missionwatch.vod_lookup(trig["vod"], float(trig["t_vod"]), a.category)
+        else:
+            who, at = missionwatch.clip_time(os.path.abspath(a.out))
+            hit = missionwatch.lookup(who or a.streamer, at, a.category) if at else {}
+        json.dump(hit, open(os.path.splitext(a.out)[0] + ".mission.json", "w"))
+        if hit:
+            print(f"mission card: {hit['term']}", flush=True)
+        return hit
+    except Exception as e:
+        print(f"mission lookup failed ({str(e)[:120]})", flush=True)
+        return {}
+
+
 VOD_NOTE = (" NOTE: this is VOD footage from an earlier stream, posted later. Never write live, LIVE, right now, "
             "today, just now or 🔴 in the title, banner or caption.")
 _LIVE_WORDS = re.compile(r"\s*(🔴|\b(?:live now|live|right now|rn|today|just now|tonight)\b)", re.I)
@@ -1711,10 +1734,11 @@ def main():
         draft = {k: meta.get(k, "") for k in titler.FIELDS}
         trimmed_words = [w for w in win_words if not any(s0 <= w["s"] < e0 for s0, e0 in segs)]
         vodish = a.keep_cut or f"{os.sep}output{os.sep}vod{os.sep}" in os.path.abspath(a.out)
+        mission = find_mission(a)
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
                                     context=(a.context or "") + (VOD_NOTE if vodish else ""), draft=draft,
                                     owner=GAME_NOTE.strip() if a.game_only else "",
-                                    category=a.category, trimmed_words=trimmed_words, source=a.link)
+                                    category=a.category, trimmed_words=trimmed_words, source=a.link, mission=mission)
         if a.game_only and a.streamer:  # the game is the star: no streamer name in what the viewer sees first
             fields = {k: (no_name(v, a.streamer) if k in ("title", "banner") and isinstance(v, str) else v)
                       for k, v in fields.items()}

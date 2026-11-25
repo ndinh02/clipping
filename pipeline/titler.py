@@ -95,8 +95,8 @@ def _rules():
     return out
 
 
-def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category="", recent=None):
-    import titlestyle
+def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category="", recent=None, search=None):
+    import titlestyle, searchname
     recent = titlestyle.recent_titles() if recent is None else recent
     name = streamer or "streamer"
     big = any(b in name.lower() for b in BIG)
@@ -137,7 +137,8 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         "slurs or insults in the title (a quoted f-word is still on the cover): pick a clean line he said, or describe "
         "what he did instead of quoting him. Only claims that are in "
         "what_happens / the transcript. "
-        + "\n" + titlestyle.prompt_block(name, lb if gm else "", recent)
+        + "\n" + searchname.prompt_block(search)
+        + titlestyle.prompt_block(name, lb if gm else "", recent)
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
         "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"
@@ -267,8 +268,23 @@ def facts_block(name, category, source, dur, words):
             "the final clip does not count):\n" + "\n".join(lines) + "\n\n")
 
 
+def _saved_mission(cut, streamer, category):
+    """Mission card for a re-title (review.py / retitle.py): render_seam saved <clip>.mission.json; a live clip can
+    also ask the missions log directly. {} when unknown."""
+    try:
+        import missionwatch
+        p = os.path.abspath(cut or "")
+        base = re.sub(r"\.kit$", "", os.path.dirname(p)) if os.path.dirname(p).endswith(".kit") else os.path.splitext(p)[0]
+        if os.path.exists(base + ".mission.json"):
+            return json.load(open(base + ".mission.json")) or {}
+        who, at = missionwatch.clip_time(p)
+        return missionwatch.lookup(who or streamer, at, category) if at else {}
+    except Exception:
+        return {}
+
+
 def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category="",
-          trimmed_words=None, source=""):
+          trimmed_words=None, source="", mission=None):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
     draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises.
     trimmed_words: source-window words that are NOT in the final cut (grounding flags claims taken from them)."""
@@ -294,6 +310,17 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                 steps["scan"] = f"failed: {str(e)[:80]}"
         rep["scan"] = scan_text(scan)
         rep["on_screen"] = scan.get("on_screen", "")
+        # 1b. SEARCH NAME (25 Nov, Studio: 98% of our top Short's views came from searching the mission name)
+        try:
+            import searchname
+            card = mission if mission is not None else _saved_mission(cut, streamer, category)
+            hit = searchname.find(rep["on_screen"], rep["scan"], tr, category, card=card)
+        except Exception as e:
+            hit, steps["search"] = {}, f"failed: {str(e)[:80]}"
+        rep["search"] = hit
+        if hit.get("source") == "card":   # evidence for the claim check / grounding: the game named the mission
+            rep["scan"] += (f" MISSION: the game showed the title card '{hit['term']}' when he started this mission, "
+                            "before this clip; the clip is part of that mission.")
         # 2. STORY = scan + what he says (text only, free GLM first)
         try:
             st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner, category), "story")
@@ -318,7 +345,7 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         try:
             d, steps["title"] = _ask_json(build_prompt(look, tr, ch, streamer, brief, context, dtxt,
                                                    ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or ""),
-                                                   category), "title")
+                                                   category, search=hit), "title")
         except Exception as e:
             d, rep["error"] = {}, str(e)[:200]
         try:  # 24 Nov (owner: titles too repetitive): one rewrite when it repeats our old pattern / the last titles
@@ -331,7 +358,7 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                     look, tr, ch, streamer, brief, context, dtxt,
                     ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or "")
                     + f"YOUR LAST TITLE '{d.get('title')}' REPEATS OUR OLD PATTERN: " + "; ".join(probs)
-                    + ". Keep the same true facts, change the shape.\n", category), "title")
+                    + ". Keep the same true facts, change the shape.\n", category, search=hit), "title")
                 if _usable(d2, streamer) and len(titlestyle.problems(str(d2.get("title") or ""), titlestyle.recent_titles(), name, gl)) < len(probs):
                     d = d2
         except Exception as e:
@@ -411,6 +438,23 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
             v["field"] for v in (rep.get("grounding_before") or {}).get("violations", [])))
     except Exception as e:
         rep["grounding"] = {"error": str(e)[:200]}
+    # STEP 5 (25 Nov): the searched mission/place name goes in the title and the description. It is grounded by
+    # construction (searchname.find only returns names read on screen / in the scan / said), so it is added after the
+    # checks: "... in GTA 6" -> "... in GTA 6's Breakfast Run" when the writer or a fallback dropped it.
+    hit = rep.get("search") or {}
+    if hit:
+        try:
+            import searchname
+            if out.get("title") and not searchname.has(out["title"], hit):
+                t2 = searchname.add_to_title(out["title"], hit)
+                if t2:
+                    out["title"], hit["added"] = t2, True
+            hit["in_title"] = searchname.has(out.get("title", ""), hit)
+            tail = searchname.caption_tail(hit)
+            if tail and tail not in (out.get("caption") or "").lower():
+                out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
+        except Exception as e:
+            hit["error"] = str(e)[:120]
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 

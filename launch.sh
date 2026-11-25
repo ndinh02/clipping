@@ -54,7 +54,7 @@ loop_alive() { pid_alive $LOOPDIR/$1.pid }
 sup_alive() { pid_alive $LOOPDIR/supervisor.pid }
 services() {   # enabled services; launch.sh writes the file, default = everything
   if [[ -f $LOOPDIR/services ]]; then cat $LOOPDIR/services
-  else echo live review overflow stories farm panel vod crsubmit cleanup perf repost | tr ' ' '\n'; [[ -f .secrets/instagram.json ]] && echo instagram; [[ -f .secrets/tiktok.json ]] && echo tiktok; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
+  else echo live review overflow stories farm panel vod crsubmit cleanup perf repost missions | tr ' ' '\n'; [[ -f .secrets/instagram.json ]] && echo instagram; [[ -f .secrets/tiktok.json ]] && echo tiktok; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
 }
 svc_running() {   # is the service itself up (no matter who started it)?
   case $1 in
@@ -66,6 +66,7 @@ svc_running() {   # is the service itself up (no matter who started it)?
     crsubmit)  pgrep -f '^\.venv/bin/python pipeline/crsubmit\.py watch' >/dev/null ;;
     cleanup)   pgrep -f 'pipeline/cleanup\.py watch' >/dev/null ;;
     perf)      pgrep -f '^\.venv/bin/python pipeline/perf\.py watch' >/dev/null ;;
+    missions)  pgrep -f '^\.venv/bin/python pipeline/missionwatch\.py watch' >/dev/null ;;
     repost)    pgrep -f '^\.venv/bin/python pipeline/repost\.py watch' >/dev/null ;;
     instagram) pgrep -f '^\.venv/bin/python pipeline/publish_ig\.py watch' >/dev/null ;;
     tiktok)    pgrep -f '^\.venv/bin/python pipeline/publish_tiktok\.py watch' >/dev/null ;;
@@ -100,6 +101,7 @@ svc_cmd() {   # run the service in the foreground
     crsubmit)  $PY pipeline/crsubmit.py watch ;;   # Content Rewards 30-min submit alerts (20 Nov)
     cleanup)   nice -n 18 $PY pipeline/cleanup.py watch --limit 30 ;;   # shrink/delete below-bar low/ raws hourly (23 Nov)
     perf)      nice -n 15 $PY pipeline/perf.py watch ;;   # real views -> what works -> lesson proposals (24 Nov)
+    missions)  nice -n 12 $PY pipeline/missionwatch.py watch ;;   # GTA mission cards off the live buffers -> searchable titles (25 Nov)
     repost)    nice -n 15 $PY pipeline/repost.py watch ;;   # daily: dead Shorts fixed up + reposted in the best window (24 Nov)
     instagram) $PY pipeline/publish_ig.py watch ;;   # Reels: mirrors public YouTube posts (20 Nov)
     tiktok)    $PY pipeline/publish_tiktok.py watch ;;   # TikTok inbox drafts + caption to phone (24 Nov, from Clippy)
@@ -127,6 +129,7 @@ stop_svc() {   # stop one service and its loop
     crsubmit)  pkill -f '^\.venv/bin/python pipeline/crsubmit\.py watch' ;;
     cleanup)   pkill -f 'pipeline/cleanup\.py watch' ;;
     perf)      pkill -f '^\.venv/bin/python pipeline/perf\.py watch' ;;
+    missions)  pkill -f '^\.venv/bin/python pipeline/missionwatch\.py watch' ;;
     repost)    pkill -f '^\.venv/bin/python pipeline/repost\.py watch' ;;
     instagram) pkill -f '^\.venv/bin/python pipeline/publish_ig\.py watch' ;;
     tiktok)    pkill -f '^\.venv/bin/python pipeline/publish_tiktok\.py watch' ;;
@@ -267,6 +270,7 @@ print -l -- "$@" > $LOOPDIR/live-args
   [[ -z "$NO_TT" && -f .secrets/tiktok.json ]] && echo tiktok
   [[ -z "$NO_CLEANUP" ]] && echo cleanup
   [[ -z "$NO_PERF" ]] && echo perf
+  [[ -z "$NO_MISSIONS" ]] && echo missions
   [[ -z "$NO_REPOST" ]] && echo repost
   [[ -z "$NO_PANEL" ]] && echo panel } > $LOOPDIR/services
 for s in $(services); do spawn_loop $s now; echo "$s → restart loop on (log: $LOGDIR/$s-loop.log)"; done
