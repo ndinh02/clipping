@@ -5,7 +5,8 @@
 mission name ('gta 6 breakfast run'). The mission title card shows only at the START of a mission, minutes before
 most clips, so the clip's own frames rarely contain it. This module remembers it:
 
-  The card is pink text BOTTOM-RIGHT for ~2 s, usually half under the facecam ('BREAKFAST RUN' reads 'ST RUN'),
+  The card is PINK text BOTTOM-RIGHT for ~2 s (colour from the OCR tool; white menu hints like 'PHOTO S...' are not
+  cards), usually half under the facecam ('BREAKFAST RUN' reads 'ST RUN'),
   shown together with the first objective line bottom-centre ('Go to Hank's Waffles'). Only the bottom 16% of the
   frame is read; a cut-off piece that fits exactly one mission name counts.
   LIVE  `missionwatch.py watch` (launch.sh service 'missions'): every finished 6 s buffer segment of each GTA channel
@@ -75,6 +76,16 @@ def _caps(t):
     return len(letters) >= 3 and sum(c.isupper() for c in letters) >= 0.85 * len(letters)
 
 
+def _pink(l):
+    """The mission card's letters are pink (Kai 253,197,226; Jason 206,110,137); menus/subtitles are white.
+    Lines without colour (old OCR output) pass."""
+    c = l.get("rgb")
+    if not c:
+        return True
+    r, g, b = c[:3]
+    return r >= 150 and r - g >= 40 and b - g >= 12
+
+
 def card(lines, category=""):
     """OCR lines of one frame -> ('start', name) | ('end', name or '') | None.
     A title card is a line that IS the mission name (generic names too: a line saying only 'Gear Up' is a card, not
@@ -84,9 +95,11 @@ def card(lines, category=""):
         return None
     gen = {_norm(x) for x in sec.get("generic", [])}
     names = [(n, _norm(n)) for n in sec.get("missions", [])]
-    good = [l for l in lines if float(l.get("conf", 1)) >= 0.4]
+    allok = [l for l in lines if float(l.get("conf", 1)) >= 0.4]
+    whole = " ".join(_norm(l.get("text", "")).strip() for l in allok)   # MISSION PASSED / FAILED: any colour
+    # 25 Nov: a white pause-menu hint 'PHOTO S(HOOT)' read as the mission 'Photo Shoot' -> names must be pink
+    good = [l for l in allok if _pink(l)]
     texts = [_norm(l.get("text", "")) for l in good]
-    whole = " ".join(t.strip() for t in texts)
     found = ""
     caps = [_caps(l.get("text", "")) for l in good]   # the card is ALL CAPS; subtitles/chat are mixed case
     for n, k in sorted(names, key=lambda x: -len(x[1])):
@@ -195,8 +208,11 @@ def ocr_band(paths):
 
 
 def _frame(src, t, out):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(t, 0):.1f}", "-i", src, "-frames:v", "1",
-                    "-vf", BAND_VF, out], capture_output=True, timeout=60)
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(t, 0):.1f}", "-i", src, "-frames:v", "1",
+                        "-vf", BAND_VF, out], capture_output=True, timeout=90)
+    except subprocess.TimeoutExpired:   # one slow HLS seek must not sink the whole lookup
+        return None
     return out if os.path.exists(out) else None
 
 
@@ -235,6 +251,20 @@ def _dense(url, s0, s1, category, tmp):
     return ev
 
 
+def _save(cp, cache):
+    """Merge into what is on disk (another lookup on the same VOD may have written meanwhile), then atomic replace."""
+    try:
+        disk = json.load(open(cp))
+    except (OSError, ValueError):
+        disk = {}
+    for k in ("coarse", "dense"):
+        disk.setdefault(k, {}).update(cache.get(k, {}))
+        cache[k] = disk[k]
+    tmp = f"{cp}.{os.getpid()}.tmp"
+    json.dump(disk, open(tmp, "w"))
+    os.replace(tmp, cp)
+
+
 def vod_lookup(url, t, category="", back=MAX_AGE, step=10.0, max_dense=4):
     """Mission in progress at VOD second t.
     1. coarse: one bottom-band frame every 10 s over the last 25 min (cheap: single-frame HLS seeks);
@@ -267,7 +297,8 @@ def vod_lookup(url, t, category="", back=MAX_AGE, step=10.0, max_dense=4):
                 ls = got.get(p, []) if p else []
                 c = card(ls, category)
                 coarse[str(s)] = {"obj": objective(ls), "card": list(c) if c else None}
-            json.dump(cache, open(cp, "w"))
+            _save(cp, cache)
+            coarse = cache["coarse"]
         events, onsets, prev = [], [], ""
         for s in ts:
             c = coarse[str(s)]
@@ -280,7 +311,8 @@ def vod_lookup(url, t, category="", back=MAX_AGE, step=10.0, max_dense=4):
             if str(s) not in dense:
                 # HLS seeks land up to a segment (~10 s) early and objectives flicker: read the 2 steps before too
                 dense[str(s)] = _dense(url, max(0, s - 2 * step - 12), s + 4, category, tmp)
-                json.dump(cache, open(cp, "w"))
+                _save(cp, cache)
+                dense = cache["dense"]
             events += [tuple(e) for e in dense[str(s)]]
             if any(e[1] == "start" for e in dense[str(s)]):
                 break                                 # found the newest start; older ones can't override it
