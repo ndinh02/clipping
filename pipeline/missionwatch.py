@@ -11,8 +11,8 @@ most clips, so the clip's own frames rarely contain it. This module remembers it
   frame is read; a cut-off piece that fits exactly one mission name counts.
   LIVE  `missionwatch.py watch` (launch.sh service 'missions'): every finished 6 s buffer segment of each GTA channel
         (.buffer/<ch>/<epoch>.ts) at 1 fps -> start/end cards appended to output/live/missions/<streamer>.jsonl.
-  VOD   vod_lookup(url, t): one frame per 10 s over the last 25 min finds where objectives start, then ~18 s around
-        the newest starts is downloaded and read at 2 fps; cached in output/live/missions/vod_<id>.json.
+  VOD   vod_lookup(url, t): the 25 min before VOD second t read at 1 fps in 360p, in 5-min chunks newest first,
+        stopping at the first card; chunks cached in output/live/missions/vod_<id>.json.
   USE   lookup(streamer, at) / vod_lookup(...) -> {'term', 'kind': 'mission', 'source': 'card', 'game'} for
         searchname.find(card=...). A MISSION PASSED / FAILED card after the start card ends it.
 
@@ -77,13 +77,13 @@ def _caps(t):
 
 
 def _pink(l):
-    """The mission card's letters are pink (Kai 253,197,226; Jason 206,110,137); menus/subtitles are white.
-    Lines without colour (old OCR output) pass."""
+    """The mission card's letters are pink (1080p: Kai 253,197,226 / Jason 206,110,137; 360p VOD: 136,78,90 -
+    duller); menus/subtitles are white or grey. Lines without colour (old OCR output) pass."""
     c = l.get("rgb")
     if not c:
         return True
     r, g, b = c[:3]
-    return r >= 150 and r - g >= 40 and b - g >= 12
+    return r >= 120 and r - g >= 35 and b - g >= 8
 
 
 def card(lines, category=""):
@@ -116,10 +116,12 @@ def card(lines, category=""):
             x, y = (l.get("box") or [0, 0])[:2]
             frag = t.strip()
             # caps + a word break: 'ST RUN' yes; a subtitle word 'Jason' (-> 'Take Care of Jason') no
-            if y < 0.85 or x < 0.5 or not up or " " not in frag or len(frag.replace(" ", "")) < 5:
+            flat = frag.replace(" ", "")
+            if y < 0.85 or x < 0.5 or not up or len(flat) < 5:
                 continue
-            # a cut-off piece of exactly one mission name (the cam hides the rest)
-            hits = {n for n, k in names if k.strip().endswith(frag) or k.strip().startswith(frag)}
+            # a cut-off piece of exactly one mission name (the cam hides the rest); spaces ignored because low-res
+            # OCR drops them ('STRUN' = '...ST RUN')
+            hits = {n for n, k in names if k.replace(" ", "").endswith(flat) or k.replace(" ", "").startswith(flat)}
             if len(hits) == 1:
                 found = hits.pop()
                 break
@@ -184,10 +186,16 @@ def _vod_id(url):
     return next((g for g in (m.groups() if m else []) if g), re.sub(r"\W+", "_", url or "")[-40:])
 
 
-def _direct(url):
+def _direct(url, tries=3):
+    """The VOD's HLS address. Twitch rate-limits bursts of yt-dlp calls: retry with a pause, and RAISE when it never
+    comes (25 Nov: a silent '' made vod_lookup answer 'no mission' for 30 clips it never looked at)."""
     import vod
-    r = vod.yt_dlp(["-g", "-f", "b[height<=1080]/bv*[height<=1080]/b"], url, timeout=90)
-    return (r.stdout.strip().splitlines() or [""])[0] if r and r.returncode == 0 else ""
+    for i in range(tries):
+        r = vod.yt_dlp(["-g", "-f", "b[height<=1080]/bv*[height<=1080]/b"], url, timeout=120)
+        if r and r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip().splitlines()[0]
+        time.sleep(10 * (i + 1))
+    raise RuntimeError(f"no stream address for {url} after {tries} tries")
 
 
 BAND = 0.16     # the bottom 16% of the frame: mission card (bottom-right) + first objective (bottom-centre)
@@ -257,20 +265,51 @@ def _save(cp, cache):
         disk = json.load(open(cp))
     except (OSError, ValueError):
         disk = {}
-    for k in ("coarse", "dense"):
-        disk.setdefault(k, {}).update(cache.get(k, {}))
-        cache[k] = disk[k]
+    for k in ("coarse", "dense", "chunks"):
+        if k in cache or k in disk:
+            disk.setdefault(k, {}).update(cache.get(k, {}))
+            cache[k] = disk[k]
     tmp = f"{cp}.{os.getpid()}.tmp"
     json.dump(disk, open(tmp, "w"))
     os.replace(tmp, cp)
 
 
-def vod_lookup(url, t, category="", back=MAX_AGE, step=10.0, max_dense=4):
-    """Mission in progress at VOD second t.
-    1. coarse: one bottom-band frame every 10 s over the last 25 min (cheap: single-frame HLS seeks);
-    2. mission starts = where an objective line appears after a stretch without one (the card shows with it);
-    3. dense: for the latest few starts, download ~18 s and read it at 2 fps (the card is on screen ~2 s).
-    The latest card decides: start -> that mission, MISSION PASSED/FAILED -> none."""
+CHUNK = 300     # VOD seconds per cached chunk
+
+
+def _chunk(url, k, category, tmp):
+    """Read VOD seconds [k*CHUNK, (k+1)*CHUNK) at 1 fps in 360p (the card is still readable there, ~6 MB/min)
+    -> [[second, kind, name], ...] for every card frame (consecutive repeats collapsed)."""
+    a0 = k * CHUNK
+    out = os.path.join(tmp, f"k{k}.mp4")
+    import vod
+    vod.yt_dlp(["-q", "-f", "360p30/360p/b[height<=360]/worst", "--download-sections", f"*{a0}-{a0 + CHUNK}",
+                "-o", out, "--force-overwrites"], url, timeout=600)
+    if not os.path.exists(out):
+        raise RuntimeError(f"could not download {url} {a0}-{a0 + CHUNK}s")
+    d = os.path.join(tmp, f"k{k}")
+    os.makedirs(d, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf",
+                    f"fps=1,crop=iw:ih*{BAND}:0:ih*{1 - BAND},scale=1920:-2:flags=lanczos",
+                    os.path.join(d, "%05d.png")], capture_output=True, timeout=600)
+    fs = sorted(glob.glob(os.path.join(d, "*.png")))
+    got = ocr_band(fs)
+    ev, last = [], None
+    for i, f in enumerate(fs):
+        c = card(got.get(f, []), category)
+        c = c if c and (c[0] == "end" or c[1]) else None
+        if c and c != last:
+            ev.append([a0 + i, c[0], c[1]])
+        last = c
+    subprocess.run(["rm", "-rf", d, out])
+    return ev
+
+
+def vod_lookup(url, t, category="", back=MAX_AGE):
+    """Mission in progress at VOD second t: read the VOD backwards in 5-min chunks (newest first) and stop at the
+    first card before t: a start card -> that mission, MISSION PASSED / FAILED -> none.
+    25 Nov: the earlier 'find objective onsets, then read around them' shortcut missed real cards (GTA shows the
+    first objective only for a few seconds), so every second is read now; chunks are cached per VOD."""
     if not url or t is None:
         return {}
     os.makedirs(LOG, exist_ok=True)
@@ -279,48 +318,19 @@ def vod_lookup(url, t, category="", back=MAX_AGE, step=10.0, max_dense=4):
         cache = json.load(open(cp))
     except (OSError, ValueError):
         cache = {}
-    coarse = cache.setdefault("coarse", {})     # "second" -> objective text ('' = none) / card
-    dense = cache.setdefault("dense", {})       # "onset second" -> [[sec, kind, name], ...]
-    src = None
+    cache.setdefault("chunks", {})     # "k" -> [[second, kind, name], ...]  (always read through cache[...])
     tmp = tempfile.mkdtemp(prefix="mw_")
     try:
-        ts = [int(round(t - i * step)) for i in range(int(back // step) + 1) if t - i * step >= 0][::-1]
-        need = [s for s in ts if str(s) not in coarse]
-        if need:
-            src = _direct(url)
-            if not src:
-                return {}
-            with ThreadPoolExecutor(10) as ex:
-                imgs = dict(zip(need, ex.map(lambda s: _frame(src, s, os.path.join(tmp, f"c{s}.png")), need)))
-            got = ocr_band([p for p in imgs.values() if p])
-            for s, p in imgs.items():
-                ls = got.get(p, []) if p else []
-                c = card(ls, category)
-                coarse[str(s)] = {"obj": objective(ls), "card": list(c) if c else None}
-            _save(cp, cache)
-            coarse = cache["coarse"]
-        events, onsets, prev = [], [], ""
-        for s in ts:
-            c = coarse[str(s)]
-            if c.get("card"):
-                events.append((s, *c["card"]))
-            if c.get("obj") and not prev:
-                onsets.append(s)
-            prev = c.get("obj") or ""
-        for s in onsets[::-1][:max_dense]:          # newest mission starts first
-            if str(s) not in dense:
-                # HLS seeks land up to a segment (~10 s) early and objectives flicker: read the 2 steps before too
-                dense[str(s)] = _dense(url, max(0, s - 2 * step - 12), s + 4, category, tmp)
+        k_hi, k_lo = int(t // CHUNK), int(max(0, t - back) // CHUNK)
+        for k in range(k_hi, k_lo - 1, -1):
+            if str(k) not in cache["chunks"]:
+                cache["chunks"][str(k)] = _chunk(url, k, category, tmp)
                 _save(cp, cache)
-                dense = cache["dense"]
-            events += [tuple(e) for e in dense[str(s)]]
-            if any(e[1] == "start" for e in dense[str(s)]):
-                break                                 # found the newest start; older ones can't override it
-        events = [e for e in events if e[0] <= t and (e[1] == "end" or e[2])]
-        if not events:
-            return {}
-        s, kind, name = max(events)
-        return _hit(name, category) if kind == "start" else {}
+            ev = [e for e in cache["chunks"][str(k)] if t - back <= e[0] <= t]
+            if ev:
+                s, kind, name = max(ev, key=lambda e: e[0])
+                return _hit(name, category) if kind == "start" else {}
+        return {}
     finally:
         subprocess.run(["rm", "-rf", tmp])
 
