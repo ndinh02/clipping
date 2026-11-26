@@ -441,6 +441,8 @@ def pending(a):
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
                    and (gate is None or c["file"] in gate))  # review gate on: auto never skips the 3 reviewers
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
+        if good and gate is not None and "/output/repost/" in c["file"] and c["file"] not in gate:
+            good = False  # PR #1 review: a repost has a new cut + title, so it waits for its own 3-agent pass
         out.append((c, good))
     return out
 

@@ -75,5 +75,3 @@ New rejections by deciding BLOCKER: nsfw 20, captions_incorrect 5, spoiler 3, sl
 ## 3. Title / metadata grounding on surviving clips
 
 18 clips on disk (all passed the old gate). Claim-word evidence coverage (transcript + frame scan of the final cut): avg 46%. Clips with a grounding violation: 0.
-
-

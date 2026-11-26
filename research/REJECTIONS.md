@@ -45,7 +45,7 @@
   * p1795548846154 [distill] support 7 / counter 1 / 6 streamers: BLACK TAIL: never let the clip end on black frames or dead air — run ffmpeg black_s check; if any black video appears after the payoff reaction, recut to end right on the reaction.
   * p1795551101155 [postmortem] support 7 / counter 1 / 4 streamers: [CUT] End the cut 2-4 seconds after the payoff lands, and cut out any black, silent, desktop, OBS, menu or chat-only stretch longer than 1 second, whether mid-clip or at the tail; never ship black ove
   * p1795551101156 [postmortem] support 2 / counter 0 / 2 streamers: [EDIT] If the music detector flags a song for more than 20% of the clip, duck or mute the game/radio audio under the voice, or recut to a music-free window; otherwise drop the clip.
-  * p1795551101157 [postmortem] support 7 / counter 0 / 4 streamers: [SELECT] Keep a moment only if its payoff or result is visible and audible inside the window, with the setup before it; if the beat ends after the cut or happened before it, extend the window or drop 
+  * p1795551101157 [postmortem] support 7 / counter 0 / 4 streamers: [SELECT] Keep a moment only if its payoff or result is visible and audible inside the window, with the setup before it; if the beat ends after the cut or happened before it, extend the window or drop
   * p1795551101158 [postmortem] support 5 / counter 0 / 4 streamers: [TITLE] Keep titles under 70 characters, name the game actually shown, and use 'GTA 6' and #gta6 only when the bottom half is GTA 6; never state deaths, cops or outcomes the cut does not show.
 
 ## Latest evidence (not read by the prompts)

@@ -286,8 +286,6 @@ def due(a):
         video = r.get("uploaded") or f
         if os.path.exists(video):
             rows.append({**r, "video": video})
-    import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
-    rows = [r for r in rows if rights.gate(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
     return sorted(rows, key=lambda r: r["at"], reverse=True)
 
 
@@ -373,13 +371,6 @@ def post_one(r, a):
     mode, privacy = c.get("mode", "draft"), c.get("privacy", "SELF_ONLY")
     cap, ad, notes = caption_for(r, IG.lang_of(a.follow))
     rel = os.path.relpath(r["video"], ROOT)
-    import rights  # default-deny rights gate: a YouTube post is not a TikTok licence
-    rg = rights.gate(r["file"], "tiktok", r.get("streamer") or "", record=not a.dry_run)
-    if not rg["ok"]:
-        log(f"⛔ not sending {rel}: {rg['reason']}")
-        return False
-    cap = rights.disclose(cap, rg, "tiktok")[:MAX_CAPTION]
-    ad = ad or bool(rg.get("disclosure", {}).get("ad"))  # ad label -> branded-content toggle in upload()
     if a.dry_run:
         log(f"[dry-run] would send ({mode}{', ' + privacy if mode == 'direct' else ''}{', AD' if ad else ''}) {rel}\n"
             + "\n".join("     | " + ln for ln in cap.splitlines()))

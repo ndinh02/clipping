@@ -248,8 +248,8 @@ def roll_missed():
             r["status"] = "dropped"
             log(f"dropped (file gone, review gate rejected it): {os.path.relpath(f, ROOT)}")
             continue
-        if f in done:
-            r["status"], r["video_id"], r["posted_at"] = "posted", done[f].get("video_id"), done[f].get("at")
+        if f in done:   # an upload receipt only; confirm_live() checks YouTube before the original is touched
+            r["status"], r["video_id"], r["posted_at"] = "uploaded", done[f].get("video_id"), done[f].get("at")
         elif time.time() > r["not_after"]:
             late.append(f)
     for f, (nb, na) in zip(late, slots(len(late))):
@@ -309,10 +309,45 @@ def delete_video(vid, why, yt=None):
     log(f"deleted {vid}: {why}")
 
 
+def confirm_live():
+    """Uploaded reposts -> 'posted' only once YouTube reports them processed, PUBLIC and not blocked anywhere.
+    Rejected / failed / removed uploads become 'upload_failed' and their original is never hidden or deleted."""
+    st = jload(STATE, {})
+    todo = {r["video_id"]: r for r in st.values()
+            if r.get("status") in ("uploaded", "posted") and not r.get("live_ok") and r.get("video_id")}
+    if not todo:
+        return st
+    try:
+        import publish as P
+        P.use_account("en")
+        items = P.service().videos().list(part="status,contentDetails", id=",".join(list(todo)[:50])).execute()
+    except BaseException as ex:   # publish.service() sys.exit()s when signed out: never act on unverified uploads
+        log(f"can't confirm reposts are live yet: {type(ex).__name__}: {str(ex)[:120]}")
+        return st
+    seen = set()
+    for it in items.get("items", []):
+        vid, s = it["id"], it.get("status", {})
+        if vid not in todo:
+            continue
+        seen.add(vid)
+        r = todo[vid]
+        blocked = ((it.get("contentDetails") or {}).get("regionRestriction") or {}).get("blocked")
+        if s.get("uploadStatus") in ("rejected", "failed", "deleted") or blocked:
+            r["status"] = "upload_failed"
+            r["fail"] = s.get("rejectionReason") or s.get("failureReason") or ("blocked" if blocked else s.get("uploadStatus"))
+            log(f"repost {vid} not live ({r['fail']}): original {r.get('of_video')} left untouched")
+        elif s.get("uploadStatus") == "processed" and s.get("privacyStatus") == "public":
+            r["status"], r["live_ok"] = "posted", time.time()
+    for vid in set(todo) - seen:   # gone from YouTube
+        todo[vid]["status"], todo[vid]["fail"] = "upload_failed", "not found on YouTube"
+    jsave(STATE, st)
+    return st
+
+
 def delete_rescued():
     """Rescued (copyright-trimmed) reposts: once the new upload is live, the blocked original is DELETED (owner 24 Nov)."""
-    st = jload(STATE, {})
-    todo = [r for r in st.values() if r.get("status") == "posted" and r.get("delete_original")
+    st = confirm_live()
+    todo = [r for r in st.values() if r.get("status") == "posted" and r.get("live_ok") and r.get("delete_original")
             and not r.get("original_deleted")]
     if not todo:
         return
@@ -384,8 +419,8 @@ def hide_originals():
     """repost.hide_original: once a repost is live, the old dead video goes PRIVATE (reversible in Studio)."""
     if not cfg().get("hide_original"):
         return
-    st = jload(STATE, {})
-    todo = [r for r in st.values() if r.get("status") == "posted" and not r.get("original_hidden")
+    st = confirm_live()
+    todo = [r for r in st.values() if r.get("status") == "posted" and r.get("live_ok") and not r.get("original_hidden")
             and not r.get("delete_original")]
     if not todo:
         return
