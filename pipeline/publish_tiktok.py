@@ -44,7 +44,7 @@ STATS = os.path.join(STATE, "stats.json")
 TRENDING = os.path.join(STATE, "trending_tags.json")
 API = "https://open.tiktokapis.com/v2"
 AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
-SCOPES = "user.info.basic,video.upload,video.list"   # + video.publish for mode "direct" (--scopes)
+SCOPES = "user.info.basic,video.upload"   # + video.list (Display API, for stats) / video.publish (direct mode) via --scopes
 MAX_CAPTION = 2200
 CHUNK = 10 * 1024 * 1024        # TikTok: chunks 5-64 MB, last one may be up to 128 MB; < 64 MB files go in one piece
 DONE_STATES = ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE")
@@ -52,6 +52,21 @@ DONE_STATES = ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE")
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), "[tt]", *a, flush=True)
+
+
+def env(key):
+    """os.environ, else the project's .env (nothing else loads it; launch.sh doesn't source it)."""
+    if os.environ.get(key):
+        return os.environ[key]
+    try:
+        with open(os.path.join(ROOT, ".env")) as fh:
+            for ln in fh:
+                k, _, v = ln.strip().partition("=")
+                if k == key and v:
+                    return v.strip().strip('"\'')
+    except OSError:
+        pass
+    return ""
 
 
 def cfg():
@@ -271,6 +286,8 @@ def due(a):
         video = r.get("uploaded") or f
         if os.path.exists(video):
             rows.append({**r, "video": video})
+    import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
+    rows = [r for r in rows if rights.gate(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
     return sorted(rows, key=lambda r: r["at"], reverse=True)
 
 
@@ -282,7 +299,7 @@ def recent_posts(hours=24):
 # ---------- upload ----------
 
 def _chunks(size):
-    if size <= 64 * 1024 * 1024:
+    if size <= 60_000_000:   # stay clearly under TikTok's 64 MB single-chunk limit (MB vs MiB is ambiguous)
         return size, 1
     return CHUNK, size // CHUNK     # the last chunk takes the remainder (allowed up to 128 MB)
 
@@ -314,24 +331,29 @@ def upload(video, caption, ad, mode, privacy):
             except requests.RequestException as ex:
                 raise RuntimeError(f"upload failed ({type(ex).__name__})") from None
             if r.status_code >= 400:
-                raise RuntimeError(f"upload failed: chunk {i + 1}/{n} HTTP {r.status_code}")
+                raise RuntimeError(f"upload failed: chunk {i + 1}/{n} HTTP {r.status_code} {r.text[:150]}")
+            if os.environ.get("TT_DEBUG"):
+                log(f"   chunk {i + 1}/{n} bytes {start}-{end}/{size} → HTTP {r.status_code}")
     return pid
 
 
-def wait_status(pid, wait_s=600):
+def wait_status(pid, wait_s=1500):   # 25 Nov: sandbox took ~8.5 min to move a 66 MB clip to the inbox
     st = {}
     for _ in range(max(1, wait_s // 10)):
         time.sleep(10)
         st = api("POST", "post/publish/status/fetch/", {"publish_id": pid})
+        if os.environ.get("TT_DEBUG"):
+            log(f"   status {st.get('status')} {st.get('fail_reason') or ''} uploaded {st.get('uploaded_bytes')}")
         if st.get("status") in DONE_STATES + ("FAILED",):
             break
     return st
 
 
-def notify(title, body, click="https://www.tiktok.com/"):
+def notify(title, body, click=None):
     """Draft mode: caption to the phone (ntfy, topic from NTFY_TOPIC or config tiktok.ntfy_topic) + a Mac
     notification. Only the caption goes out (public anyway once posted), never anything private."""
-    topic = os.environ.get("NTFY_TOPIC") or cfg().get("ntfy_topic")
+    topic = env("NTFY_TOPIC") or cfg().get("ntfy_topic")
+    click = click or cfg().get("click_url") or "tiktok://"   # app scheme: https://www.tiktok.com opened the browser (25 Nov)
     sent = False
     if topic:
         import requests
@@ -351,6 +373,13 @@ def post_one(r, a):
     mode, privacy = c.get("mode", "draft"), c.get("privacy", "SELF_ONLY")
     cap, ad, notes = caption_for(r, IG.lang_of(a.follow))
     rel = os.path.relpath(r["video"], ROOT)
+    import rights  # default-deny rights gate: a YouTube post is not a TikTok licence
+    rg = rights.gate(r["file"], "tiktok", r.get("streamer") or "", record=not a.dry_run)
+    if not rg["ok"]:
+        log(f"⛔ not sending {rel}: {rg['reason']}")
+        return False
+    cap = rights.disclose(cap, rg, "tiktok")[:MAX_CAPTION]
+    ad = ad or bool(rg.get("disclosure", {}).get("ad"))  # ad label -> branded-content toggle in upload()
     if a.dry_run:
         log(f"[dry-run] would send ({mode}{', ' + privacy if mode == 'direct' else ''}{', AD' if ad else ''}) {rel}\n"
             + "\n".join("     | " + ln for ln in cap.splitlines()))
@@ -368,7 +397,11 @@ def post_one(r, a):
         append({**base, "event": "failed", "error": str(ex)[:200], "retry": "init" in str(ex), "t": time.time()})
         raise
     status = st.get("status")
-    if status not in DONE_STATES:
+    if status and status.startswith("PROCESSING"):
+        # bytes are all with TikTok, it is just slow: count it as sent (no resend = no duplicate draft)
+        log(f"⏳ TikTok still {status} after 25 min; treating as sent — check the inbox")
+        status = "SEND_TO_USER_INBOX" if mode == "draft" else status
+    if status not in DONE_STATES and not (status or "").startswith("PROCESSING"):
         append({**base, "event": "failed", "publish_id": pid, "status": status, "error": st.get("fail_reason"),
                 "t": time.time()})
         log(f"❌ TikTok {status}: {st.get('fail_reason')}")

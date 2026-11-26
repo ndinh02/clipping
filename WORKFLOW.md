@@ -288,7 +288,7 @@ Content Rewards: add `"instagram"` to `"accounts"` in `output/contentrewards/cam
 **One-time setup:**
 1. developers.tiktok.com → Manage apps → Connect an app. Add the products **Login Kit** and **Content Posting API** (and **Display API** for stats). Platform: Desktop (or Web).
 2. Login Kit → Redirect URI: `http://localhost:8791/callback/` (Desktop apps may only use localhost / 127.0.0.1 with a port; the script catches the redirect). Type it at `auth` exactly as registered, trailing slash included.
-3. Scopes: `user.info.basic`, `video.upload`, `video.list` (+ `video.publish` for direct mode). In sandbox mode add your TikTok account as a target user.
+3. Scopes: `user.info.basic` + `video.upload` (both come with the two products). `video.list` (stats) needs Display API, `video.publish` needs Direct Post; ask for them with `auth --scopes …`. In sandbox mode add your TikTok account as a target user.
 4. Pick a hard-to-guess ntfy topic, subscribe to it in the ntfy phone app, and put it in `.env` as `NTFY_TOPIC=…` or in `tiktok.ntfy_topic`. Anyone who knows the topic can read the captions (public text anyway), nothing else goes there.
 5. `.venv/bin/python pipeline/publish_tiktok.py auth` → client key, client secret (hidden), redirect URI → approve in the browser. Direct mode: `auth --scopes user.info.basic,video.upload,video.publish,video.list`.
 6. `publish_tiktok.py check` (account, scopes, which privacy levels TikTok allows you), then `run --dry-run` to see the next captions.

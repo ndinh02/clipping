@@ -101,7 +101,8 @@
     "mode": "draft",
     "privacy": "SELF_ONLY",
     "search_tags": [],
-    "ntfy_topic": ""
+    "ntfy_topic": "",
+    "click_url": "tiktok://"
   },
   "repost": {
     "_doc": "pipeline/repost.py: daily second chance for dead EN Shorts. hide_original = set the old video PRIVATE once its repost is live (needs: repost.py auth).",

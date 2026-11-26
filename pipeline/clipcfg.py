@@ -27,7 +27,7 @@ DEFAULTS = {
     "posting": {"window": "", "slots": [], "slot_min": 240, "jitter_min": 4},
     "instagram": {"story": True},
     # publish_tiktok.py (24 Nov, from Clippy): draft = inbox + caption to phone; direct needs an audited app
-    "tiktok": {"mode": "draft", "privacy": "SELF_ONLY", "search_tags": [], "ntfy_topic": ""},
+    "tiktok": {"mode": "draft", "privacy": "SELF_ONLY", "search_tags": [], "ntfy_topic": "", "click_url": "tiktok://"},
     "cleanup": {"shrink_after_h": 24, "shrink_width": 640, "delete_below_score": 30, "delete_after_days": 3,
                 "keep_days": 0},
     "review": {"approve_min_score": 6.0, "consensus_min": 2,
