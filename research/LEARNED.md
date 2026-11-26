@@ -4,7 +4,7 @@
 ## What works (keep doing)
 - A clip must contain the whole story: setup → moment → payoff/reaction. Never end on the chat spike if the streamer is still explaining.
 - Red flash only for a real shock or "bruh" beat, max one per clip.
-- Titles that work on game streams start with the game name (e.g. "GTA 6") + the concrete thing (police, NPC, physics, cars) and end with " - Streamer". Every game-stream title must contain the game name — never ship one without it (19 Nov: theburntpeanut "She handles like a dream..." went out with no "GTA 6").
+- Titles: the STREAMER NAME + a verb comes first, the game name late ("Kai Cenat Checked Lucia's Phone in GTA 6", 674K; "Caseoh Finds The Furry Liberation Army In GTA6", 1.8M). No " - Streamer" ending, no "had him", quotes only when the line IS the joke, emoji varied (24 Nov research, ~380 GTA 6 streamer Shorts; ours all started "GTA 6" and ended " - Name"). Every game-stream title must still contain the game name (19 Nov: theburntpeanut "She handles like a dream..." had no "GTA 6").
 - [WORKS: competitor xQc Clips 61 s continuous drive→walk-out 53k→174k over 9 runs; our own best GTA post is the 52 s continuous jasontheween diner robbery (1→7→10–31 views, still growing at 14 h) while our 14–36 s cuts sit at 0–8; promoted 20 Nov 00:16 after 10 runs] When the gameplay is one continuous situation that keeps escalating, let the cut run 30–60 s instead of trimming to ~20 s.
 
 ## Adjustments

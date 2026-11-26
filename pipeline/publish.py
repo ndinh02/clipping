@@ -20,7 +20,8 @@ from thumbs.py (made on the fly if missing, recompressed under 2 MB).
 State: output/youtube/approved.txt (one clip path per line) and output/youtube/posted.jsonl (never posts twice).
 Secrets: .secrets/youtube_client_secret.json (you download it from Google Cloud) + .secrets/youtube_token.json.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, fcntl, json, os, random, re, subprocess, sys, time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -33,7 +34,8 @@ TOKEN = os.path.join(SECRETS, "youtube_token.json")
 STATE = os.path.join(ROOT, "output", "youtube")
 APPROVED = os.path.join(STATE, "approved.txt")
 POSTED = os.path.join(STATE, "posted.jsonl")
-LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl")]
+LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl"),
+        os.path.join(ROOT, "output", "repost", "clips.jsonl")]   # repost.py: fixed-up second posts of dead Shorts
 CHANNEL = "@liveshorts_gamez000"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 GAMING = "20"
@@ -81,7 +83,32 @@ LAUNCH = [
     {"name": "launch day (EU)", "start": "2026-11-19 09:00", "end": "2026-11-19 21:00", "gap": 15, "cap": 12},
     {"name": "launch day US PEAK", "start": "2026-11-19 21:00", "end": "2026-11-20 05:00", "gap": 10, "cap": 26},
     {"name": "launch day US West Coast", "start": "2026-11-20 05:00", "end": "2026-11-20 09:00", "gap": 20, "cap": 30},
-] + _us_peak_days("2026-11-20", 10)  # Fri 20 Nov → Mon 30 Nov 09:00 CET
+] + _us_peak_days("2026-11-20", 4)  # Fri 20 Nov → Tue 24 Nov 09:00 CET, then the Berlin clock below
+
+
+def _berlin_clock(first, days):
+    """24 Nov (research/VOD-POSTING-PLAN.md): our own views by post time (Berlin), 48 settled EN posts:
+    12-18 best (avg 660 / 268), 00-03 good (348), 09-12 weak (32), 18-24 and 03-09 dead (0-2 on 22 posts).
+    US streamers sleep ~11-21 Berlin, so 12-18 is the main window for VOD backlog clips; 00-03 is for live US clips.
+    cap = cumulative uploads per quota day (resets 09:00). vod = VOD clips allowed inside this window."""
+    from datetime import timedelta
+    out, d0 = [], datetime.strptime(first, "%Y-%m-%d")
+    for i in range(days):
+        d, n = d0 + timedelta(days=i), d0 + timedelta(days=i + 1)
+        f = lambda x, h: f"{x:%Y-%m-%d} {h}"
+        out += [
+            # 25 Nov VOD rollout (owner): live GTA 6 is winding down, VOD is the main source. No separate VOD budget
+            # any more: VOD fills every free slot up to the window's cumulative cap; live still goes first (pick()).
+            {"name": "EU morning (weak, tests)", "start": f(d, "09:00"), "end": f(d, "12:00"), "gap": 45, "cap": 3},
+            {"name": "BEST: US morning + EU afternoon", "start": f(d, "12:00"), "end": f(d, "18:00"), "gap": 30, "cap": 11},
+            {"name": "dead zone (1 test post)", "start": f(d, "18:00"), "end": f(n, "00:00"), "gap": 60, "cap": 13},
+            {"name": "US evening (live first)", "start": f(n, "00:00"), "end": f(n, "03:00"), "gap": 20, "cap": 19},
+            {"name": "US late night (dead)", "start": f(n, "03:00"), "end": f(n, "09:00"), "gap": 60, "cap": 20, "vod": 0},
+        ]
+    return out
+
+
+LAUNCH += _berlin_clock("2026-11-24", 28)  # Tue 24 Nov 09:00 → 22 Dec
 
 
 def log(*a):
@@ -150,15 +177,79 @@ def variant(f, lang):
 
 # ---------- clips + state ----------
 
+@contextmanager
+def locked(path):
+    """Exclusive cross-process lock for a state file (review, panel, repost and the publish watchers all edit
+    approved.txt; a thread lock only covered one process, so a rewrite could drop another process's append)."""
+    with open(path + ".lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def _lines(path):
+    try:
+        return [ln.strip() for ln in open(path, encoding="utf-8") if ln.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def add_lines(path, items):
+    """Append the items not already in the file, under the lock. Returns the ones added."""
+    with locked(path):
+        have = set(_lines(path))
+        new = [x for x in dict.fromkeys(items) if x not in have]
+        if new:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.writelines(x + "\n" for x in new)
+    return new
+
+
+def remove_lines(path, drop):
+    """Atomically rewrite the file without the lines for which drop(line) is true, under the lock. Returns them."""
+    if not os.path.exists(path):
+        return []
+    with locked(path):
+        lines = _lines(path)
+        gone = [x for x in lines if drop(x)]
+        if gone:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.writelines(x + "\n" for x in lines if not drop(x))
+            os.replace(tmp, path)
+    return gone
+
+
+CORRUPT = {}  # path -> number of unreadable complete lines seen on the last read
+
+
 def read_jsonl(p):
+    """Records of a JSONL state file. A last line without its newline is a write still in progress and is skipped
+    quietly; any other unreadable line is copied to <file>.bad, counted in CORRUPT and logged (25 Nov: it used to
+    vanish silently, and a lost posted.jsonl record means the clip gets posted again)."""
     if not os.path.exists(p):
         return []
-    out = []
-    for ln in open(p, encoding="utf-8"):
-        try:
-            out.append(json.loads(ln))
-        except ValueError:
-            pass
+    out, bad = [], []
+    with open(p, encoding="utf-8", errors="replace") as fh:
+        for ln in fh:
+            if not ln.strip():
+                continue
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                if ln.endswith("\n"):
+                    bad.append(ln)
+    if bad:
+        if CORRUPT.get(p) != len(bad):
+            print(f"⚠️  {len(bad)} unreadable line(s) in {p}; copied to {p}.bad", file=sys.stderr, flush=True)
+            seen = set(_lines(p + ".bad"))
+            with open(p + ".bad", "a", encoding="utf-8") as fh:
+                fh.writelines(ln for ln in bad if ln.strip() not in seen)
+        CORRUPT[p] = len(bad)
+    else:
+        CORRUPT.pop(p, None)
     return out
 
 
@@ -203,10 +294,15 @@ def streamer_link(ch):
     return f"https://www.youtube.com/@{ch[3:]}" if ch.startswith("yt:") else f"https://www.twitch.tv/{ch}"
 
 
+# 24 Nov: "I wouldn't fuck with an electrician" (ludwig, EN) came back AGE-RESTRICTED, which keeps a Short out of the
+# feed (0 views). Strong swears in the TITLE / description get starred at upload; the video itself is untouched.
+from profanity import SWEARS, clean_text  # noqa: E402  (shared with the banner + thumbnail, 24 Nov)
+
+
 def build_meta(c, lang):
     m = sidecar(c["file"])
     # TITLE = searchable "quote... - Streamer" (render_seam v5); older clips only have the BANNER
-    hook = (m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip()
+    hook = clean_text((m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip())
     tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
     if "shorts" not in [t.lower() for t in tags]:
         tags.append("shorts")
@@ -220,7 +316,7 @@ def build_meta(c, lang):
     link = m.get("LINK") or c.get("vod") or streamer_link(c.get("channel") or streamer)
     if link:
         credit += f"\nWatch the full stream: {link}"
-    desc = "\n\n".join(x for x in [m.get("CAPTION", ""), credit, " ".join("#" + t for t in tags)] if x)
+    desc = "\n\n".join(x for x in [clean_text(m.get("CAPTION", "")), credit, " ".join("#" + t for t in tags)] if x)
     return {
         "snippet": {"title": title, "description": desc[:4900].replace("<", "").replace(">", ""),
                     "tags": [t for t in tags][:15], "categoryId": GAMING,
@@ -254,7 +350,15 @@ def service(interactive=False):
     from googleapiclient.discovery import build
     creds = Credentials.from_authorized_user_file(TOKEN, SCOPES) if os.path.exists(TOKEN) else None
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        from google.auth.exceptions import RefreshError
+        try:
+            creds.refresh(Request())
+        except RefreshError as e:
+            # 25 Nov: a revoked/expired refresh token made `auth` crash here instead of opening the browser
+            if not interactive:
+                sys.exit(f"YouTube sign-in expired or revoked ({e.args[0] if e.args else e}). "
+                         f"Run: .venv/bin/python pipeline/publish.py auth --account {ACCOUNT}")
+            creds = None
     if not creds or not creds.valid:
         if not interactive:
             sys.exit("Not signed in. Run: .venv/bin/python pipeline/publish.py auth")
@@ -291,7 +395,8 @@ def check_channel(yt, want):
 
 def upload(yt, f, body):
     from googleapiclient.http import MediaFileUpload
-    req = yt.videos().insert(part="snippet,status", body=body,
+    part = "snippet,status" + (",paidProductPlacementDetails" if "paidProductPlacementDetails" in body else "")
+    req = yt.videos().insert(part=part, body=body,
                              media_body=MediaFileUpload(f, mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True))
     resp, tries = None, 0
     while resp is None:
@@ -359,8 +464,25 @@ def review_failed():
     last = {}
     for r in read_jsonl(REVIEW_LOG):
         if r.get("file") and not r.get("skipped"):
-            last[r["file"]] = r.get("passed")
-    return {f for f, ok in last.items() if ok is False}
+            last[r["file"]] = r
+    # 20 Nov audit: a HOLD (no blocker; owner decides) is not a failure - the owner's manual approve posts it.
+    # Every other non-passed verdict (reject, repair in flight, reviewer error, old records) still blocks posting.
+    return {f for f, r in last.items() if r.get("passed") is False and r.get("disposition") != "hold"}
+
+
+def is_vod(c):
+    """Backlog footage (VOD story / farm / vod.py catch-up), not a live or overflow clip."""
+    return "/output/vod/" in (c.get("file") or "")
+
+
+VOD_MAX_AGE_H = 60  # VOD clips wait in a buffer for their window (vodstory farm --buffer), live clips go stale in hours
+
+
+def vod_posts_in_window(w):
+    if not w:
+        return 0
+    a = datetime.strptime(w["start"], "%Y-%m-%d %H:%M").replace(tzinfo=CET).timestamp()
+    return sum(1 for p in posts() if p.get("at", 0) >= a and is_vod(p))
 
 
 def pending(a):
@@ -373,22 +495,49 @@ def pending(a):
     claimed = {x.lower().removeprefix("yt:") for k, v in load_accounts().items() if k != ACCOUNT
                for x in v.get("streamers", [])} - only
     out = []
+    try:  # repost.py: a repost waits for its window (best hours for this channel); missed ones are rolled by repost.py
+        import repost
+        sched = repost.schedule()
+    except Exception:
+        sched = {}
     for c in clips():
         if c["file"] in done:
+            continue
+        w = sched.get(c["file"])
+        if w and not (w["not_before"] <= time.time() <= w["not_after"]):
             continue
         if c["file"] in other and not variant(c["file"], lang):
             continue  # already on another channel and no translated version: never post it twice
         score = c.get("score")
         age_h = (time.time() - (c.get("ready") or os.path.getmtime(c["file"]))) / 3600
         auto_ok = (a.auto and score is not None and score >= a.min_score
-                   and (not getattr(a, "max_age", 0) or age_h <= a.max_age)  # never auto-post stale/unscored
+                   and (not getattr(a, "max_age", 0) or age_h <= (VOD_MAX_AGE_H if is_vod(c) else a.max_age))
                    and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
                    # DE: auto-post only translated renders or the account's own (native-language) streamers
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
                    and (gate is None or c["file"] in gate))  # review gate on: auto never skips the 3 reviewers
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
+        if good and gate is not None and "/output/repost/" in c["file"] and c["file"] not in gate:
+            good = False  # PR #1 review: a repost has a new cut + title, so it waits for its own 3-agent pass
+        if good:  # rights gate (rights.py): default deny, manual approvals included; cutscene/spoiler = manual hold
+            r = rights_ok(c)
+            good = r["ok"]
+            if not good and RIGHTS_SEEN.get(c["file"]) != r["reason"]:
+                RIGHTS_SEEN[c["file"]] = r["reason"]
+                log(f"⛔ not posting {os.path.basename(c['file'])}: {r['reason']}")
         out.append((c, good))
     return out
+
+
+RIGHTS_SEEN = {}  # file -> last logged rights refusal (log once per reason, not every watch tick)
+
+
+def rights_ok(c, record=False):
+    import rights
+    try:
+        return rights.gate(c["file"], "youtube", streamer_of(c), record=record)
+    except Exception as e:  # a broken check never lets a clip through
+        return {"ok": False, "reason": f"rights check failed: {e}", "disclosure": {}}
 
 
 def cmd_queue(a):
@@ -408,9 +557,7 @@ def cmd_approve(a):
         add = [c["file"] for c, _ in pending(a) if a.min_score is None or (c.get("score") or 0) >= a.min_score]
     else:
         add = [os.path.abspath(f) for f in a.files]
-    new = [f for f in add if f not in have and os.path.exists(f)]
-    with open(APPROVED, "a") as fh:
-        fh.writelines(f + "\n" for f in new)
+    new = add_lines(APPROVED, [f for f in add if f not in have and os.path.exists(f)])
     log(f"approved {len(new)} clip(s)")
 
 
@@ -423,6 +570,14 @@ def post_one(yt, c, a):
         log(f"note: no {a.lang} version of {os.path.basename(f)}; posting the English render")
     body = build_meta(c, a.lang)
     up = c["file"]
+    r = rights_ok({**c, "file": f}, record=not a.dry_run)  # re-checked at the moment of posting, audit trail written
+    if not r["ok"]:
+        log(f"⛔ refused {os.path.basename(f)}: {r['reason']}")
+        return False
+    import rights
+    body["snippet"]["description"] = rights.disclose(body["snippet"]["description"], r, "youtube")[:4900]
+    if r.get("disclosure", {}).get("ad"):
+        body["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}  # YouTube's paid-promotion flag
     if a.dry_run:
         log(f"[dry-run] would upload {os.path.relpath(up, ROOT)}\n   title: {body['snippet']['title']}\n"
             f"   tags: {body['snippet']['tags']}\n   thumb: {thumb_for(up)}")
@@ -430,7 +585,9 @@ def post_one(yt, c, a):
     log(f"⬆️  uploading {os.path.relpath(f, ROOT)} — {body['snippet']['title']}")
     vid = upload(yt, up, body)
     rec = {"file": f, "video_id": vid, "url": f"https://youtube.com/shorts/{vid}", "title": body["snippet"]["title"],
-           "at": time.time(), "streamer": streamer_of(c), "uploaded": up}
+           "at": time.time(), "streamer": streamer_of(c), "uploaded": up,
+           "slot": current_slot(posting_cfg())[0]}
+    _jit["at"] = None  # next upload draws a new random delay
     with open(POSTED, "a") as fh:  # write first, so a crash below never causes a double post
         fh.write(json.dumps(rec) + "\n")
     proc, status = wait_processed(yt, vid)
@@ -552,13 +709,77 @@ def effective(a):
     return e
 
 
+# ---------------------------------------------------------------- posting time (borrowed from Clippy, 23 Nov)
+# config/clipping.json "posting" (re-read every loop, CET):
+#   window      "18:00-04:00": upload only inside it ("" = any time; the --launch schedule still sets gap/cap)
+#   slots       ["19:00", "22:00", "01:00"]: SLOT TEST, each posting day (06:00-06:00) uses the next slot in turn,
+#               for slot_min minutes; overrides window. posted.jsonl records the slot so analytics compares them.
+#   jitter_min  a random 0..N min wait once a clip may go out, so uploads never land on a fixed clock.
+# Fixes Clippy's own bugs: the random time is only drawn when a clip is ready, and it is dropped while the window
+# or slot is closed (otherwise it runs out while idle and the first post lands on the minute the window opens).
+_jit = {"at": None}
+
+
+def posting_cfg():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return clipcfg.get("posting")
+    except Exception:
+        return {}
+
+
+def _hm(x):
+    h, m = (int(v) for v in x.strip().split(":"))
+    return h * 60 + m
+
+
+def in_window(win, minute):
+    a, b = win
+    return a <= minute < b if a <= b else (minute >= a or minute < b)
+
+
+def current_slot(cfg, now=None):
+    """(slot label, (start, end) minutes) for today's posting day, or (None, None) without a slot test."""
+    slots = cfg.get("slots") or []
+    if not slots:
+        return None, None
+    day = (datetime.fromtimestamp(now or time.time(), CET) - timedelta(hours=6)).date().toordinal()
+    slot = slots[day % len(slots)]
+    a = _hm(slot)
+    return slot, (a, int(a + float(cfg.get("slot_min", 240))) % 1440)
+
+
+def posting_wait(now=None):
+    """(seconds to wait, reason) before the next upload may start; (0, None) = go."""
+    now = now or time.time()
+    cfg = posting_cfg()
+    minute = datetime.fromtimestamp(now, CET).hour * 60 + datetime.fromtimestamp(now, CET).minute
+    slot, win = current_slot(cfg, now)
+    if not win and cfg.get("window"):
+        win = tuple(_hm(x) for x in cfg["window"].split("-"))
+    if win and not in_window(win, minute):
+        _jit["at"] = None
+        return 60, (f"outside today's test slot {slot}" if slot else f"outside posting window {cfg['window']}")
+    if _jit["at"] is None:
+        _jit["at"] = now + random.uniform(0, float(cfg.get("jitter_min", 0)) * 60)
+    if now < _jit["at"]:
+        return _jit["at"] - now, f"random delay until {datetime.fromtimestamp(_jit['at'], CET):%H:%M}"
+    return 0, None
+
+
 def pick(rows, a):
     """Newest ready clip, but avoid a run of more than --max-streak uploads from one streamer.
     If only that streamer has clips ready, post it anyway after twice the gap."""
     ready = [c for c, good in rows if good]
+    # 24 Nov: live clips first (time-sensitive); VOD backlog only inside the window's VOD budget
+    w = window() if getattr(a, "launch", False) else None
+    vod_ok = w is None or "vod" not in w or vod_posts_in_window(w) < w["vod"]
+    last, n = streak()
+    ready = [c for c in ready if not is_vod(c)] + [c for c in ready if is_vod(c) and vod_ok
+                                                   and not (streamer_of(c) == last and n >= 2)]
     if not ready:
         return None, 0
-    last, n = streak()
     if a.max_streak and n >= a.max_streak:
         other = [c for c in ready if streamer_of(c) != last]
         if other:
@@ -589,6 +810,23 @@ def drain(yt, a):
             if a.cmd == "watch":
                 break  # the watch loop comes back
             time.sleep(wait)
+        if not a.dry_run:
+            pw, why = posting_wait()
+            if pw > 0:
+                if a.cmd == "watch":
+                    if why != getattr(drain, "_last_why", None):
+                        log(f"⏳ {why}")
+                        drain._last_why = why
+                    break
+                if not a.wait:
+                    log(f"⏳ {why}; rerun later or add --wait")
+                    break
+                time.sleep(pw)
+        read_jsonl(POSTED)
+        if CORRUPT.get(POSTED):
+            log(f"🛑 not posting: {POSTED} has {CORRUPT[POSTED]} unreadable line(s), so it may not know what is "
+                f"already live. Fix or remove them (copies in {POSTED}.bad), then the watcher carries on.")
+            return -1
         done.add(c["file"])
         try:
             th = post_one(yt, c, e)
@@ -598,6 +836,8 @@ def drain(yt, a):
             if "quotaExceeded" in msg or "uploadLimitExceeded" in msg:
                 log("YouTube quota/upload limit hit — pausing until it resets (midnight Pacific = 09:00 CET).")
                 return -1
+            continue
+        if th is False:  # refused by the rights gate at posting time: nothing uploaded
             continue
         if th and str(th).startswith("error 403"):
             a.no_thumb = True  # don't burn calls on every clip
@@ -636,6 +876,10 @@ def cmd_status(a):
           f"{datetime.fromtimestamp(quota_day_start() + 86400, CET):%a %H:%M} CET)\n"
           f"auto   : {'on, min score ' + str(e.min_score) if e.auto else 'off (approved clips only)'}\n"
           f"streak : {n} in a row from {last or '–'} (max {a.max_streak})")
+    pc = posting_cfg()
+    slot, _ = current_slot(pc)
+    print(f"posting: window {pc.get('window') or 'any time'}, slot test {pc.get('slots') or 'off'}"
+          f"{' (today ' + slot + ')' if slot else ''}, jitter 0-{pc.get('jitter_min', 0)} min")
 
 
 def cmd_watch(a):

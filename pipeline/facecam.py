@@ -2,7 +2,7 @@
 
 .venv/bin/python pipeline/facecam.py VIDEO  ->  prints x,y,w,h (or 'none')
 """
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 import cv2
 import numpy as np
 
@@ -82,14 +82,75 @@ def minimap(r, W, H):
     return bool(r) and r[0] < 0.06 * W and r[1] >= 0.72 * H and r[2] <= 0.3 * W
 
 
-def find_cam(video, t0=0.0, t1=None):
-    r, W, H = _find_cam(video, t0, t1)
+def find_cam(video, t0=0.0, t1=None, near=None):
+    r, W, H = _find_cam(video, t0, t1, near)
     if r and W and minimap(r, W, H):
         return None  # never crop a minimap as the "face"
     return r
 
 
-def _find_cam(video, t0=0.0, t1=None):
+# ---------------------------------------------------------------- the channel's own cam spot ("home")
+# 24 Nov, kaicenat 205515 (KAI VS SPEED co-stream): Kai's screen showed his own cam bottom-left AND a Speed
+# picture-in-picture (Speed's cam + game) top-right. Speed's face was detected in more frames, both halves of the
+# sample agreed, so it was "confirmed", replaced Kai's box and every Kai clip that night showed Speed's face under a
+# Kai title. Now the face cluster nearest the channel's usual cam spot wins whenever it is still on screen in enough
+# frames; a face elsewhere only takes over when the home spot has no face (real layout change, or the owner is away).
+HOME_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", "live", "cam_home.json")
+HOME_KEEP = 40
+
+
+def _homes():
+    try:
+        return json.load(open(HOME_FILE))
+    except Exception:
+        return {}
+
+
+def home(streamer):
+    """(cx, cy) of the channel's usual facecam: the centre of the biggest cluster of its confirmed boxes, or None."""
+    h = _homes().get((streamer or "").lower()) or []
+    pts = [(r[0] + r[2] / 2, r[1] + r[3] / 2) for r in h if len(r) >= 4]
+    if len(pts) < 2:
+        return None
+    near = lambda a, b: abs(a[0] - b[0]) < 250 and abs(a[1] - b[1]) < 200
+    best = max(pts, key=lambda a: sum(near(a, b) for b in pts))
+    cl = [b for b in pts if near(best, b)]
+    return float(np.median([c[0] for c in cl])), float(np.median([c[1] for c in cl]))
+
+
+def note_home(streamer, rect):
+    """Record a confirmed cam box for the channel (only confirmed boxes; the last HOME_KEEP are kept)."""
+    if not streamer or not rect:
+        return
+    try:
+        d = _homes()
+        k = streamer.lower()
+        d[k] = (d.get(k) or [])[-(HOME_KEEP - 1):] + [[int(v) for v in rect[:4]] + [int(time.time())]]
+        tmp = HOME_FILE + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, HOME_FILE)
+    except Exception:
+        pass
+
+
+def seed_homes(log_glob):
+    """One-off: fill cam_home.json from live logs' '[ch] facecam: (x, y, w, h) (confirmed)' lines."""
+    import glob as _g
+    d = _homes()
+    pat = re.compile(r"\[([\w:.-]+)\] facecam: \((\d+), (\d+), (\d+), (\d+)\) \(confirmed\)")
+    seen = {}
+    for p in sorted(_g.glob(log_glob), key=os.path.getmtime):
+        for ln in open(p, encoding="utf-8", errors="replace"):
+            m = pat.search(ln)
+            if m:
+                seen.setdefault(m.group(1).lower(), []).append([int(v) for v in m.groups()[1:]] + [0])
+    for k, v in seen.items():
+        d[k] = (v + (d.get(k) or []))[-HOME_KEEP:]
+    json.dump(d, open(HOME_FILE, "w"))
+    return {k: len(v) for k, v in d.items()}
+
+
+def _find_cam(video, t0=0.0, t1=None, near=None):
     hits, size = [], None
     imgs = list(frames(video, n=16, t0=t0, t1=t1))
     fallback = find_panel(imgs)[0] if imgs else None  # used only if no face is found
@@ -104,9 +165,16 @@ def _find_cam(video, t0=0.0, t1=None):
     if not hits or size is None:
         return fallback, W, H
     # the facecam face is the cluster that shows up in most frames (game faces move around)
-    best = max(hits, key=lambda a: sum(1 for b in hits if abs(a[0] - b[0]) < a[2] * 0.5 and abs(a[1] - b[1]) < a[2] * 0.5))
+    sup = {a: sum(1 for b in hits if abs(a[0] - b[0]) < a[2] * 0.5 and abs(a[1] - b[1]) < a[2] * 0.5) for a in hits}
+    need = max(3, int(0.18 * len(imgs)))
+    best = max(hits, key=sup.get)
+    if near:  # a guest / co-streamer PIP must not beat the owner's own cam while that is still on screen
+        home_side = [a for a in hits if sup[a] >= need and abs(a[0] - near[0]) < 0.2 * size[0]
+                     and abs(a[1] - near[1]) < 0.25 * size[1]]
+        if home_side:
+            best = max(home_side, key=sup.get)
     cl = [b for b in hits if abs(best[0] - b[0]) < best[2] * 0.5 and abs(best[1] - b[1]) < best[2] * 0.5]
-    if len(cl) < max(3, int(0.18 * len(imgs))):  # xQc looks down a lot: 3 of 12 frames was a real face, not noise
+    if len(cl) < need:  # xQc looks down a lot: 3 of 12 frames was a real face, not noise
         return fallback, W, H
     cx, cy, fw = (float(np.median([c[i] for c in cl])) for i in range(3))
     w, h = fw * 2.4, fw * 1.95  # head + shoulders, roughly the 9:8 bottom half of the split
@@ -192,6 +260,34 @@ def face_frames(imgs, box, margin=0.15):
         fs = faces_2x(img, (x - mx, y - my, w + 2 * mx, h + 2 * my))
         hits += any(x <= cx < x + w and y <= cy < y + h for cx, cy, _ in fs)
     return hits
+
+
+def region_cam(imgs, reg):
+    """The face that stays put inside reg (x, y, w, h) at 2x. -> (head box, frames with it) or (None, 0)."""
+    H, W = imgs[0].shape[:2]
+    per = [faces_2x(img, reg) for img in imgs]
+    hits = [(i, f) for i, fs in enumerate(per) for f in fs]
+    if not hits:
+        return None, 0
+    near = lambda a, b: abs(a[0] - b[0]) < a[2] * 0.6 and abs(a[1] - b[1]) < a[2] * 0.6
+    anchor = max((f for _, f in hits), key=lambda a: len({i for i, b in hits if near(a, b)}))
+    cl = [(i, b) for i, b in hits if near(anchor, b)]
+    cx, cy, fw = (float(np.median([b[k] for _, b in cl])) for k in range(3))
+    return head_box(cx, cy, fw, W, H), len({i for i, _ in cl})
+
+
+def home_cam(imgs, streamer):
+    """Search around the channel's usual cam spot (home) at 2x. -> (head box, frames) or (None, 0)."""
+    hm = home(streamer)
+    if not imgs or not hm:
+        return None, 0
+    H, W = imgs[0].shape[:2]
+    return region_cam(imgs, (int(hm[0] - 0.2 * W), int(hm[1] - 0.25 * H), int(0.4 * W), int(0.5 * H)))
+
+
+def at_home(r, streamer, W, H):
+    hm = home(streamer)
+    return bool(hm and r) and abs(r[0] + r[2] / 2 - hm[0]) < 0.2 * W and abs(r[1] + r[3] / 2 - hm[1]) < 0.25 * H
 
 
 def corner_cam(imgs, need):
@@ -323,7 +419,12 @@ def check_cam(video, t0=0.0, t1=None, cam=None, streamer="", n=8, need=4):
             cands.append((h, 3 if top and mid(top[2]) else 0, box, f"corner {corner}"))
     if not cands:
         return best
-    h, _, r, how = max(cands)
+    # 24 Nov (KAI VS SPEED): the channel's usual cam spot beats a co-streamer PIP that has more face hits
+    if not any(at_home(c[2], streamer, W, H) for c in cands):
+        hb, hh = home_cam(imgs, streamer)
+        if hb:
+            cands.append((hh, 4, hb, "home spot"))
+    h, _, r, how = max(cands, key=lambda c: (c[0] >= need and at_home(c[2], streamer, W, H), c[0], c[1]))
     if h >= need:
         try:  # fix 4: the whole cam panel, not just the face
             r2 = widen(grow_to_panel(imgs, r)[0], W, H)
@@ -339,6 +440,9 @@ def check_cam(video, t0=0.0, t1=None, cam=None, streamer="", n=8, need=4):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--seed-home":  # facecam.py --seed-home 'output/live/logs/*.log'
+        print(seed_homes(sys.argv[2]))
+        sys.exit(0)
     if len(sys.argv) > 2 and sys.argv[1] == "--check":  # facecam.py --check VIDEO [STREAMER] [T0 T1]
         v = sys.argv[2]
         s = sys.argv[3] if len(sys.argv) > 3 else ""

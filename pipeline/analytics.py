@@ -19,6 +19,8 @@ transcripts, and latest.json is the last full result.
 """
 import glob, importlib.util, json, os, re, sys, time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+CET = ZoneInfo("Europe/Berlin")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -432,6 +434,51 @@ def refresh_yt_stats(P, lock):
 
 # ---------------------------------------------------------------- clips
 
+# Review-gate failure causes for the 📊 "Why the review gate failed clips" box (20 Nov: 228 of ~400 fails were "other",
+# because only reasons starting with a CODE: were named). Order: the reviewer's own CODE -> learn.py's rejection
+# classes (same classes the rule learner uses) -> the extra patterns below -> "other".
+_LEARN_LABEL = {"nsfw": "NSFW", "layout": "LAYOUT", "incoherent_scenes": "INCOHERENT", "no_gameplay": "GAMEPLAY",
+                "title_mismatch": "title claims what isn't shown", "no_payoff": "ends before payoff / no setup",
+                "menu_screen": "menu / loading screen", "garbled_text": "garbled captions", "translation": "bad translation",
+                "dark_night": "dark footage (no longer a fail)", "thumbnail": "thumbnail (no longer a fail)",
+                "spoiler": "spoiler"}
+_EXTRA = [
+    ("ends before payoff / no setup", r"end card|live now|ride.?off|driving away|right back|unfinished (fragment|question)"
+     r"|doesn.t end cleanly|ends? on (blurr?y|a blurred|the caption)|before the payoff completes"),
+    ("payoff not visible", r"not (clearly |cleanly )?(visible|shown|seen)|never (visibly|clearly)|falls between frames"
+     r"|isn.t cleanly shown|not visibly confirmed|does not land"),
+    ("title rule (GTA 6 / streamer name)", r"gta 6.{0,40}(mandatory|required|must)|(lacks|missing|without|no literal)"
+     r".{0,30}gta 6|streamer name|names streamer|unverifiable name"),
+    ("slur / banned speech", r"slur|n-word|nigg|self-harm|kill (him|her)self"),
+    ("blurred / washed-out frames", r"blur|washed|pink|underwater|black_s|black frame|black screen"),
+    ("not live gameplay / scene jump", r"real-world|bodycam|not (live )?gta 6 gameplay|continuity|jumping between|timeline"),
+    ("tags rule", r"hashtag|\btags?\b"),
+    ("body-focus framing", r"rear|leggings|body-focus"),
+]
+
+
+def fail_cause(v):
+    """One cause label for a reviewer's FAIL, or None when it is not a real fail (skipped to save a call, error)."""
+    reason = (v.get("reason") or "").strip() or " ; ".join(v.get("issues") or [])
+    if v.get("skipped") or v.get("error") or re.match(r"(not run|reviewer error)", reason, re.I):
+        return None
+    if not reason:
+        return "no reason logged"
+    m = re.match(r"^([A-Z]{4,}):", reason)
+    if m:
+        return m.group(1)
+    try:
+        sys.path.insert(0, HERE)
+        from learn import classify
+        k = next((c for c in classify(reason) if c != "other"), None)
+        if k:
+            return _LEARN_LABEL.get(k, k)
+    except Exception:
+        pass
+    low = reason.lower()
+    return next((lab for lab, pat in _EXTRA if re.search(pat, low)), "other")
+
+
 def all_clips():
     rows = {}
     for p in glob.glob(os.path.join(OUTPUT, "*", "clips.jsonl")):
@@ -451,10 +498,15 @@ def all_clips():
     posted = {}
     for acc_dir in [YTSTATE] + [d for d in glob.glob(os.path.join(YTSTATE, "*")) if os.path.isdir(d)]:
         acc = "en" if acc_dir == YTSTATE else os.path.basename(acc_dir)
-        for p in jl(os.path.join(acc_dir, "posted.jsonl")):
+        seen = set()
+        for p in reversed(jl(os.path.join(acc_dir, "posted.jsonl"))):  # latest record per video wins
+            # 24 Nov: publish.py logs each upload twice (uploaded + "done"); counting both doubled every view total
+            if p.get("video_id") in seen:
+                continue
+            seen.add(p.get("video_id"))
             base = re.sub(r"\.de\.mp4$", ".mp4", p.get("file", ""))
             posted.setdefault(base, []).append({"acc": acc, "id": p.get("video_id"), "url": p.get("url"),
-                                                "at": p.get("at"), "title": p.get("title")})
+                                                "at": p.get("at"), "title": p.get("title"), "slot": p.get("slot")})
     approved = set(lines(os.path.join(YTSTATE, "approved.txt")))
     for d in glob.glob(os.path.join(YTSTATE, "*", "approved.txt")):
         approved |= set(lines(d))
@@ -473,9 +525,13 @@ def all_clips():
             v = rv.get("verdicts", {})
             r["review"] = {"passed": bool(rv.get("passed")), "votes": rv.get("votes"), "nsfw": bool(rv.get("nsfw")),
                            "secs": rv.get("secs"), "t": rv.get("ts"),
-                           "who": {k: {"pass": x.get("pass"), "model": x.get("model"), "reason": x.get("reason")}
+                           "who": {k: {"pass": x.get("pass"), "model": x.get("model"), "reason": x.get("reason"),
+                                       "cause": fail_cause(x) if x.get("pass") is False else None}
                                    for k, x in v.items()},
-                           "tech": rv.get("tech")}
+                           "tech": rv.get("tech"),
+                           # 20 Nov audit: severity policy (policy.py) - disposition + counts by severity
+                           "disposition": rv.get("disposition") or ("approve" if rv.get("passed") else "reject"),
+                           "policy": {k: (rv.get("policy") or {}).get(k) for k in ("reason", "score", "counts")}}
         ps = posted.get(f, [])
         for p in ps:
             p.update({k: yt.get(p["id"], {}).get(k) for k in ("views", "likes", "comments", "privacy")})
@@ -484,6 +540,17 @@ def all_clips():
         r["approved"] = f in approved
         r["hidden"] = f in hidden
         r["latency"] = round(r["ready"] - r["moment"]) if r.get("ready") and r.get("moment") else None
+        try:  # 23 Nov (from Clippy): context-gate kind + sub-scores and the cold-open tease, for the quality tables
+            dj = json.load(open(os.path.splitext(f)[0] + ".decision.json"))
+        except (OSError, ValueError):
+            dj = {}
+        g = dj.get("gate") or {}
+        r["kind"] = g.get("kind")
+        r["legible"] = g.get("legible")
+        r["teased"] = bool((dj.get("final") or {}).get("tease")) if dj.get("final") else None
+        first = min((p for p in ps if p.get("at")), key=lambda p: p["at"], default=None)
+        r["post_hour"] = datetime.fromtimestamp(first["at"], CET).hour if first else None
+        r["slot"] = first.get("slot") if first else None
     return list(rows.values()), yt
 
 
@@ -837,12 +904,22 @@ def collect():
                     bucket([c for c in clips if c.get("type") == t], lambda c: 1, [0], [t])],
         "by_src": [dict(b, label=s) for s in sorted({c["src"] for c in clips}) for b in
                    bucket([c for c in clips if c["src"] == s], lambda c: 1, [0], [s])],
+        # 23 Nov, borrowed from Clippy insights: which kinds of moment / hooks / posting times earn views
+        "by_kind": [dict(b, label=k) for k in sorted({c["kind"] for c in clips if c.get("kind")}) for b in
+                    bucket([c for c in clips if c.get("kind") == k], lambda c: 1, [0], [k])],
+        "by_legible": bucket(clips, lambda c: c.get("legible"), [0, 4, 7], ["0-3", "4-6", "7-10"]),
+        "by_tease": [dict(b, label=lab) for v, lab in ((True, "cold-open tease"), (False, "no tease")) for b in
+                     bucket([c for c in clips if c.get("teased") is v], lambda c: 1, [0], [lab])],
+        "by_post_hour_cet": bucket([c for c in clips if c.get("post_hour") is not None], lambda c: c["post_hour"],
+                                   [0, 6, 12, 18], ["00-05", "06-11", "12-17", "18-23"]),
+        "by_slot": [dict(b, label=sl) for sl in sorted({c["slot"] for c in clips if c.get("slot")}) for b in
+                    bucket([c for c in clips if c.get("slot") == sl], lambda c: 1, [0], [sl])],
     }
     reasons = {}
     for c in clips:
         for who, v in (c.get("review") or {}).get("who", {}).items():
-            if v.get("pass") is False:
-                r = (v.get("reason") or "").split(":")[0] if re.match(r"^[A-Z]{4,}:", v.get("reason") or "") else "other"
+            r = v.get("cause") if v.get("pass") is False else None
+            if r:  # None = not a real fail (reviewer skipped to save a paid call, or errored)
                 reasons.setdefault(who, {}).setdefault(r, 0)
                 reasons[who][r] += 1
 

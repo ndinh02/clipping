@@ -62,7 +62,9 @@ def frames(src, start, lo, hi, moment, tmp, even=False):
     """15 frames tiled 5x3 + their times: 4 for the setup, 11 dense around the beat (moment-5 .. moment+12), so the
     impact itself is on the sheet (10 frames missed impacts "between sampled frames", 18-19 Nov). None if ffmpeg fails."""
     a, b = max(lo, moment - 5), min(hi, moment + 12)
-    ts = [lo + (a - lo) * (i + 0.5) / 4 for i in range(4)] + [a + (b - a) * i / 10 for i in range(11)]
+    ts = [lo + (a - lo) * (i + 0.5) / 4 for i in range(4)] + [a + (b - a) * i / 7 for i in range(8)]
+    ts += [b + (hi - b) * (i + 1) / 3 for i in range(3)] if hi > b + 3 else [a + (b - a) * (i + 0.5) / 7 for i in range(3)]
+    ts = sorted(ts)  # 20 Nov: 4 setup + 8 dense around the beat + 3 for the aftermath (late payoff / reaction)
     if even:  # second look: 15 frames evenly over [lo, hi]
         ts = [lo + (hi - lo) * i / 14 for i in range(15)]
     out = os.path.join(tmp, "moment_sheet.jpg")
@@ -104,13 +106,13 @@ def _claude(prompt, cwd, timeout=150):
 def understand(src, start, length, words, chat, spike, moment, streamer, tmp, context="", rules="", category=""):
     """The brief dict (see module doc). Never raises: on model failure returns {"verdict": "CLIP", "error": ...} so a
     model outage falls back to the old flow (the review gate after it is fail-closed anyway)."""
-    lo, hi = max(0.0, moment - 40), min(length, moment + 25)  # +25: payoffs landed past +18 ("window edge")
+    lo, hi = max(0.0, moment - 40), min(length, moment + 60)  # 20 Nov: candidates reach far past the spike
     sheet, ts = frames(src, start, lo, hi, moment, tmp)
     tr = " ".join(f"[{w['s']:.0f}s] {w['w']}" if i % 6 == 0 else w["w"] for i, w in enumerate(words))[:4000]
     ch = " | ".join(f"[{m[0]:.0f}s] {m[3]}" for m in chat)[-2200:]
     look = (f"Use the Read tool to look at {sheet}: 15 frames of the stream (full stream picture: gameplay or scene + facecam), "
-            f"left->right, top row first, taken at seconds {', '.join(f'{t:.0f}' for t in ts)} (the last 11 are dense "
-            "around the beat). They are SAMPLES: a crash or hit can fall between two frames; if the frames before/after "
+            f"left->right, top row first, taken at seconds {', '.join(f'{t:.0f}' for t in ts)} (dense "
+            "around the beat, the last ones show the aftermath). They are SAMPLES: a crash or hit can fall between two frames; if the frames before/after "
             "plus his words or chat clearly confirm it, count it as visible.\n" if sheet else
             "(no frames available: judge from transcript and chat only, and say visible=false unless the beat is said plainly)\n")
     prompt = (
@@ -138,13 +140,24 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         "- nsfw: true if ANY frame shows nudity, a strip club, pole/lap dance or a sex/bed scene\n"
         "- score: 0-10, how well this works as a standalone Short (7+ = clearly funny/wild and understandable; "
         "4-6 = meh; 0-3 = nothing happens)\n"
-        "- beat_at: the second (window clock) where the beat lands\n"
-        "- start/end: the best cut in window seconds: start where the setup begins (never mid-sentence), end right after "
-        "the payoff + reaction on a finished sentence; 15-45 s\n"
+        "- beat_at: the second (window clock) where the beat lands: the FIRST frame of contact/impact/hit/scream, "
+        "not the approach and not the aftermath (the hook tease ends right before it)\n"
+        "- payoff_pts, stakes, legible, surprise: 0-10 each. payoff_pts = how big and clear the on-screen/spoken event "
+        "is; stakes = what he risks or loses, a first time, a mistake he caused; legible = a stranger gets what happened "
+        "in 3 s with the sound OFF (10) vs needs audio/lore (0); surprise = unexpected/weird (10) vs routine (0)\n"
+        "- kind: one of crash_fail, stunt, weird_world, rage, scare, roast_take, story, first_time, action, cutscene, "
+        "talk, idle\n"
+        "- cutscene: true if the beat happens inside a scripted story cutscene/dialogue; streamer_caused: true if HE "
+        "caused the chaos (his input, his mistake, him shooting mid-scene)\n"
+        "- start/end: the best cut in window seconds: start where the setup begins (never mid-sentence), end after "
+        "the payoff AND the full reaction on a finished sentence (if a second payoff or a replay follows, include it); "
+        "20-120 s, longer is fine when the story needs it\n"
         "- verdict: CLIP or SKIP, reason: one sentence\n"
         "Reply with ONLY this JSON:\n"
         '{"setup": "...", "beat": "...", "why": "...", "chat_about": "...", "visible": true, "menus": false, '
-        '"nsfw": false, "score": 0, "beat_at": 0, "start": 0, "end": 0, "verdict": "CLIP|SKIP", "reason": "..."}')
+        '"nsfw": false, "score": 0, "beat_at": 0, "payoff_pts": 0, "stakes": 0, "legible": 0, "surprise": 0, '
+        '"kind": "...", "cutscene": false, "streamer_caused": false, "start": 0, "end": 0, "verdict": "CLIP|SKIP", '
+        '"reason": "..."}')
     t0 = time.time()
     try:
         try:
@@ -169,7 +182,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         bt = float(d.get("beat_at") or -1)
     except (TypeError, ValueError):
         bt = -1
-    if (d.get("skip") and MIN_SCORE - 2 <= d["score"] < MIN_SCORE and 0 <= bt <= length and sheet
+    if (d.get("skip") and hard_min() - 2 <= d["score"] < hard_min() and 0 <= bt <= length and sheet
             and not d.get("nsfw") and not d.get("menus") and "text-only" not in how):
         s2, ts2 = frames(src, start, max(0.0, bt - 4), min(length, bt + 7), bt, tmp, even=True)
         if s2:
@@ -190,27 +203,70 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
     return d
 
 
+SUBSCORES = ("payoff_pts", "stakes", "legible", "surprise")
+KINDS = ("crash_fail", "stunt", "weird_world", "rage", "scare", "roast_take", "story", "first_time", "action",
+         "cutscene", "talk", "idle")
+CUTSCENE_CAP = 6.0  # 0-10 scale; still renders (hard_min 4), but ranks below real gameplay beats.
+# 25 Nov compliance audit: the cap is ranking only. A cutscene beat he did not cause is also a MANUAL HOLD: the
+# decision record's gate.cutscene makes review.py hold it and every publisher refuse it until the owner clears it
+# (rights.py content_holds / clear). Rockstar targets isolated cutscenes, plot dialogue and endings (RULES.md §6).
+
+
+def hard_min():
+    """Lowest editor score that still renders (config moment.hard_min, env MOMENT_MIN overrides)."""
+    if os.environ.get("MOMENT_MIN"):
+        return float(os.environ["MOMENT_MIN"])
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return float(clipcfg.get("moment").get("hard_min", 4.0))
+    except Exception:
+        return 4.0
+
+
 def judge(d):
-    """Sets d["skip"] (a reason) when the brief is not good enough to render. Returns d."""
+    """RANKING + BOUNDARY HINT, not a binary gate (20 Nov audit). Sets d["skip"] only for HARD reasons: visible
+    nudity, a window that is mostly menus/loading, or 'nothing happens' (score below moment.hard_min). Everything the
+    old gate skipped for taste (vague why, beat not visible, editor said SKIP on a middling score) is a SOFT concern:
+    recorded in d["soft"], the clip still renders and the boundary selector / reviewers decide. Returns d."""
     try:
         d["score"] = float(d.get("score") or 0)
     except (TypeError, ValueError):
         d["score"] = 0.0
     d.pop("skip", None)
+    floor = hard_min()
+    # Borrowed from Clippy judge v2 (its owner's review of 79 clips, 21 Nov: 7/35 cutscenes vs 19/31 gameplay
+    # approved): a scripted cutscene strangers can't follow ranks at most CUTSCENE_CAP unless he caused the chaos.
+    if d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP:
+        d["score_raw"], d["score"] = d["score"], CUTSCENE_CAP
+        d.setdefault("notes", []).append(f"cutscene capped at {CUTSCENE_CAP:g}")
+    if d.get("cutscene") is True and d.get("streamer_caused") is not True:
+        d["hold"] = "cutscene"  # never auto-posted (rights.content_holds), whatever the score
+    for k in SUBSCORES:
+        try:
+            d[k] = max(0.0, min(10.0, float(d[k]))) if d.get(k) is not None else None
+        except (TypeError, ValueError):
+            d[k] = None
+    if d.get("kind") not in KINDS:
+        d["kind"] = None
     why = str(d.get("why") or "").strip().lower()
     vague = not why or why in ("none", "n/a", "-") or len(why) < 12
-    if str(d.get("verdict", "")).upper() != "CLIP":
-        d["skip"] = d.get("reason") or "editor said SKIP"
-    elif d.get("nsfw") is True:
+    soft = []
+    if d.get("nsfw") is True:
         d["skip"] = "NSFW in the frames"
     elif d.get("menus") is True:
         d["skip"] = "mostly menus/map/loading"
-    elif d.get("visible") is False and d["score"] < MIN_SCORE + 1:
-        d["skip"] = "the beat is neither visible nor said"
-    elif vague:
-        d["skip"] = "no concrete reason why it is funny"
-    elif d["score"] < MIN_SCORE:
-        d["skip"] = f"score {d['score']:.0f} < {MIN_SCORE:.0f}"
+    elif d["score"] < floor:
+        d["skip"] = f"nothing happens: score {d['score']:.0f} < {floor:.0f}" + (
+            f" ({d.get('reason')})" if d.get("reason") else "")
+    else:
+        if str(d.get("verdict", "")).upper() != "CLIP":
+            soft.append(f"editor leaned SKIP: {d.get('reason') or '-'}")
+        if d.get("visible") is False:
+            soft.append("beat not clearly visible or said in the sampled frames")
+        if vague:
+            soft.append("no concrete 'why' named")
+    d["soft"] = soft
     return d
 
 

@@ -31,6 +31,7 @@ END_CARD = 2.3
 LABEL_Y = [960, 1000, 1290, 1390, 1500, 1690, 1800]  # render_seam caption label rows (all layouts)
 GAME_ROWS = (556, 1250)  # sharp gameplay band of the "game" layout, above the serif emphasis word (y 1340) + label (1390)
 SPLIT_END = 900          # gameplay half of the "split" layout, minus the seam label
+STACK_ROWS = (1040, 1920)  # v7 "stack" (kailive): streamer top, gameplay bottom; skip the boxed word on the seam (~900-1020)
 UI_TOP = 1600            # Shorts title/buttons cover everything below this
 SAFE_X = (54, W - 54)
 FILLER = re.compile(r"[.!]?\s*(WATCH THIS( ONE)?|WAIT FOR IT|NO WAY)[.!]*$")
@@ -58,6 +59,47 @@ def z(x):
     return (x - x.mean()) / (x.std() + 1e-6)
 
 
+def is_stack_clip(f, y, skin):
+    """v7 kailive stack? -> [(start, end)] stack intervals on the clip clock, or None. kit.json's shots are
+    authoritative (a short blackchat/punch shot can sit between stacks); else seam at y=960 + face above it."""
+    base, shots = os.path.splitext(f)[0], None
+    try:  # review.json shots are on the posted clock; kit.json's are before the prepended tease
+        shots = json.load(open(base + ".review.json")).get("shots")
+    except Exception:
+        pass
+    try:
+        if not shots:
+            kit = json.load(open(base + ".kit/kit.json"))
+            off = (kit.get("tease") or {}).get("len", 0.0)
+            shots = [(a + off, b + off, k) for a, b, k in kit.get("shots") or []]
+        if shots:
+            iv = [(float(a), float(b)) for a, b, k in shots if k == "stack"]
+            tot = max(float(sh[1]) for sh in shots)
+            return iv if sum(b - a for a, b in iv) >= 0.6 * tot else None
+    except Exception:
+        pass
+    vd = np.abs(np.diff(y, axis=1)).mean(2)
+    vd = vd / (np.median(vd, 1, keepdims=True) + 0.5)
+    seam = (vd[:, 93:98].max(1) > 4).mean()
+    if seam < 0.6:
+        return None
+    # face above the seam on most sampled frames (skin tone alone misreads sunny/desert gameplay as skin)
+    import cv2
+    sys.path.insert(0, HERE)
+    try:
+        from facecam import faces_2x
+    except Exception:
+        return None
+    d, hits = duration(f), 0
+    for k in range(5):
+        raw = run(["ffmpeg", "-v", "error", "-ss", f"{d * (k + 1) / 6:.2f}", "-i", f, "-frames:v", "1", "-vf",
+                   "scale=540:960", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]).stdout
+        if len(raw) == 540 * 960 * 3:
+            img = np.frombuffer(raw, np.uint8).reshape(960, 540, 3)
+            hits += bool(faces_2x(img, (0, 0, 540, 480))) and not faces_2x(img, (0, 500, 540, 460))
+    return [(0.0, 1e9)] if hits >= 3 else None
+
+
 def analyse(f, n):
     """-> [(t, kind, (row0, row1))...] up to n ranked frames, banner_h. kind: game | split | full."""
     dur = duration(f)
@@ -76,6 +118,25 @@ def analyse(f, n):
     cb, cr = 128 - 0.169 * r - 0.331 * g + 0.5 * b, 128 + 0.5 * r - 0.419 * g - 0.081 * b
     skin = (cb > 77) & (cb < 127) & (cr > 136) & (cr < 173) & (y > 60)
     grad = np.abs(np.diff(y, axis=2)).mean(2)  # per-row horizontal detail (blurred fill ~1-2, footage 4+)
+
+    # 24 Nov (owner: "covers badly cut"): the v7 stack puts the FACE on top and gameplay below the seam. The old split
+    # logic read the streamer's white shirt as a pinned banner and zoomed rows 628-900 (his chest) into the hero.
+    stack = is_stack_clip(f, y, skin)
+    if stack:
+        sd = grad[:, STACK_ROWS[0] // 10:]
+        rg, yb = r - g, 0.5 * (r + g) - b
+        s0 = STACK_ROWS[0] // 10
+        colour = np.sqrt(rg[:, s0:].std((1, 2)) ** 2 + yb[:, s0:].std((1, 2)) ** 2)
+        score = 0.6 * z(rms) + z(np.log(sd.mean(1) + 1)) + 0.8 * z(colour) - 3.0 * (y[:, s0:].mean((1, 2)) < 30)
+        ok = (t >= 0.4) & (t <= dur - END_CARD) & np.array([any(a + 0.3 <= x <= b - 0.3 for a, b in stack) for x in t])
+        score[~ok] = -1e9
+        picks = []
+        for i in np.argsort(-score):
+            if score[i] < -1e8 or len(picks) >= n:
+                break
+            if all(abs(t[i] - t[j]) >= 2.5 for j in picks):
+                picks.append(i)
+        return [(float(t[i]), "stack", STACK_ROWS) for i in picks or [int(len(t) / 3)]], 0
 
     white = (np.median(y, 0)[:60, 10:-10] > 200).mean(1)
     rows = [i for i in range(60) if white[i] > 0.25]
@@ -150,6 +211,8 @@ def labels(f, t):
 def clean_title(s):
     s = re.sub(r"[^\w\s'?!.,&$#%-]", "", s, flags=re.UNICODE)  # emoji / symbols Impact can't draw
     s = re.sub(r"\s+", " ", s).strip().upper()
+    from profanity import clean_text  # 24 Nov: 'FUCK' on the cover -> age restriction; masked AFTER the symbol strip
+    s = clean_text(s)
     return FILLER.sub("", s).strip(" .") or s
 
 
@@ -311,7 +374,7 @@ def render(f, t, kind, rows, banner_h, title, streamer, out, tmp):
         res = measure(out, back, L, streamer)
         if res["min_contrast"] >= 4.5:
             break
-    lab_left = [Y for Y in labels(f, t) if rows[0] <= Y <= rows[1] and Y not in blur]
+    lab_left = [] if kind == "stack" else [Y for Y in labels(f, t) if rows[0] <= Y <= rows[1] and Y not in blur]
     res.update(frame=round(t, 2), kind=kind, source_rows=list(rows), banner_cropped=banner_h, scrim_alpha=alpha,
                labels_in_hero=lab_left, labels_blurred=blur)
     ok_c = res["min_contrast"] >= 4.5 and res.get("pill_contrast", 99) >= 4.5
@@ -414,7 +477,7 @@ def main():
             streamer = a.streamer if a.streamer is not None else streamer
             ranked, banner_h = analyse(f, 12 + a.alts)
             # a caption label inside a gameplay hero means the layout guess was wrong: take the next frame
-            picks = [c for c in ranked if c[1] == "full" or not [Y for Y in labels(f, c[0]) if c[2][0] <= Y <= c[2][1]]]
+            picks = [c for c in ranked if c[1] in ("full", "stack") or not [Y for Y in labels(f, c[0]) if c[2][0] <= Y <= c[2][1]]]
             payoff = None
             try:  # the beat on the clip clock (render_seam writes pm + the red-flash beats into CLIP.review.json)
                 rj = json.load(open(base + ".review.json"))
@@ -426,7 +489,7 @@ def main():
             if payoff is not None and not any(payoff - 0.5 <= c[0] <= payoff + 4.0 for c in picks):
                 tp = min(payoff + 1.0, duration(f) - END_CARD - 0.2)  # the reaction right after the beat
                 if tp > 0.4:
-                    picks = picks + [(tp, "full", (banner_h + 8, 1320))]
+                    picks = picks + ([(tp, "stack", STACK_ROWS)] if ranked[0][1] == "stack" else [(tp, "full", (banner_h + 8, 1320))])
             picks, notes = vet(f, picks, payoff)
             print(f"{os.path.basename(f)}: frame vet ({'payoff %.1fs' % payoff if payoff is not None else 'no payoff time'}): "
                   + "; ".join(notes))

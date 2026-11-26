@@ -1,0 +1,461 @@
+{
+ "_help": "Default-deny rights gate (pipeline/rights.py). A clip is posted/submitted only when a valid record below matches its streamer + platform + today + territory + game. Add a record only with real evidence (licence, campaign page/brief, written permission). basis: licence | campaign | accepted_risk. accepted_risk = an owner decision to post WITHOUT permission; it only counts while allow_accepted_risk is true and never for content_rewards. Check with: .venv/bin/python pipeline/rights.py status",
+ "version": 1,
+ "enforce": true,
+ "territory": "DE",
+ "allow_accepted_risk": true,
+ "monetized_platforms": [
+  "youtube",
+  "tiktok",
+  "instagram",
+  "content_rewards"
+ ],
+ "_example_record": {
+  "id": "cr-kaicenat-gta6-2026-11",
+  "streamer": "kaicenat",
+  "basis": "campaign",
+  "campaign_id": "1d2bcb00-c904-415f-aa82-f95b96baad86",
+  "evidence": "https://contentrewards.com/c/campaigns/1d2bcb00-c904-415f-aa82-f95b96baad86 (brief saved as docs/rights/kaicenat-brief.pdf)",
+  "valid_from": "2026-11-01",
+  "valid_until": "2026-11-30",
+  "platforms": [
+   "youtube",
+   "tiktok",
+   "instagram",
+   "content_rewards"
+  ],
+  "territories": [
+   "*"
+  ],
+  "commercial": true,
+  "disclosure": {
+   "ad": true,
+   "hashtags": [],
+   "cta": ""
+  },
+  "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+  "games_denied": "",
+  "approver": "owner name",
+  "reviewed_at": "2026-11-25"
+ },
+ "records": [
+  {
+   "id": "risk-ludwig-2026-11",
+   "streamer": "ludwig",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-kaicenat-2026-11",
+   "streamer": "kaicenat",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-xqc-2026-11",
+   "streamer": "xqc",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-zerkaa-2026-11",
+   "streamer": "zerkaa",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-jynxzi-2026-11",
+   "streamer": "jynxzi",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-jasontheween-2026-11",
+   "streamer": "jasontheween",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-darkviperau-2026-11",
+   "streamer": "darkviperau",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-typicalgamer-2026-11",
+   "streamer": "typicalgamer",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-caseoh_-2026-11",
+   "streamer": "caseoh_",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-ohnepixel-2026-11",
+   "streamer": "ohnepixel",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-cohhcarnage-2026-11",
+   "streamer": "cohhcarnage",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-ishowspeed-2026-11",
+   "streamer": "ishowspeed",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-theburntpeanut-2026-11",
+   "streamer": "theburntpeanut",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-zackrawrr-2026-11",
+   "streamer": "zackrawrr",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-tfue-2026-11",
+   "streamer": "tfue",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-quin69-2026-11",
+   "streamer": "quin69",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-angryginge13-2026-11",
+   "streamer": "angryginge13",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-lacy-2026-11",
+   "streamer": "lacy",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  },
+  {
+   "id": "risk-nickmercs-2026-11",
+   "streamer": "nickmercs",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 25 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8).",
+   "valid_from": "2026-11-25",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-25"
+  }
+ ]
+}

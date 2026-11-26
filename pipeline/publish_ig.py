@@ -8,11 +8,13 @@
   .venv/bin/python pipeline/publish_ig.py watch          # loop forever (launch.sh service "instagram")
   .venv/bin/python pipeline/publish_ig.py run --dry-run  # show what would be posted, no sign-in, no upload
 
-What gets posted: clips the YouTube account (--follow, default en) has already published PUBLIC. Those already passed
+What gets posted: clips the YouTube account (--follow, default en) has already published PUBLIC; when those run out,
+also clips approved / review-passed for YouTube that are waiting on its daily cap (--no-overflow to turn off). Those already passed
 your approval / the 3-agent review gate, so Instagram never gets a clip YouTube didn't. Newest first, only clips
 YouTube posted in the last --max-age hours, never the same clip twice.
 Caption: CLIP.ig.txt from render_seam (CLIP.<lang>.ig.txt for a non-English --follow account), trimmed to Instagram's
 rules: max 5 hashtags (cap since Dec 2025), max 2200 characters.
+Story: each Reel is also posted as a Story (config instagram.story, --no-story; log output/instagram/stories.jsonl).
 Pacing: --gap minutes between posts (default 20) and --daily-max per rolling 24 h (default 20). Instagram's own API
 cap is 100 posts / 24 h; posting dozens of near-identical clips a day is what gets reach throttled, so stay well under.
 
@@ -221,8 +223,13 @@ def due(a):
     done = ig_posted()
     now = time.time()
     rows = []
+    try:  # repost.py: never put a second copy of a clip on Instagram
+        import repost
+        orig = repost.originals()
+    except Exception:
+        orig = {}
     for f, r in yt_posted(a.follow).items():
-        if f in done:
+        if f in done or orig.get(f) in done:
             continue
         if a.max_age and now - r["at"] > a.max_age * 3600:
             continue
@@ -235,7 +242,56 @@ def due(a):
         if getattr(a, "max_secs", 0) and video_secs(video) > a.max_secs:
             continue
         rows.append({**r, "video": video})
-    return sorted(rows, key=lambda r: r["at"], reverse=True)
+    rows = sorted(rows, key=lambda r: r["at"], reverse=True)
+    if getattr(a, "overflow", True):
+        seen = {r["file"] for r in rows}
+        rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
+    import rights  # clips without a valid Instagram rights record (or on manual hold) never block the queue head
+    return [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
+
+
+def _lines(p):
+    try:
+        return {ln.strip() for ln in open(p, encoding="utf-8")} - {""}
+    except OSError:
+        return set()
+
+
+def overflow(a, done, orig):
+    """24 Nov (owner: "Insta still needs more inputs, YouTube reached its max posts per day"): once YouTube's public
+    posts are used up, also take clips that are approved for YouTube (approved.txt) or passed the 3-agent review gate
+    but are still waiting on YouTube's daily cap. Never held / rejected / hidden clips. Newest first, within
+    --overflow-age hours of being made. When YouTube posts it later, Instagram already has it and skips it."""
+    yt_state = YT if a.follow == "en" else os.path.join(YT, a.follow)
+    ok = _lines(os.path.join(yt_state, "approved.txt"))
+    passed, held = set(), set()
+    for rv in read_jsonl(os.path.join(YT, "review.jsonl")):  # last verdict wins
+        f = rv.get("file")
+        if not f:
+            continue
+        (passed.add if rv.get("passed") else passed.discard)(f)
+    hidden = _lines(os.path.join(YT, "panel-hidden.txt"))
+    yt_done = set(yt_posted(a.follow))
+    now, out = time.time(), []
+    for f in ok | passed:
+        if f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f):
+            continue
+        if f.endswith("-phone.mp4") or re.search(r"\.[a-z]{2}\.mp4$", f):
+            continue
+        at = os.path.getmtime(f)
+        if a.overflow_age and now - at > a.overflow_age * 3600:
+            continue
+        if getattr(a, "max_secs", 0) and video_secs(f) > a.max_secs:
+            continue
+        title = ""
+        try:
+            m = re.search(r"^TITLE:\s*(.+)$", open(os.path.splitext(f)[0] + ".txt", encoding="utf-8").read(), re.M)
+            title = m.group(1).strip() if m else ""
+        except OSError:
+            pass
+        out.append({"file": f, "video": f, "at": at, "title": title, "src": "ig-first",
+                    "streamer": os.path.basename(os.path.dirname(f))})
+    return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
 def recent_posts(hours=24):
@@ -271,10 +327,13 @@ def with_cover(video):
     return out
 
 
-def upload_reel(s, video, caption):
+STORIES = os.path.join(STATE, "stories.jsonl")  # own file: posted.jsonl's last line per clip must stay the Reel's
+
+
+def upload_reel(s, video, caption, media_type="REELS"):
     import requests
-    c = api("POST", f"{s['ig_user_id']}/media", s["token"], media_type="REELS", upload_type="resumable",
-            caption=caption)
+    extra = {"caption": caption} if caption else {}
+    c = api("POST", f"{s['ig_user_id']}/media", s["token"], media_type=media_type, upload_type="resumable", **extra)
     cid = c["id"]
     size = os.path.getsize(video)
     try:
@@ -300,6 +359,14 @@ def upload_reel(s, video, caption):
 def post_one(r, a):
     cap = caption_for(r, lang_of(a.follow))
     rel = os.path.relpath(r["video"], ROOT)
+    import rights  # default-deny rights gate: a YouTube post is not an Instagram licence
+    rg = rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=not a.dry_run)
+    if not rg["ok"]:
+        log(f"⛔ not posting {rel}: {rg['reason']}")
+        return False
+    cap = rights.disclose(cap, rg, "instagram")[:MAX_CAPTION]
+    if rg.get("disclosure", {}).get("ad"):
+        log("💼 paid campaign clip: turn on 'Paid partnership' in the Instagram app (the API can't set it)")
     if a.dry_run:
         log(f"[dry-run] would post {rel}\n" + "\n".join("     | " + ln for ln in cap.splitlines()))
         return True
@@ -314,7 +381,37 @@ def post_one(r, a):
     append({**base, "event": "done", "media_id": mid, "video_id": mid, "url": link, "privacy": "public",
             "at": base["t"], "t": time.time()})
     log(f"✅ {link}")
+    if story_on() and not a.no_story:
+        post_story(s, r)
     return True
+
+
+def story_on():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return bool(clipcfg.get("instagram").get("story", True))
+    except Exception:
+        return True
+
+
+def post_story(s, r):
+    """Borrowed from Clippy (22 Nov): the same video as a Story, so followers see it in the tray as well as in Reels.
+    Plain video (no cover frame), Stories cap at 60 s. A failed Story never fails the Reel; it is only logged."""
+    rec = {"file": r["file"], "t": time.time()}
+    try:
+        if video_secs(r["video"]) > 60:
+            raise RuntimeError("longer than 60 s")
+        cid = upload_reel(s, r["video"], None, media_type="STORIES")
+        sid = api("POST", f"{s['ig_user_id']}/media_publish", s["token"], creation_id=cid)["id"]
+        rec.update(ok=True, media_id=sid)
+        log(f"   + Story {sid}")
+    except Exception as ex:
+        rec.update(ok=False, error=str(ex)[:200])
+        log(f"   ⚠️  Story skipped: {str(ex)[:160]}")
+    os.makedirs(STATE, exist_ok=True)
+    with open(STORIES, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
 
 
 def drain(a):
@@ -386,6 +483,10 @@ def main():
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
     ap.add_argument("--max-secs", type=float, default=42, help="skip clips longer than N s (this account's uploads fail above ~43 s; 0 = no limit)")
+    ap.add_argument("--no-overflow", dest="overflow", action="store_false",
+                    help="only mirror YouTube's public posts (default: also approved clips waiting on YouTube's cap)")
+    ap.add_argument("--overflow-age", type=float, default=36, help="overflow clips: made in the last N hours (0 = any)")
+    ap.add_argument("--no-story", action="store_true", help="don't also post each Reel as a Story")
     ap.add_argument("--no-cover", action="store_true", help="post the clip as is, without the big-text cover frame")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--clipboard", action="store_true", help="auth: take the new-app token from the clipboard, no prompts")

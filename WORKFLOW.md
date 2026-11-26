@@ -11,7 +11,7 @@ Deadline: **Thu 19 Nov 2026** (GTA 6 launch). All times are in **Germany time (C
 ```
 Ctrl-C once stops everything. Stops if preflight isn't READY (`FORCE=1` overrides). Skip parts with `NO_LIVE=1 / NO_POST=1 / NO_VOD=1`; choose channels with `POST_ACCOUNTS="en de"` (default: every account that is signed in). The start-live.sh settings (`MAX`, `MIN_SCORE`, `LANGS`, `NATIVE`, …) and a custom watchlist pass straight through. Logs: `output/live/logs/` (live-*, publish-<acct>-*, vod-*). VOD results: `output/vod/queue.done` / `queue.failed`.
 Posting is still gated: in `mode awake` only clips you approve go up; `mode sleep` auto-posts score ≥ 75.
-Not automated yet: TikTok/Instagram (researched only, post from the phone), Twitch VOD chat (needs TwitchDownloaderCLI in `tools/twitchdl/`; YouTube VODs work).
+Instagram and TikTok are automated (see *Instagram auto-posting* and *TikTok auto-sending* below). Not automated yet: Twitch VOD chat (needs TwitchDownloaderCLI in `tools/twitchdl/`; YouTube VODs work).
 
 ## 0. Launch-day runbook (live first, VOD in the background)
 **Today 18 Nov, 12:00 CET = NZ unlock.** xQc's title says "GTA 6 at 6AM EST" (12:00 CET); IShowSpeed's YouTube event shows "begins in 17 h" (≈02:00 CET Thu). Use today as the real dress rehearsal.
@@ -24,7 +24,7 @@ Not automated yet: TikTok/Instagram (researched only, post from the phone), Twit
    - **Tier B** (biggest English GTA 6 streams on 18 Nov): `xqc theburntpeanut typicalgamer lacy jasontheween darkviperau ohnepixel`
    - then `jynxzi zackrawrr plaqueboymax ludwig`. Ludwig is mainly for VOD catch-up now: few fan reposts, nobody searches "ludwig gta 6".
    - Every 2 min it records the **top 4 live** channels, **GTA 6 streams first** (category or title), then list order. Offline or non-GTA ones wait; a slot frees when a stream ends. No German slot: `NATIVE= ./start-live.sh`.
-   - On a chat spike the 51 s source is **cut immediately** (the buffer only holds 4 min), scored, and below 35 goes to `low/` without render. Renders run one at a time, **best score first**, ~75 s each; clip ready ≈ 90 s after the moment.
+   - A chat/audio spike is an **anchor**, not a cut (20 Nov audit): ~125 s after it, 70 s before + 125 s after are cut from the 4-min buffer, scored, and below 35 go to `low/` without render. Renders run one at a time, **best score first**; `boundary.py` then picks the real edges (see §2c). Clip ready ≈ 4–5 min after the moment (was ≈ 90 s; the post-roll wait is the price of not cutting the payoff off).
    - Crash → restarts after 10 s. Mac stays awake while it runs. Log: `output/live/logs/`.
    - Busy day with a long queue: `MIN_SCORE=50 ./start-live.sh`. Fewer streams: `MAX=3`.
 4. Clips: `output/live/<day>/<streamer>/<time>.mp4` + `.txt` (title, banner, caption, tags) + `.thumb.jpg`. Review on the phone (spoilers!), then post / `publish.py approve`.
@@ -60,6 +60,16 @@ DISCOVER → CAPTURE → DETECT → CUT → TRANSCRIBE → EDIT/RENDER → REVIE
 | 9 | Publish | Phase 1: post from your phone (Drive app → TikTok/IG). Phase 2: Instagram Graph API + a scheduler. | TikTok API is **private-only until app audit** (takes weeks) | Manual TikTok posting this week. Automate IG/YT later. |
 | 10 | Submit | Paste the post URL into Content Rewards / clipping.net | Platforms have no public submit API | Manual, or I drive the browser with your approval |
 | 11 | Track | Log every clip → views at 1h/6h/24h | — | A simple CSV/Sheet. Doubles down on hooks that work. |
+
+## 2c. Decision flow (20 Nov audit: boundaries, grounded text, calibrated review)
+All thresholds live in `config/clipping.json` (no code change to tune; `pipeline/clipcfg.py` prints the effective values).
+1. **Anchor → candidates** (`pipeline/boundary.py`). The spike only marks *where*; the capture keeps 70 s before / 125 s after. Candidates: `short` (−20/+45 s), `normal` (−40/+75), `extended` (−60/+120) around the anchor, the context gate's window, the meta writer's START/END and `tight` (the old fixed window). Each is refined: start on a sentence start with ≥ 8 s setup; end past every included payoff's reaction, never mid-sentence, never during a loud reaction, never right after a replay cue, a second big peak just after the end is pulled in. Score 0–10 = setup, escalation, payoff, reaction, continuity, clean end, dead air, length, story overlap. Best wins; a safer/longer **fallback** is stored. Clips may run to 90 s (`final_max_extended`) when the story needs it, else 58 s.
+2. **Context gate = ranking, not a veto** (`moment.py`). Only nudity, mostly-menus or "nothing happens" (score < `moment.hard_min` 4) skip a render; vague/not-visible concerns are recorded as `soft` and the clip still renders.
+3. **Text written last, grounded** (`titler.py` → `grounding.py`). Writer gets the final-cut transcript with timestamps, the frame scan of the final cut and fixed facts (streamer, category, source). A deterministic check then flags: wrong streamer, wrong game, teased/unshown outcomes, quotes not in the cut, claims only found in trimmed footage, translations with different names/numbers. Flagged fields get a simple true line (his own sentence, or the reaction title).
+4. **Review with severities** (`review.py` + `policy.py`). Reviewers see ~36 time-labelled frames, a per-second loudness track and the aligned transcript, and must report findings as BLOCKER / FIXABLE / PREFERENCE with a timestamp/field + evidence. Safety BLOCKERs (nudity, slur, doxx, self-harm, spoiler) reject as before; other BLOCKERs must be verified (ffmpeg, grounding or 2 reviewers). FIXABLE → one targeted repair (retitle, fallback window re-render, recut, captions, no-cam, drop DE) + re-review; still there → **hold** (kept for you, never auto-posted, deleted after 12 h unless approved). PREFERENCE never vetoes. Approve when quality ≥ 6 or ≥ 2 PASS; a split decision auto-posts only with `review.auto_post_split: true` (default off: it waits in the panel as "policy OK · your call").
+5. **Safe learning** (`learn.py`). Only BLOCKER/FIXABLE findings rank rules; new distilled/post-mortem rules are **proposals** (`learn.py proposals`, `enable ID`, `disable ID`) measured against later clips; nothing enters a prompt until enabled. Post-mortem may only lengthen the capture window.
+6. **Decision record** beside every clip: `CLIP.decision.json` (trigger, all candidates + why they won/lost, final edges, title evidence map, each reviewer's severity-tagged findings, disposition). Panel: "ⓘ why" on each card. Deleted clips keep theirs in `output/youtube/decisions/`.
+Tests: `pipeline/test_clip_decisions.py`, `pipeline/test_reaction_floor.py`. Replay on real artifacts: `pipeline/replay_eval.py` → `research/AUDIT-REPLAY.md`.
 
 ## 2b. Score gate + VOD catch-up (added 18 Nov, ported from Clippy)
 **Score gate (live.py).** Every chat spike gets a moment score 0–100 *before* rendering: chat (max 60: spike ratio + share of reacting messages) + audio (max 40: loudest half-second 16 s before → 2 s after the spike vs the clip's loud-talking level). Below `--min-score` (default 35) the raw 51 s clip goes to `output/live/<day>/<streamer>/low/<time>_sNN.mp4` with **no render and no Haiku call**. The score is logged in `clips.jsonl`. Forced `--test-clip` clips skip the gate. Raise the bar on busy days: `--min-score 50`.
@@ -224,6 +234,15 @@ Three ideas from Cuong's Clippy (github.com/ancuong1610/Clippy), now in render_s
 3. **TikTok / Instagram caption files:** every render writes `CLIP.tiktok.txt` (searchable title + 4 tags, ≤150 chars + credit) and `CLIP.ig.txt` (title, caption, credit, tags), plus `CLIP.de.tiktok.txt` etc. for translations. Open them on the phone and paste. Ad clips get the label and the branded-content reminder.
 Backups: `backups/render_seam-before-chatfilter-1455.py`.
 
+## Taken from Clippy, round 2 (added 23 Nov)
+Re-audit of Clippy at `238979d`: `research/CLIPPY-ISSUES-3.md`. Ported, all tunable in `config/clipping.json`:
+1. **Judge fields** (`moment.py`, same single Haiku call): the context gate also returns `payoff_pts`, `stakes`, `legible`, `surprise` (0-10), `kind` (crash_fail, stunt, weird_world, rage, scare, roast_take, story, first_time, action, cutscene, talk, idle), `cutscene` and `streamer_caused`. A cutscene he didn't cause is capped at score 6: it still renders but ranks below gameplay. They're saved in `CLIP.decision.json` → `gate` and `CLIP.review.json` → `meta.brief`.
+2. **Cold-open tease** (`render_seam.py`, section `tease`): the Short opens with 1.5 s of build-up that ends 0.3 s before the impact, then plays from its start. The impact is the gate's `beat_at`, refined to the sharpest loudness rise in the cut's audio, so there's no extra model call. It's skipped for talk, story and cutscene clips, when there's no clear impact, or when the payoff is less than 8 s into the clip. It's applied in `final_render`, so EN, DE and review re-renders all get it. The render log prints `tease: …`, and `CLIP.decision.json` → `final.tease` records it. `CLIP.review.json` is shifted onto the video's clock.
+3. **Posting time** (`publish.py`, section `posting`): an optional `window`, an optional **slot test** (`slots`: each posting day, 06:00-06:00 CET, uses the next slot in turn) and a random 0-`jitter_min` wait before each upload. `publish.py status` shows them. `posted.jsonl` records the slot.
+4. **Instagram Story** with every Reel (`publish_ig.py`, `instagram.story`, `--no-story`). A failed Story never fails the Reel. Log: `output/instagram/stories.jsonl`.
+5. **Disk cleanup** (`pipeline/cleanup.py`, launch.sh service `cleanup`): below-bar raw windows in `*/low/` were 150 GB on 23 Nov. Score < 30 and older than 3 d → deleted. The rest, older than 24 h → shrunk to 640 px (about 7x smaller) and kept for `replay_eval.py`. Dry run: `.venv/bin/python pipeline/cleanup.py`. Start it: `./launch.sh start cleanup`.
+6. **Analytics** (`analytics.py report`): new quality tables by kind, legibility, tease vs no tease, post hour (CET) and slot.
+
 ## Content Rewards 30-minute submit desk (added 20 Nov)
 Content Rewards only takes a post if its URL is submitted **within 30 min of publishing** (terms §7.12), and it has no creator API. So `pipeline/crsubmit.py` does not submit for you; it makes sure you don't miss the window. `launch.sh` runs it as the `crsubmit` service (`NO_CR=1` skips it; `./launch.sh start crsubmit` adds it to a running pipeline).
 - When a Short from a mapped streamer is processed and **public** on YouTube: macOS alert with sound, Short URL on the clipboard, campaign page opened. Second alert at 10 min left. At 30 min it is marked MISSED. Private uploads are flagged as not submittable.
@@ -253,3 +272,55 @@ Content Rewards: add `"instagram"` to `"accounts"` in `output/contentrewards/cam
 - Each Reel gets the big-text YouTube cover (`CLIP.thumb.jpg`) burned onto its first frame (1/30 s), so the profile grid and Reels tab show it. `--no-cover` turns it off. Cached copies live in `output/instagram/covered/` (safe to delete).
 - You cannot wait for a clip to go viral before submitting: Content Rewards only takes a URL within 30 min of publishing. So `campaigns.json` has `"min_views"` per campaign (0 = alert on every post) and `"check_after_min"` (default 8). The desk reads the Reel's views about once a minute after that and alerts the moment it reaches `min_views`; under it at 2 min left → marked `below`, no alert. `"accounts": ["instagram"]` = only Reels count (add `"en"` for Shorts).
 - Control map: YouTube = `NO_POST=1` / `./launch.sh stop publish-en`; Instagram = `NO_IG=1` / `./launch.sh stop instagram` (+ `--gap`, `--daily-max`, `--max-secs`); Content Rewards = `NO_CR=1`, `"joined"` and `"min_views"` in `campaigns.json` (re-read every 15 s, no restart).
+
+## TikTok auto-sending (added 24 Nov, from Clippy)
+`pipeline/publish_tiktok.py` sends clips through TikTok's **official** Content Posting API, the way Clippy does it. It mirrors YouTube exactly like Instagram: every clip the `en` account published **public** in the last 12 h, newest first, never twice, never a repost of a clip TikTok already has. `launch.sh` runs it as the `tiktok` service once `.secrets/tiktok.json` exists (`NO_TT=1` skips it; `./launch.sh start tiktok` adds it to a running pipeline).
+
+**How a clip reaches TikTok (`tiktok.mode` in `config/clipping.json`):**
+- `draft` (default): the video lands in the TikTok app's **inbox**. The caption (`CLIP.tiktok.txt` + up to 2 trend tags) goes to your phone through [ntfy](https://ntfy.sh) and shows as a Mac notification. Posting = open TikTok → inbox notification → paste caption → Post. TikTok only lets apps it has **audited** post publicly, so this is the only way to get public posts until then.
+- `direct`: posts by itself (needs the `video.publish` scope). Before the audit TikTok only accepts `privacy: "SELF_ONLY"` (only you see it). After the audit passes, set `privacy` to `"PUBLIC_TO_EVERYONE"` and `mode` to `"direct"`; no code change.
+- Ad clips: `direct` sets TikTok's branded-content toggle; `draft` adds the "turn on Content disclosure → Branded content" reminder to the phone push.
+- Pace: one per 45 min, max 6 per 24 h (`--gap`, `--daily-max`). Clippy landed on 3–5/day; more near-identical clips a day cuts reach.
+- The big-text cover goes onto the first frame like on Instagram (`--no-cover` turns it off).
+
+**Trend tags (Clippy):** once a week (or daily during a launch), open TikTok Creator Search Insights, pick the 2 searches with the most views / fastest rise, and run `.venv/bin/python pipeline/publish_tiktok.py tags "#tag1" "#tag2" --source "where from"`. They're added to every TikTok caption for 3 days, then `tiktok.search_tags` is used (empty = none). `tags` with nothing clears them.
+
+**One-time setup:**
+1. developers.tiktok.com → Manage apps → Connect an app. Add the products **Login Kit** and **Content Posting API** (and **Display API** for stats). Platform: Desktop (or Web).
+2. Login Kit → Redirect URI: `http://localhost:8791/callback/` (Desktop apps may only use localhost / 127.0.0.1 with a port; the script catches the redirect). Type it at `auth` exactly as registered, trailing slash included.
+3. Scopes: `user.info.basic` + `video.upload` (both come with the two products). `video.list` (stats) needs Display API, `video.publish` needs Direct Post; ask for them with `auth --scopes …`. In sandbox mode add your TikTok account as a target user.
+4. Pick a hard-to-guess ntfy topic, subscribe to it in the ntfy phone app, and put it in `.env` as `NTFY_TOPIC=…` or in `tiktok.ntfy_topic`. Anyone who knows the topic can read the captions (public text anyway), nothing else goes there.
+5. `.venv/bin/python pipeline/publish_tiktok.py auth` → client key, client secret (hidden), redirect URI → approve in the browser. Direct mode: `auth --scopes user.info.basic,video.upload,video.publish,video.list`.
+6. `publish_tiktok.py check` (account, scopes, which privacy levels TikTok allows you), then `run --dry-run` to see the next captions.
+The access token lasts 2 h and refreshes itself (TikTok hands out a new refresh token each time; it is saved). If the service is off for 180 days, run `auth` again. Secrets live in `.secrets/tiktok.json` (chmod 600). Log: `output/tiktok/posted.jsonl`.
+
+**Stats:** `perf.py` pulls TikTok views / likes / comments / shares every 6 h along with YouTube and Instagram (`publish_tiktok.py stats` prints them now). A draft gets its TikTok id only when you tap Post, so posts are matched to their clip by caption, same as Clippy.
+
+**Controls:** `NO_TT=1` / `./launch.sh stop tiktok`; `--gap`, `--daily-max`, `--max-age`; `tiktok.mode` / `privacy` / `search_tags` in `config/clipping.json` (read on every send).
+
+## What works: real views → lessons (perf.py, 24 Nov)
+`pipeline/perf.py` runs as the `perf` service (`NO_PERF=1` skips it). Every 6 h it pulls the real numbers (YouTube EN + DE: views, likes, length, copyright blocks, age restriction; Instagram: views, reach, avg watch time), joins every post with what the pipeline knew (streamer, source, trigger, score, moment kind, length, posting hour ET, how many uploads in the 2 h before, title shape, tease) and compares hits (100+ views) with dead posts (≤5) once a post is a day old. Every 12 h the cheap LLM writes a "why" over winners vs dead posts.
+- Panel 📊 tab → **📈 What works**: totals per platform, alerts (blocked / age-restricted videos), lessons with **✓ enable**. Full tables: `research/PERFORMANCE.md`.
+- Lessons are proposals until you enable them (`perf.py enable ID` works too). Enabled ones go to `output/perf/applied.json`, which `clipcfg.py` merges over `config/clipping.json`, so they take effect without a restart:
+  clip length cap (`boundary.final_max_extended`), per-streamer score bar (`perf.streamer_adjust`, live.py), score floor (`perf.score_floor`, live.py), posting window (`posting.window`), titler examples from your own winning titles (`perf.title_examples`).
+- `perf.auto_enable` (off) would apply lessons backed by ≥ `perf.auto_min_n` posts by itself.
+- Upload titles/descriptions now star strong swears (`publish.py clean_text`): a title with "fuck" came back age-restricted (no Shorts feed).
+
+## Second chance for dead Shorts (repost.py, 24 Nov)
+The `repost` service (`NO_REPOST=1` skips it) runs once a day at `repost.run_at` (10:00 CET). From perf.py's real numbers it picks EN Shorts ≥ 48 h old with ≤ 20 views (not copyright-blocked, not a streamer whose bar a lesson raised, clip score ≥ the floor, never twice, video file still on disk), best score first, max 3 a day, and fixes each one up:
+trim to 56 s around the payoff if longer than 58 s · 1.5 s cold-open tease of the payoff · new title / caption / pin / thumbnail (titler sees the channel's winning titles) · swears starred at upload. The burned-in banner stays (old render kits are gone).
+The repost (`CLIP.rp1.mp4`) is approved for EN and only released inside `repost.window` (12:00–18:00 CET = 6–12 ET, the channel's best bucket), 90 min apart; a missed slot rolls to the next day. Instagram never gets a second copy. `repost.hide_original` is ON (24 Nov): within 10 min of a repost going live, its original is set PRIVATE (reversible in Studio). That needs a second EN sign-in that may edit privacy, done once with `.venv/bin/python pipeline/repost.py auth` (token `.secrets/youtube_token_manage.json`; the upload token stays upload+readonly). Without it the service just logs a reminder.
+`repost.py plan` (dry run) · `repost.py status` · settings in config/clipping.json "repost".
+
+## Continuity: farm VODs when the big streamers are quiet (vodstory.py watch, 24 Nov)
+Every `stories` check (20 min), after the ended-stream pass: if **every watchlist streamer is offline**, or some are live but **no clip worth rendering came out for `backlog.quiet_min` (90) min**, it farms `backlog.per_pass` (2) story contexts from their GTA VODs of the last `backlog.days` (7), best viewer-clip contexts first, round-robin across streamers, already-done contexts skipped. Streamers with a raised bar (`perf.streamer_adjust` > 0, e.g. kaicenat) are left out. Turn off with `"backlog": {"enabled": false}` in config/clipping.json.
+
+## Reminders
+`config/clipping.json` → `"reminders": [{"text": ..., "due": "YYYY-MM-DD HH:MM"}]` (CET). When due: a red ⏰ chip in the panel top bar (click **done** to clear it) and a macOS notification every 6 h from the `repost` service.
+
+
+## Copyright music + blocked uploads (24 Nov)
+- `pipeline/musicdetect.py`: PANNs MobileNetV1 AudioSet tagger (`pipeline/models/panns/`, 23.6 MB, runs on CPU in ~1-2 s per Short). review.py adds its music spans to the reviewers' facts (`tech.music_s / music_ratio / music_spans`); policy.py turns a > 60 s clip with music under at least half of it into a `copyright_music` BLOCKER (repair: recut). Off switch: `MUSIC_DETECT=0`. Check a file: `.venv/bin/python pipeline/musicdetect.py CLIP.mp4`.
+- Reviewers: a recognizable song under most of the clip = `copyright_music` (BLOCKER > 60 s, else FIXABLE); an unmasked swear in TITLE/BANNER/THUMBNAIL = `profanity_text` (FIXABLE). `pipeline/profanity.py` masks swears in the banner, thumbnail and upload text.
+- The 58 s cap now also cuts the tail (render_seam.cap_segments), so Shorts no longer post at 1:25-2:21.
+- Blocked upload: `.venv/bin/python pipeline/repost.py rescue CLIP.mp4 VIDEO_ID START END "why"` reposts only the musicless part (queued after the day's reposts) and deletes the blocked original once the new one is live; `repost.py delete VIDEO_ID "why"` deletes outright. Both need the manage sign-in (`repost.py auth`) and log to `output/repost/deleted.jsonl`.

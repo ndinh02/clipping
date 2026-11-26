@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Search names: the mission / place a clip is in, when people type it into YouTube search.
+
+25 Nov (YouTube Studio): 'GTA 6 breakfast run turns into a diner robbery' got 3.3K views, 98.3% of them from YouTube
+search ('gta 6 breakfast run', 'breakfast run gta 6 reaction': Breakfast Run is a story mission). Search is 31% of all
+channel views while the Shorts feed starves new uploads. So when a clip is grounded in a searched name, the title must
+carry it next to the game name, and the caption repeats it as plain search words.
+
+Grounding (a wrong mission name is a title mismatch, our #1 rejection):
+  - any mission name read ON SCREEN (scan 'on_screen': mission title card, objective, minimap label) counts;
+  - a distinctive mission name (not in 'generic') also counts from the scan text or his words;
+  - a place counts from on-screen text, the scan or his words (except 'places_too_common');
+  - an ending, side character or side quest (26 Nov search research: 'gta 6 no surrender ending', 'gta 6 mandy
+    reaction', 'gta 6 alien dream', 'gta 6 niko bellic reaction') counts ONLY from on-screen text or the video scan:
+    these are visual claims (visuals-first titles), never taken from what he says. An entry is a name or
+    {"term": name, "also": [other spellings]}.
+Names live in config/search_terms.json.
+
+  python pipeline/searchname.py "on-screen text" ["transcript"]     # what it would pick
+"""
+import json, os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG = os.path.join(os.path.dirname(HERE), "config", "search_terms.json")
+
+
+def _norm(t):
+    t = (t or "").lower().replace("’", "'").replace("‘", "'")
+    t = re.sub(r"[^a-z0-9' ]+", " ", t).replace("'", "")
+    return " " + re.sub(r"\s+", " ", t).strip() + " "
+
+
+def _section(category):
+    try:
+        cfg = json.load(open(CFG, encoding="utf-8"))
+    except Exception:
+        return None
+    try:
+        import topic
+        lb = (topic.title_label(category) or "") if category else ""
+    except Exception:
+        lb = ""
+    for k, v in cfg.items():
+        if isinstance(v, dict) and v.get("game") and (not lb or v["game"].lower() == lb.lower()):
+            if lb or not category:   # no category -> first game section (GTA 6 is the project focus)
+                return v
+    return None
+
+
+VISUAL = {"ending", "character", "sidequest"}   # grounded only by what is seen (on screen / video scan)
+RANK = {"ending": 1, "mission": 2, "sidequest": 3, "character": 3, "place": 4}
+WHAT = {"mission": "the story mission", "ending": "the story ending", "character": "the side character",
+        "sidequest": "the side quest / secret", "place": "the place"}
+
+
+def phrase(hit):
+    """What people type after the game name: endings are searched as '<name> ending'."""
+    return hit["term"] + (" Ending" if hit["kind"] == "ending" and "ending" not in hit["term"].lower() else "")
+
+
+def find(on_screen="", scan="", said="", category="", card=None):
+    """-> {'term', 'kind', 'source', 'game'} or {} when nothing grounded.
+    card: the mission card missionwatch.py read off the stream before this clip (wins: it is the game's own label)."""
+    sec = _section(category)
+    if not sec:
+        return {}
+    if card and card.get("term"):
+        return dict(card)
+    gen = {_norm(x) for x in sec.get("generic", [])}
+    common = {_norm(x) for x in sec.get("places_too_common", [])}
+    srcs = {"on_screen": _norm(on_screen), "scan": _norm(scan), "said": _norm(said)}
+    cands = []
+    for kind, names in (("mission", sec.get("missions", [])), ("ending", sec.get("endings", [])),
+                        ("character", sec.get("characters", [])), ("sidequest", sec.get("sidequests", [])),
+                        ("place", sec.get("places", []))):
+        for e in names:
+            n, also = (e.get("term", ""), e.get("also", [])) if isinstance(e, dict) else (e, [])
+            for k in [_norm(n)] + [_norm(a) for a in also]:
+                if len(k.strip()) < 4 or k in common:
+                    continue
+                hit = None
+                for src, txt in srcs.items():
+                    if k not in txt:
+                        continue
+                    if kind == "mission" and k in gen and src != "on_screen":
+                        continue
+                    if kind in VISUAL and src not in ("on_screen", "scan"):
+                        continue
+                    hit = src
+                    break
+                if hit:
+                    # on-screen mission > ending > other mission > side quest / character > place;
+                    # longer names first (Cartel Heist beats Heist Planning)
+                    rank = (0 if kind == "mission" and hit == "on_screen" else RANK[kind], -len(k))
+                    cands.append((rank, {"term": n, "kind": kind, "source": hit, "game": sec["game"]}))
+                    break
+    return min(cands, key=lambda c: c[0])[1] if cands else {}
+
+
+def prompt_block(hit):
+    if not hit:
+        return ""
+    t, g = phrase(hit), hit["game"]
+    where = {"on_screen": "it is on screen", "scan": "the video scan shows it", "said": "he says it",
+             "card": "the game showed this mission's title card when he started it, before this clip"}[hit["source"]]
+    what = WHAT.get(hit["kind"], "the place")
+    if hit["kind"] == "character":
+        return (f"- SEARCH NAME (rule, 26 Nov): {what} '{t}' is in this clip ({where}). People type "
+                f"'{g.lower()} {t.lower()}' and '{g.lower()} {t.lower()} reaction' into YouTube search. Put '{t}' in "
+                f"the title near '{g}' ('... Meets {t} in {g}', '{g} {t} ...'), still leading with the name + verb "
+                "shape below.\n")
+    return (f"- SEARCH NAME (rule, 25 Nov): this clip is {what} '{t}' ({where}). People type '{g.lower()} {t.lower()}' "
+            f"into YouTube search; our top Short got 98% of its views that way. The title MUST contain '{t}' with "
+            f"'{g}' right before it ('... the {g} {t} ...' / '... in {g} {t}'), early in the title, and still lead "
+            "with the name + verb shape below.\n")
+
+
+def has(title, hit):
+    return bool(hit) and _norm(hit["term"]) in _norm(title)
+
+
+EMO_TAIL = re.compile(r"^(.*?)(\s*[\U0001F300-\U0001FAFF☀-➿️]*)$", re.S)
+
+
+def add_to_title(title, hit, maxlen=80):
+    """'Jason Robs A Diner in GTA 6 😳' -> 'Jason Robs A Diner in GTA 6's Breakfast Run 😳'; '' if it won't fit."""
+    if not hit or not title or has(title, hit):
+        return ""
+    if hit["kind"] == "character":   # 'GTA 6's Mandy' reads wrong; the writer places a character, we don't
+        return ""
+    g, term = hit["game"], phrase(hit)
+    body, emo = EMO_TAIL.match(title).groups()
+    body = body.rstrip()
+    if re.search(rf"\b{re.escape(g)}\b", body, re.I):
+        t2 = re.sub(rf"\b{re.escape(g)}\b", f"{g}'s {term}", body, count=1, flags=re.I) + emo
+    else:
+        t2 = f"{body} in {g}'s {term}{emo}"
+    return t2 if len(t2) <= maxlen else ""
+
+
+def caption_tail(hit):
+    """Plain search words for the description (YouTube indexes the description too)."""
+    if not hit:
+        return ""
+    g, t = hit["game"].lower(), phrase(hit).lower()
+    tail = {"mission": " mission", "character": " reaction"}.get(hit["kind"], "")
+    return f"{g} {t}{tail}"
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:] + ["", ""]
+    print(find(a[0], "", a[1]) or "nothing grounded")

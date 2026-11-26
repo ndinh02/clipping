@@ -19,6 +19,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from chat import Chat, YTChat, SpikeDetector  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import facecam  # noqa: E402
 import topic  # noqa: E402
 from score import moment_score, audio_points, MIN_SCORE  # noqa: E402
 from audiospike import AudioSpike  # noqa: E402  (2nd trigger: the streamer's own big reactions)
@@ -35,23 +36,32 @@ POST_TALK = 24  # talk/story moments: chat spikes mid-story, the explanation + p
 POST_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", "live", "post.json")
 
 
+def _capture():
+    import clipcfg
+    return clipcfg.get("capture")
+
+
 def post_for(ev):
-    """Seconds recorded after the spike. Tunable live in output/live/post.json {"game": 18, "talk": 24}, no restart.
-    18 Nov: Kai/CaseOh clips ended before the payoff with 9 s."""
+    """Seconds recorded after the spike (the ANCHOR). config/clipping.json capture.post / post_talk (20 Nov audit:
+    candidates reach up to +120 s; boundary.py picks the real end). output/live/post.json (post-mortem) can only
+    LENGTHEN it, never shorten it below the config. Capped so pre + post fit the ring buffer."""
     try:
         cfg = json.load(open(POST_FILE))
     except Exception:
         cfg = {}
     k = "talk" if ev.get("type") == "talk" else "game"
-    return float(cfg.get(k, POST_TALK if k == "talk" else 18))
+    cap = _capture()
+    base = float(cap.get("post_talk" if k == "talk" else "post", 125))
+    return min(max(base, float(cfg.get(k, 0) or 0)), KEEP - SEG * 2 - pre_for())
 
 
 def pre_for():
-    """Seconds recorded BEFORE the spike (context). output/live/post.json {"pre": 70}; default PRE."""
+    """Seconds recorded BEFORE the spike (context): config capture.pre, post.json "pre" may only raise it."""
     try:
-        return float(json.load(open(POST_FILE)).get("pre", PRE))
+        pm = float(json.load(open(POST_FILE)).get("pre", 0) or 0)
     except Exception:
-        return PRE
+        pm = 0.0
+    return min(max(float(_capture().get("pre", PRE)), pm), 100.0)
 
 QUALITY = os.environ.get("QUALITY", "1080p60,1080p,best")  # slow Wi-Fi: QUALITY=720p60,720p,best (~half the bandwidth)
 AUDIO_MIN_CHAT = 5  # chat points (of 60) an audio moment needs: chat reacted in the 15 s after it
@@ -150,15 +160,27 @@ def _cam_ok(c):
     return bool(c) and c[2] >= 160 and c[3] >= 140 and 0.9 <= c[2] / c[3] <= 2.2
 
 
-def stable_cam(src, prev=None):
+def stable_cam(src, prev=None, ch=""):
     """Facecam only if two halves of the clip agree on it (18 Nov: single detections sometimes landed on a tree or a
-    HUD sliver and got cached for 10 min, which showed up as random zooms). Disagreement keeps the last good box."""
+    HUD sliver and got cached for 10 min, which showed up as random zooms). Disagreement keeps the last good box.
+    24 Nov: the face nearest the channel's usual cam spot (facecam.home) wins while it is on screen, so a
+    co-streamer's picture-in-picture (KAI VS SPEED) can't replace the owner's cam."""
+    near = facecam.home(ch) if ch else None
     try:
         d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
                                  capture_output=True, text=True).stdout.strip())
     except ValueError:
         d = 0.0
-    a, b = (find_cam(src, 0.0, d / 2), find_cam(src, d / 2, d)) if d > 8 else (find_cam(src), None)
+    a, b = (find_cam(src, 0.0, d / 2, near), find_cam(src, d / 2, d, near)) if d > 8 else (find_cam(src, near=near), None)
+    if near:  # the owner's cam is still on screen at its usual spot: keep it, whatever else has a face
+        imgs = list(facecam.frames(src, n=8))
+        if imgs:
+            H, W = imgs[0].shape[:2]
+            agreed = _cam_ok(a) and _cam_ok(b) and _iou(a, b) >= 0.3
+            if not (agreed and facecam.at_home(a, ch, W, H)):
+                hb, hh = facecam.home_cam(imgs, ch)
+                if hb and hh >= 4 and _cam_ok(hb):
+                    return hb, f"home spot, face in {hh}/8 ({a} vs {b})"
     if _cam_ok(a) and _cam_ok(b) and _iou(a, b) >= 0.3:
         return tuple(int(round((x + y) / 2)) & ~1 for x, y in zip(a, b)), "confirmed"
     if prev and _cam_ok(prev):
@@ -202,6 +224,15 @@ def is_yt(ch):
 
 def name(ch):
     return ch[3:] if is_yt(ch) else ch
+
+
+TWITCH_LOGIN = re.compile(r"[a-z0-9_]{1,25}")
+YT_HANDLE = re.compile(r"[A-Za-z0-9._-]{3,30}")
+QUALITY_RE = re.compile(r"[A-Za-z0-9_+-]+(,[A-Za-z0-9_+-]+)*")
+
+
+def valid_channel(ch):
+    return bool(YT_HANDLE.fullmatch(name(ch)) if is_yt(ch) else TWITCH_LOGIN.fullmatch(ch))
 
 
 def stream_url(ch):
@@ -251,7 +282,9 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
         if helix and tw:
             try:
                 for login, s in helix.live(tw).items():
-                    foc = topic.is_focus(s.get("game_name"), s.get("title"))  # category or title
+                    # 25 Nov: category decides; the title only when there is no category (angryginge13 sat in
+                    # Just Chatting with "GTA6 MARATHON" in the title and got a GTA-only slot)
+                    foc = topic.is_focus(s.get("game_name") or s.get("title"))
                     live[login.lower()] = (foc, f"{s.get('game_name')} {s.get('viewer_count', 0):,}{' ★' + topic.FOCUS if foc else ''}")
                     cats[login.lower()] = {"category": s.get("game_name") or "", "title": s.get("title") or ""}
                     try:
@@ -314,7 +347,7 @@ class Recorder:
     def __init__(self, ch, buf_root, on=True):
         self.ch, self.dir = ch, os.path.join(buf_root, ch.replace(":", "_"))
         os.makedirs(self.dir, exist_ok=True)
-        self.proc = None
+        self.procs = []  # [streamlink, ffmpeg], each in its own session
         self.on = on
         threading.Thread(target=self._run, daemon=True).start()
         threading.Thread(target=self._clean, daemon=True).start()
@@ -324,22 +357,47 @@ class Recorder:
             return
         self.on = on
         log(f"[{self.ch}] {'▶ recording slot' if on else '■ slot freed'} {what}")
-        if not on and self.proc and self.proc.poll() is None:
-            try:
-                os.killpg(self.proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+        if not on:
+            self._kill()
+
+    def _kill(self):
+        for p in self.procs:
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+
+    def stop(self):
+        """End this run's recorder pair (and only it): used at shutdown instead of a machine-wide pkill."""
+        self.on = False
+        self._kill()
 
     def _run(self):
         while True:
             if not self.on:
                 time.sleep(2)
                 continue
-            cmd = (f"'{STREAMLINK}' --twitch-disable-ads --stdout '{stream_url(self.ch)}' {QUALITY} 2>/dev/null | "
-                   f"ffmpeg -v error -i - -c copy -map 0:v:0 -map 0:a:0 -f segment -segment_time {SEG} "
-                   f"-reset_timestamps 1 -strftime 1 '{self.dir}/%s.ts'")
-            self.proc = subprocess.Popen(cmd, shell=True, start_new_session=True)
-            self.proc.wait()
+            # 25 Nov: two argv processes joined by a pipe instead of a shell string, so a channel name or QUALITY can
+            # never be read as shell syntax. Each gets its own session (a process can't join a group in another
+            # session), and set()/stop() end both.
+            # 24 Nov: never inherit live.py's stdout/stderr. start-live.sh pipes live.py into tee; recorders run in
+            # their own session and outlive a killed live.py, so an inherited pipe kept tee open and start-live.sh
+            # hung instead of restarting live.py. ffmpeg errors go to recorder.log in the buffer dir instead.
+            with open(os.path.join(self.dir, "recorder.log"), "ab") as errlog:
+                sl = subprocess.Popen([STREAMLINK, "--twitch-disable-ads", "--stdout", stream_url(self.ch), QUALITY],
+                                      start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL)
+                ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", "-", "-c", "copy", "-map", "0:v:0", "-map", "0:a:0",
+                                       "-f", "segment", "-segment_time", str(SEG), "-reset_timestamps", "1",
+                                       "-strftime", "1", os.path.join(self.dir, "%s.ts")],
+                                      start_new_session=True, stdin=sl.stdout, stdout=subprocess.DEVNULL, stderr=errlog)
+                sl.stdout.close()  # ffmpeg owns the read end: streamlink gets SIGPIPE if ffmpeg dies, ffmpeg EOF if it dies
+            self.procs = [sl, ff]
+            if not self.on:  # slot freed while we were starting
+                self._kill()
+            ff.wait()
+            sl.wait()
             if self.on:
                 log(f"[{self.ch}] stream ended/offline, retrying in 60 s")
                 for _ in range(30):
@@ -419,6 +477,11 @@ def main():
     a = ap.parse_args()
     langs = [l for l in a.langs.split(",") if l and l != "en"]
     chans = list(dict.fromkeys(c if is_yt(c) else c.lower() for c in a.channels))
+    bad = [c for c in chans if not valid_channel(c)]
+    if bad:
+        ap.error(f"not a Twitch login or yt:handle: {', '.join(map(repr, bad))}")
+    if not QUALITY_RE.fullmatch(QUALITY):
+        ap.error(f"QUALITY must be a comma list like 1080p60,720p,best, got {QUALITY!r}")
     os.makedirs(a.out, exist_ok=True)
 
     watch = chans  # priority order = the order you type them
@@ -513,6 +576,12 @@ def main():
             late = chan_state(ch)["late"]
             ev["late"] = late
             need = (a.audio_min_score if audio else a.min_score) - (LATE_DROP if late else 0)
+            try:  # 24 Nov perf.py lessons (owner-enabled, from real views): per-streamer bar + global score floor
+                import clipcfg
+                pc = clipcfg.get("perf")
+                need = max(need + pc["streamer_adjust"].get(ch.lower().removeprefix("yt:"), 0), pc["score_floor"])
+            except Exception:
+                pass
             # 18 Nov 23:35: audio clips with NO chat reaction were the weakest (Trymacs chat 0.0, all rejected).
             # Late in a stream chat is half asleep, so a small echo is enough; moment.py's frames judge the rest.
             quiet_chat = audio and sc["chat"] < (LATE_AUDIO_CHAT if late else AUDIO_MIN_CHAT)
@@ -561,11 +630,13 @@ def main():
             stamp = datetime.fromtimestamp(ev["t"]).strftime("%H%M%S")
             odir = os.path.join(a.out, datetime.fromtimestamp(ev["t"]).strftime("%Y-%m-%d"), name(ch))
             if ch not in cams or time.time() - cams[ch][1] > 600:
-                found, why = stable_cam(src, cams.get(ch, (None, 0))[0] or last_good.get(ch))
+                found, why = stable_cam(src, cams.get(ch, (None, 0))[0] or last_good.get(ch), ch)
                 cams[ch] = (found, time.time())
                 if found:
                     last_good[ch] = found
                     save_cam(ch, found)
+                    if why == "confirmed":
+                        facecam.note_home(ch, found)
                 log(f"[{ch}] facecam: {found or 'none found → gameplay only'} ({why})")
             cam = cams[ch][0]
             # no facecam: render_seam keeps every shot on the gameplay (no centre-zoom guess, 18 Nov)
@@ -578,10 +649,15 @@ def main():
                                 "--chat", cj, "--spike", str(pre), "--streamer", name(ch),
                                 "--category", topic.stream_category(name(ch)),
                                 "--link", f"youtube.com/@{name(ch)}" if is_yt(ch) else f"twitch.tv/{ch}", "--out", out]
-                               + ["--kit", kit],
+                               + ["--kit", kit, "--trigger", json.dumps({
+                                   "t": ev["t"], "source": ev.get("source", "chat"), "type": ev.get("type"),
+                                   "score": ev.get("score"), "z": ev.get("z"), "ratio": ev.get("ratio"),
+                                   "msgs": ev.get("msgs"), "react": ev.get("react"), "jump_db": ev.get("jump_db"),
+                                   "late": ev.get("late", False), "pre_s": pre, "post_s": post_for(ev)}, default=str)],
                                capture_output=True, text=True)
-            os.remove(src)
-            os.remove(cj)
+            for f_ in (src, cj):  # the kit may hold a hard link to src (fallback re-render): only our name goes
+                if os.path.exists(f_):
+                    os.remove(f_)
             for d in glob.glob(os.path.join(odir, "seam_*")):
                 shutil.rmtree(d, ignore_errors=True)
             if r.returncode == 3:  # context gate (moment.py): understood the moment, nothing a stranger would laugh at
@@ -664,11 +740,14 @@ def main():
                                        f"{'💤' if chan_state(c)['asleep'] else ('🌙' if dets[c].late else '')}" for c in watch)
                 + f", render queue={jobs.qsize()}")
     log("time limit reached, waiting for queued renders…")
-    time.sleep(POST_TALK + SEG + 15)  # let in-flight cuts reach the queue
+    time.sleep(max(post_for({"type": "talk"}), post_for({})) + SEG + 15)  # let in-flight cuts reach the queue
     jobs.join()  # wait until the last render has really finished
     shutil.rmtree(a.buf, ignore_errors=True)
-    os.system("pkill -f 'streamlink --twitch-disable-ads --stdout' >/dev/null 2>&1")
-    os.system("pkill -f 'sub-langs live_chat -o .*/ytchat_' >/dev/null 2>&1")  # YouTube chat readers
+    # 25 Nov: stop only the recorders and YouTube chat readers this run started (start-live.sh / launch.sh still
+    # sweep orphans left by a live.py that was killed before it got here)
+    for c in watch:
+        recs[c].stop()
+        getattr(dets[c].chat, "stop", lambda: None)()
 
 
 if __name__ == "__main__":

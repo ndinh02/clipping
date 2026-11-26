@@ -1,5 +1,20 @@
 #!/usr/bin/env python3
-"""Rejection learner: every reviewer FAIL becomes a rule the next render and the next review obey.
+"""Rejection learner: reviewer BLOCKER/FIXABLE findings become evidence and rule PROPOSALS (20 Nov audit).
+
+SAFE LEARNING (owner audit 20 Nov): a run of subjective rejections must not make the pipeline progressively more
+conservative. So:
+  - only BLOCKER / FIXABLE findings (policy.py) count in the rejection stats and REJECTIONS.md ranking;
+    PREFERENCE findings ("not funny", taste) are logged but never ranked, never distilled
+  - a distilled rule (or a post-mortem rule) is a PROPOSAL with its evidence, NOT injected into any prompt
+  - every later review is observed: a proposal gains SUPPORT when a BLOCKER/FIXABLE finding on another clip matches it,
+    and COUNTER-evidence when a clip it would have flagged was approved; it is enabled only by the owner
+    (`learn.py enable ID`) or, with learning.auto_enable, when support >= min_support across >= min_streamers
+    streamers and counter-rate <= max_counter_rate (config/clipping.json)
+  - safety rules (slurs, self-harm, nudity) stay enabled
+  .venv/bin/python pipeline/learn.py proposals | enable ID | disable ID | migrate
+
+(Original design below; "rule" now means "enabled rule".)
+Rejection learner: every reviewer FAIL becomes a rule the next render and the next review obey.
 
   .venv/bin/python pipeline/learn.py rebuild     # re-learn from the whole review history (output/youtube/review.jsonl)
   .venv/bin/python pipeline/learn.py status      # rule counts
@@ -36,8 +51,17 @@ DISTILL_EVERY = 600
 CLASSES = [
     ("nsfw", r"^nsfw|strip.?club|lap.?dance|topless|naked|nude|thong|sex scene",
      "NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or "
-     "thong/bikini close-ups. Words, innuendo, jokes and music are allowed.",
+     "thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).",
      "visual reviewer + overflow title filter"),
+    ("copyright_music", r"copyright_music|copyrighted (music|song)|content id|music claim",
+     "COPYRIGHTED MUSIC (24 Nov, Content ID blocked 3 Shorts worldwide): a recognizable song (in-game radio, the "
+     "streamer's music) under most of the clip gets it blocked when the clip is long. Keep clips <= 58 s and cut away "
+     "from stretches where a song with vocals plays; the song may be audible for ~20 s at most.",
+     "review.py rules + render_seam cap_segments (tail cut) + policy.py copyright_music"),
+    ("profanity_text", r"profanity_text|unmasked swear|swear in (the )?(title|banner|thumbnail)",
+     "SWEARS IN TEXT (24 Nov, a Short went 18+): never write fuck/shit/bitch unmasked in the TITLE, BANNER or "
+     "thumbnail; mask as f**k (profanity.clean_text does it at render/upload).",
+     "profanity.py (banner, thumbnail, upload text)"),
     ("title_mismatch",
      r"(title|banner|caption|headline|pin|text)\b.{0,90}(promis|claim|describ|says|about|match|not (shown|in|visible)"
      r"|never (appear|show|confirm)|isn.t shown|off-screen|fits none|opposite|invent|made.up|fabricat|not confirm"
@@ -104,18 +128,33 @@ def _new_rules():
 
 
 def fails(rec):
-    """[(reviewer, reason, classes)] for every real FAIL in one review record."""
+    """[(reviewer, reason, classes, severity)] for every real FAIL in one review record. With policy findings
+    (rec["findings"]) the severity is the verified one; old records get policy.legacy_category's severity."""
     out = []
+    fs = rec.get("findings")
+    if fs:
+        for f in fs:
+            if f.get("severity") in ("ERROR",) or f.get("reviewer") == "grounding":
+                continue
+            reason = f"{f.get('issue') or ''} {('(at ' + f['at'] + ')') if f.get('at') else ''}".strip()
+            out.append((f.get("reviewer", "?"), reason or f.get("evidence", ""), classify(reason or f.get("evidence", "")),
+                        f.get("severity", "PREFERENCE")))
+        return out
     for kind, v in (rec.get("verdicts") or {}).items():
         if v.get("pass") or v.get("error") or v.get("skipped") or not v.get("reason"):  # skipped = not run (cost)
             continue
-        out.append((kind, v["reason"], classify(v["reason"])))
+        try:
+            import policy
+            sev = policy.legacy_category(v["reason"])[1]
+        except Exception:
+            sev = "FIXABLE"
+        out.append((kind, v["reason"], classify(v["reason"]), sev))
     return out
 
 
 def log_rejections(rec):
     rows = [{"ts": rec.get("ts", time.time()), "file": os.path.relpath(rec["file"], ROOT) if rec.get("file") else "",
-             "reviewer": k, "reason": r, "classes": c} for k, r, c in fails(rec)]
+             "reviewer": k, "reason": r, "classes": c, "severity": sev} for k, r, c, sev in fails(rec)]
     if rows:
         os.makedirs(STATE, exist_ok=True)
         with open(REJ_LOG, "a", encoding="utf-8") as f:
@@ -128,6 +167,8 @@ def stats():
     """{class: {"n": clips rejected for it, "last": latest reason, "ts": latest time}} over the whole log."""
     seen, out = set(), {}
     for row in _rows(REJ_LOG):
+        if row.get("severity") == "PREFERENCE":
+            continue  # taste never ranks a rule up (safe learning, 20 Nov)
         for c in row["classes"]:
             key = (row["file"], c, int(row["ts"]))
             s = out.setdefault(c, {"n": 0, "last": "", "ts": 0})
@@ -163,17 +204,173 @@ def distill(force=False):
         return None
     rule = " ".join((out or "").strip().lstrip("-* ").split())[:240]
     st["pending"] = []
-    if rule and rule.upper() != "NONE" and not _dupe(rule, st["rules"]):
-        st["rules"].append({"rule": rule, "ts": time.time(), "from": reasons[-3:], "model": backend})
-        st["rules"] = st["rules"][-MAX_NEW:]
-        print(f"learn: new rule via {backend}: {rule}", flush=True)
+    if rule and rule.upper() != "NONE" and not _dupe(rule, st["rules"] + st.setdefault("proposals", [])):
+        propose(st, rule, "distill", [{"reason": r} for r in reasons[-5:]], backend)
+        print(f"learn: new rule PROPOSAL via {backend} (not active until enabled): {rule}", flush=True)
     json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return rule
+
+
+# ---------- proposals (safe learning, 20 Nov audit) ----------
+SAFETY_RULE = re.compile(r"slur|n-word|self.?harm|kill(ing)? (him|her)self|nudity|naked|doxx|personal info", re.I)
+_KW_STOP = set("""reject clips clip must never always the and that with this from when before after into only
+should what which their there them they any every frame frames final rule stream streams streamer""".split())
+
+
+def _kw(text):
+    return {w for w in re.findall(r"[a-z]{5,}", (text or "").lower()) if w not in _KW_STOP}
+
+
+def propose(st, rule, origin, evidence, model=""):
+    """Add a rule proposal (status proposed) with its evidence. Returns the proposal."""
+    ps = st.setdefault("proposals", [])
+    pid = f"p{int(time.time())}{len(ps):02d}"
+    p = {"id": pid, "rule": rule, "origin": origin, "status": "proposed", "ts": time.time(), "model": model,
+         "evidence": evidence[:8], "support": 0, "counter": 0, "streamers": [], "seen": []}
+    ps.append(p)
+    return p
+
+
+def _streamer_of(f):
+    parts = (f or "").split(os.sep)
+    return parts[-2].lower() if len(parts) >= 2 else ""
+
+
+def observe(rec):
+    """Called by review.py for EVERY review: measure open proposals against this clip. A BLOCKER/FIXABLE finding
+    sharing >= 2 keywords with a proposal = support; an approved/held-for-approval clip whose findings or transcript
+    would have triggered it = counter-evidence. Auto-enables only when learning.auto_enable allows. Never raises."""
+    try:
+        import clipcfg
+        cfg = clipcfg.get("learning")
+        st = _new_rules()
+        ps = [p for p in st.get("proposals", []) if p.get("status") == "proposed"]
+        if not ps:
+            return
+        f = rec.get("file", "")
+        fs = rec.get("findings") or []
+        hard = " ".join(f"{x.get('issue', '')} {x.get('evidence', '')}" for x in fs
+                        if x.get("severity") in ("BLOCKER", "FIXABLE"))
+        soft = " ".join(f"{x.get('issue', '')} {x.get('evidence', '')}" for x in fs if x.get("severity") == "PREFERENCE")
+        good = rec.get("disposition") == "approve" or (rec.get("policy") or {}).get("policy_approved")
+        changed = False
+        for p in ps:
+            if f in p["seen"]:
+                continue
+            kw = _kw(p["rule"])
+            if len(kw & _kw(hard)) >= 2:
+                p["support"] += 1
+                s_ = _streamer_of(f)
+                if s_ and s_ not in p["streamers"]:
+                    p["streamers"].append(s_)
+            elif good and len(kw & _kw(soft)) >= 2:
+                p["counter"] += 1
+            else:
+                continue
+            p["seen"] = (p["seen"] + [f])[-200:]
+            changed = True
+            n = p["support"] + p["counter"]
+            if (cfg.get("auto_enable") and p["support"] >= cfg.get("min_support", 5)
+                    and len(p["streamers"]) >= cfg.get("min_streamers", 3)
+                    and p["counter"] / max(1, n) <= cfg.get("max_counter_rate", 0.25)):
+                _enable(st, p, "auto: " + f"support {p['support']}, counter {p['counter']}, {len(p['streamers'])} streamers")
+        if changed:
+            json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            write_rules()
+    except Exception as e:
+        print(f"learn: observe failed ({e})", flush=True)
+
+
+def _enable(st, p, why):
+    p["status"], p["enabled"], p["why"] = "enabled", time.time(), why
+    if p.get("origin") == "postmortem":
+        try:
+            with open(os.path.join(ROOT, "research", "POSTMORTEM.md"), "a", encoding="utf-8") as fh:
+                fh.write(f"- {p['rule']}\n")
+        except OSError:
+            pass
+    else:
+        st["rules"] = (st["rules"] + [{"rule": p["rule"], "ts": time.time(), "from": [e.get("reason", "") for e in
+                                                                                  p.get("evidence", [])][:3],
+                                       "model": p.get("model", ""), "proposal": p["id"]}])[-MAX_NEW:]
+
+
+def set_status(pid, on):
+    st = _new_rules()
+    p = next((x for x in st.get("proposals", []) if x["id"] == pid), None)
+    if not p:
+        return f"no proposal {pid}"
+    if on:
+        _enable(st, p, "owner")
+    else:
+        p["status"] = "rejected"
+        st["rules"] = [r for r in st["rules"] if r.get("proposal") != pid and r["rule"] != p["rule"]]
+    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    write_rules()
+    return f"{pid} -> {p['status']}"
+
+
+def migrate():
+    """One-time (20 Nov audit): the auto-rules that were active without evidence review become proposals; safety
+    rules stay enabled. Post-mortem rules (research/POSTMORTEM.md) too. Backups live in backups/2026-11-20-audit/."""
+    st = _new_rules()
+    if st.get("migrated"):
+        return "already migrated"
+    keep, moved = [], 0
+    for r in st["rules"]:
+        if SAFETY_RULE.search(r["rule"]):
+            keep.append(r)
+        else:
+            propose(st, r["rule"], "distill (was active before 20 Nov)", [{"reason": x} for x in r.get("from", [])],
+                    r.get("model", ""))
+            moved += 1
+    st["rules"] = keep
+    pm = os.path.join(ROOT, "research", "POSTMORTEM.md")
+    try:
+        lines = open(pm, encoding="utf-8").read().splitlines()
+        head = [l for l in lines if not l.startswith("- ")]
+        for l in lines:
+            if l.startswith("- "):
+                if SAFETY_RULE.search(l):
+                    head.append(l)
+                else:
+                    propose(st, l[2:].strip(), "postmortem", [{"reason": "post-mortem batch before 20 Nov"}])
+                    moved += 1
+        _atomic(pm, "\n".join(head) + "\n")
+    except OSError:
+        pass
+    st["migrated"] = time.time()
+    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    write_rules()
+    return f"moved {moved} rules to proposals, kept {len(keep)} safety rules active"
 
 
 def _dupe(rule, rules):
     w = set(re.findall(r"[a-z]{4,}", rule.lower()))
     return any(len(w & set(re.findall(r"[a-z]{4,}", r["rule"].lower()))) >= max(4, 0.6 * len(w)) for r in rules)
+
+
+# Facts from YouTube Studio, not from reviewer FAILs: always in REJECTIONS.md + the skill (24 Nov 2026).
+PLATFORM = [
+    "COPYRIGHTED MUSIC: Content ID BLOCKED 3 Shorts worldwide and 1 in some countries (Drake 'Hold On, We're Going "
+    "Home' UMG, Depeche Mode 'People Are People' SME, Rupa 'Aaj Shanibar' Merlin, Gorillaz 'DARE' WMG): songs from the "
+    "GTA 6 in-game radio or the streamer's music. Studio: 'claimed content exceeds the length limits'. Every global "
+    "block was a 1:33-1:42 clip with 37-99 s of the song; a 0:28 clip with 21 s was only blocked in some territories. "
+    "Reviewers: a recognizable song under most of the clip = copyright_music, BLOCKER over 60 s, FIXABLE (recut) "
+    "otherwise. Not claims: the streamer singing/freestyling himself, game sound effects.",
+    "SWEARS IN TEXT: 8qzMq_mIXyc ('I wouldn't fuck with an electrician') went 18+ (YouTube Community Guidelines age "
+    "restriction): 'FUCK' was in the title, the burned-in banner AND the thumbnail. Unmasked strong swears in "
+    "TITLE/BANNER/THUMBNAIL = FIXABLE profanity_text; masked 'f**k' is fine; spoken swearing stays fine.",
+    "LENGTH: keep Shorts <= 58 s. Over 60 s they got ~0 views AND carried every music block.",
+]
+PLATFORM_CODE = [
+    "Code: profanity.py masks swears in the banner (render_seam.build_ass), thumbnail (thumbs.clean_title) and upload "
+    "text (publish.build_meta); render_seam.cap_segments now cuts the TAIL too, so the boundary cap (58 s) really holds; "
+    "policy.py copyright_music / profanity_text categories (repair recut / captions).",
+    "Code: musicdetect.py (PANNs MobileNetV1 AudioSet tagger, pipeline/models/panns/) gives the reviewers music spans; "
+    "a > 60 s clip with music under >= half of it is an automatic copyright_music BLOCKER (recut). It also fires on "
+    "instrumental game score, so for shorter clips it is evidence only. repost.py rescue/delete handles blocked uploads.",
+]
 
 
 def write_rules():
@@ -188,9 +385,15 @@ def write_rules():
              f"## Most common rejections first ({total} rejected reviews so far)"]
     for k, _, rule, _ in ranked:
         lines.append(f"- [REJECTED {s[k]['n']}x] {rule}")
+    lines += ["", "## YouTube notices (platform facts, always active; YouTube Studio 24 Nov)"] + [f"- {x}" for x in PLATFORM]
     if st["rules"]:
         lines += ["", "## New rules distilled from unusual rejections"]
         lines += [f"- [NEW {datetime.fromtimestamp(r['ts']):%d %b %H:%M}] {r['rule']}" for r in st["rules"]]
+    props = [p for p in st.get("proposals", []) if p.get("status") == "proposed"]
+    if props:
+        lines += ["", "## Rule proposals (NOT active; enable with `learn.py enable ID` once the evidence holds)"]
+        lines += [f"  * {p['id']} [{p['origin']}] support {p['support']} / counter {p['counter']} / "
+                  f"{len(p['streamers'])} streamers: {p['rule'][:200]}" for p in props[-20:]]
     lines += ["", "## Latest evidence (not read by the prompts)"]
     lines += [f"  {k}: \"{s[k]['last'][:200]}\"" for k, _, _, _ in ranked]
     if "other" in s:
@@ -211,24 +414,38 @@ def write_rules():
                      f"   Latest: \"{s[k]['last'][:160]}\"")
     for r in st["rules"]:
         skill.append(f"- (new) {r['rule']}")
+    skill += ["", "## YouTube claims + restrictions (Studio notices, 24 Nov; WORKFLOW.md, research/POSTMORTEM-LOG.md)"]
+    skill += [f"- {x}" for x in PLATFORM] + [f"- {x}" for x in PLATFORM_CODE]
     skill += ["", "## Context gate: understand the moment BEFORE rendering (owner, 18 Nov 23:40)",
               "55 of the first 56 clips were rejected because we clipped whatever chat spammed and the blind title "
               "writer guessed what happened. Now `pipeline/moment.py` (Claude Haiku + 10 frames, dense around the beat, "
               "+ the whole transcript and chat) must state SETUP, BEAT and WHY a stranger would laugh/react before "
               "render_seam renders anything.",
-              "- No concrete WHY, beat not visible or said, mostly menus, nudity, or score < 6 → SKIP (render_seam exit 3, "
-              "output/youtube/skipped.jsonl). Near misses (score 4-5) get a second look with frames around the beat.",
+              "- 20 Nov audit: the gate RANKS, it no longer vetoes on taste. Only nudity, mostly menus or score < "
+              "moment.hard_min (4) SKIP (render_seam exit 3, output/youtube/skipped.jsonl); vague WHY / beat not visible "
+              "are recorded as `soft` concerns and the clip still renders.",
               "- NOT moments: chat spamming CAP/L/W/directions/emotes, donations, inside jokes, calm driving, menus, a "
               "payoff that happens after the window or off-screen.",
               "- Moments: contrast (says X → the opposite happens), absurd game behaviour, self-caused fails, big "
               "overreactions, a punchline delivered inside the window. Self-explaining beats need no mission lore.",
               "- The brief is ground truth for TITLE/BANNER/CAPTION/PIN and the cut; reviewers see it as the editor's "
               "unverified claim and the sense reviewer must name the joke itself.",
-              "- Off switch: MOMENT_GATE=0; bar: MOMENT_MIN (default 6); model: MOMENT_MODEL (haiku).",
+              "- Off switch: MOMENT_GATE=0; bar: config/clipping.json moment.hard_min (env MOMENT_MIN overrides); "
+              "model: MOMENT_MODEL (haiku).",
+              "", "## Boundaries, grounding, severity policy (20 Nov audit, WORKFLOW.md §2c)",
+              "- A spike is an anchor: boundary.py scores short/normal/extended/brief/editor/tight windows on setup, "
+              "payoff, reaction, continuity, clean end; never ends mid-sentence, mid-reaction or before a late payoff.",
+              "- grounding.py: every title/banner/caption/pin claim must map to a timestamped transcript word or frame "
+              "line of the FINAL cut; violations get a simple true fallback line.",
+              "- policy.py: BLOCKER (safety, broken render, wrong captions, black/frozen, text contradiction) rejects "
+              "after verification/repair; FIXABLE gets one repair then HOLD; PREFERENCE never vetoes. Findings need a "
+              "timestamp/field + evidence.",
+              "- Learning: only BLOCKER/FIXABLE findings rank rules; new rules are proposals until enabled.",
               "", "## Second chance + post-mortem (owner, 18 Nov 23:50)",
               "- Second chance (review.py): a FAIL gets ONE repair + re-review: retitle, captions, no-cam layout, and "
               "now RECUT (menu / no payoff / incoherent → a model picks the coherent part of the kept cut, "
-              "`render_seam.py --rerender-kit KIT --trim A,B`). Still FAIL → rejected, deleted after 3 min.",
+              "`render_seam.py --rerender-kit KIT --trim A,B`; since 20 Nov also the boundary FALLBACK window from "
+              "the kit's source). Verified BLOCKER after it → rejected, deleted after 3 min; FIXABLE left → hold.",
               "- Post-mortem (`pipeline/postmortem.py`): every 10 final rejections (or 6 in a row) Claude Sonnet reads "
               "ALL reviewer verdicts of the batch (both review rounds) + gate skips, names root causes per stage "
               "(RECORD SELECT CUT EDIT CAPTIONS TITLE THUMB FACECAM) and applies bounded changes: max 8 rules in "
@@ -274,7 +491,8 @@ def write_rules():
               "- Title-only failures are repaired once: review.py re-runs titler.py on the clip's cut with what the "
               "visual reviewer saw + the reject reason, rebuilds the thumbnail and re-reviews.",
               "- Cheap prechecks in review.py fail clips before any model call: no face + blurred top half (NSFW is visual "
-              "only, judged by the visual reviewer; words, jokes and music are allowed).",
+              "only, judged by the visual reviewer; words and jokes are allowed). Copyrighted songs (copyright_music) and "
+              "unmasked swears in title/banner/thumbnail (profanity_text) are reviewer findings since 24 Nov.",
               "- When a class keeps growing, fix it in code (column 'Fix lives in'), not only in the prompt.",
               "- `.venv/bin/python pipeline/learn.py rebuild` relearns from the whole review history."]
     os.makedirs(os.path.dirname(SKILL), exist_ok=True)
@@ -291,7 +509,7 @@ def on_reject(rec):
     """Called by review.py for every rejected review. Never raises."""
     try:
         rows = log_rejections(rec)
-        other = [r["reason"] for r in rows if r["classes"] == ["other"]]
+        other = [r["reason"] for r in rows if r["classes"] == ["other"] and r.get("severity") != "PREFERENCE"]
         if other:
             st = _new_rules()
             st["pending"] = (st["pending"] + other)[-20:]
@@ -330,7 +548,8 @@ def rebuild():
         rows = log_rejections(rec)
         n += len(rows)
         st = _new_rules()
-        st["pending"] = (st["pending"] + [r["reason"] for r in rows if r["classes"] == ["other"]])[-20:]
+        st["pending"] = (st["pending"] + [r["reason"] for r in rows if r["classes"] == ["other"]
+                                          and r.get("severity") != "PREFERENCE"])[-20:]
         json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     distill(force=True)
     write_rules()
@@ -345,6 +564,14 @@ def main():
         print(classify(" ".join(sys.argv[2:])))
     elif cmd == "distill":
         print(distill(force=True))
+    elif cmd == "migrate":
+        print(migrate())
+    elif cmd in ("enable", "disable"):
+        print(set_status(sys.argv[2], cmd == "enable"))
+    elif cmd == "proposals":
+        for p in _new_rules().get("proposals", []):
+            print(f"{p['id']}  {p['status']:<9} support {p['support']:>2} counter {p['counter']:>2} "
+                  f"streamers {len(p['streamers'])}  [{p['origin']}] {p['rule'][:120]}")
     else:
         for k, v in sorted(stats().items(), key=lambda x: -x[1]["n"]):
             print(f"{v['n']:4d}  {k:18s} {v['last'][:110]}")

@@ -1,0 +1,138 @@
+"""Tunable clip-pipeline settings: config/clipping.json merged over the defaults below.
+
+  import clipcfg; clipcfg.get("boundary")["presets"]      # re-reads the file when it changed (no restart needed)
+  .venv/bin/python pipeline/clipcfg.py                     # print the effective config
+
+Every threshold the boundary selector (boundary.py), the context gate (moment.py), the reviewer policy (policy.py)
+and the rule learner (learn.py) uses lives here, so tuning never needs a code change.
+"""
+import copy, json, os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.environ.get("CLIP_CONFIG", os.path.join(ROOT, "config", "clipping.json"))
+
+DEFAULTS = {
+    "capture": {"pre": 70, "post": 125, "post_talk": 125},
+    "boundary": {
+        "presets": {"short": {"pre": 20, "post": 45}, "normal": {"pre": 40, "post": 75},
+                    "extended": {"pre": 60, "post": 120}},
+        "min_setup": 8.0, "react_pad": 1.5, "react_max_after": 45.0, "start_slack": 6.0, "late_payoff_db": 3.0,
+        "target_len": 50.0, "final_max": 58.0, "final_max_extended": 90.0,
+        "weights": {"setup": 1.5, "escalation": 0.8, "payoff": 2.5, "reaction": 2.0, "continuity": 2.0,
+                    "clean_end": 1.5, "dead_air": 0.8, "length": 1.0, "story": 1.0},
+    },
+    "moment": {"hard_min": 4.0},
+    "tease": {"enabled": True, "len": 1.5, "lead": 0.3, "min_len": 0.8, "min_payoff_s": 8.0,
+              "skip_types": ["talk"], "skip_kinds": ["talk", "idle", "story", "roast_take"]},
+    "posting": {"window": "", "slots": [], "slot_min": 240, "jitter_min": 4},
+    "instagram": {"story": True},
+    # publish_tiktok.py (24 Nov, from Clippy): draft = inbox + caption to phone; direct needs an audited app
+    "tiktok": {"mode": "draft", "privacy": "SELF_ONLY", "search_tags": [], "ntfy_topic": "", "click_url": "tiktok://"},
+    "cleanup": {"shrink_after_h": 24, "shrink_width": 640, "delete_below_score": 30, "delete_after_days": 3,
+                "keep_days": 0},
+    "review": {"approve_min_score": 6.0, "consensus_min": 2,
+               "reviewer_weights": {"visual": 1.0, "text": 1.0, "sense": 1.0},
+               "auto_post_split": False, "hold_expire_h": 12, "require_evidence": True,
+               "frames_max": 36, "frame_every_s": 1.5},
+    "learning": {"auto_enable": False, "min_support": 5, "min_streamers": 3, "max_counter_rate": 0.25},
+    # perf.py (24 Nov): real views -> lessons. streamer_adjust / title_examples are set by ENABLED lessons.
+    "perf": {"every_h": 6, "explain_every_h": 12, "settle_h": 24, "hit_views": 100, "dead_views": 5, "min_n": 4,
+             "auto_enable": False, "auto_min_n": 8, "streamer_adjust": {}, "score_floor": 0, "title_examples": False},
+    # repost.py (24 Nov): dead EN Shorts get a fixed-up second post in the best window, once a day
+    "repost": {"enabled": True, "run_at": "10:00", "max_views": 20, "min_age_h": 48, "max_age_days": 10, "per_day": 3,
+               "min_score": 50, "window": "12:00-18:00", "gap_min": 90, "hide_original": False},
+    # vodstory.py watch (24 Nov): when every watched streamer is offline, or live but quiet (no clip worth posting
+    # for quiet_min), farm their recent GTA VODs so the queue never runs dry. per_pass contexts every check.
+    "backlog": {"enabled": True, "quiet_min": 90, "per_pass": 2, "days": 7, "min_views": 20, "skip_raised": True},
+    # panel + service reminders for the owner: [{"text": ..., "due": "YYYY-MM-DD HH:MM" (CET), "done": false}]
+    "reminders": [],
+}
+# Enabled perf.py lessons, merged over the file (owner-approved tuning from real views)
+APPLIED = os.path.join(ROOT, "output", "perf", "applied.json")
+
+_cache = {"mtime": None, "cfg": None}
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if k.startswith("_"):
+            continue
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load(path=None):
+    """The whole effective config (defaults + file). A broken file never breaks the pipeline: defaults win."""
+    p = path or PATH
+    try:
+        m = (os.path.getmtime(p), os.path.getmtime(APPLIED) if path is None and os.path.exists(APPLIED) else 0)
+    except OSError:
+        return copy.deepcopy(DEFAULTS)
+    if path is None and _cache["mtime"] == m and _cache["cfg"] is not None:
+        return copy.deepcopy(_cache["cfg"])
+    try:
+        cfg = _merge(DEFAULTS, json.load(open(p, encoding="utf-8")))
+    except (OSError, ValueError):
+        cfg = copy.deepcopy(DEFAULTS)
+    if path is None:
+        try:
+            cfg = _merge(cfg, json.load(open(APPLIED, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    if path is None:
+        _cache.update(mtime=m, cfg=cfg)
+    return copy.deepcopy(cfg)
+
+
+def get(section):
+    return load()[section]
+
+
+if __name__ == "__main__":
+    print(json.dumps(load(), indent=1))
+
+
+# --- owner reminders (24 Nov): config "reminders" -> panel chip + macOS notification every 6 h while due ---
+REMIND_STATE = os.path.join(ROOT, "output", "reminders.json")
+
+
+def due_reminders():
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=1))).strftime("%Y-%m-%d %H:%M")
+    done = set()
+    try:
+        done = set(json.load(open(REMIND_STATE)).get("done", []))
+    except (OSError, ValueError):
+        pass
+    return [r for r in get("reminders") if not r.get("done") and r.get("text") not in done and r.get("due", "") <= now]
+
+
+def reminder_done(text):
+    st = {}
+    try:
+        st = json.load(open(REMIND_STATE))
+    except (OSError, ValueError):
+        pass
+    st["done"] = sorted(set(st.get("done", [])) | {text})
+    json.dump(st, open(REMIND_STATE, "w"), indent=1)
+
+
+def notify_due(every_h=6):
+    """macOS banner for due reminders, at most once per every_h hours each."""
+    import subprocess, time
+    st = {}
+    try:
+        st = json.load(open(REMIND_STATE))
+    except (OSError, ValueError):
+        pass
+    last = st.setdefault("notified", {})
+    for r in due_reminders():
+        t = r["text"]
+        if time.time() - last.get(t, 0) >= every_h * 3600:
+            subprocess.run(["osascript", "-e", f'display notification {json.dumps(t)} with title "Clipping reminder" sound name "Glass"'])
+            last[t] = time.time()
+    json.dump(st, open(REMIND_STATE, "w"), indent=1)

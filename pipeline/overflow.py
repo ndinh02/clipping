@@ -19,7 +19,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from twitch_api import Helix  # noqa: E402
 from facecam import find_cam  # noqa: E402
+import facecam  # noqa: E402
 import topic  # noqa: E402
+from fsutil import rmrf  # noqa: E402
 
 PY = os.path.join(ROOT, ".venv", "bin", "python")
 OUT = os.path.join(ROOT, "output", "overflow")
@@ -131,7 +133,7 @@ def render(c, x, viewers):
     if r.returncode or not os.path.exists(src):
         log(f"[{c}] download failed: {(r.stderr or r.stdout).strip()[-200:]}")
         return None
-    cam = find_cam(src)
+    cam = find_cam(src, near=facecam.home(c))  # 24 Nov: owner cam over a co-streamer PIP
     dur = float(x["duration"])
     sc = score_of(x["view_count"], viewers)
     out = os.path.join(odir, f"{safe}.mp4")
@@ -145,10 +147,10 @@ def render(c, x, viewers):
                         "--context", f"viewers clipped this and titled it: {x.get('title', '')!r} ({x['view_count']} views)"],
                        capture_output=True, text=True)
     for d in glob.glob(os.path.join(odir, "seam_*")):
-        subprocess.run(["rm", "-rf", d])
+        rmrf(d)
     os.remove(src)
     if r.returncode == 3:  # context gate: no clear joke / menus / nudity -> not rendered
-        subprocess.run(["rm", "-rf", os.path.splitext(out)[0] + ".kit"])
+        rmrf(os.path.splitext(out)[0] + ".kit")
         log(f"[{c}] ⏭ context gate skipped {cid}: {(r.stderr.strip().splitlines() or ['?'])[-1][:200]}")
         return None
     if r.returncode or not os.path.exists(out):

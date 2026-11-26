@@ -30,7 +30,7 @@ BIG = ("kai", "cenat", "speed", "ishowspeed", "caseoh")  # fan bases big enough 
 DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseOh", "caseoh_": "CaseOh", "xqc": "xQc",
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
            "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
-           "nickmercs": "NICKMERCS", "tfue": "Tfue", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
+           "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
            "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69"}  # folder name -> how a title writes it
 
 
@@ -80,12 +80,42 @@ def _chat(chat, dur):
 def _rules():
     try:
         import render_seam
-        return render_seam.learned()[:2200]
+        out = render_seam.learned()[:2200]
     except Exception:
-        return ""
+        out = ""
+    try:  # 24 Nov perf.py lesson "titles" (owner-enabled): this channel's own titles that earned real views
+        import clipcfg, perf
+        if clipcfg.get("perf").get("title_examples") or os.environ.get("PERF_TITLE_EXAMPLES"):  # repost.py sets it
+            ws = perf.winning_titles()
+            if ws:
+                out += ("\nTITLES THAT EARNED VIEWS ON THIS CHANNEL (real YouTube views; copy their SHAPE: concrete event, "
+                        "who, the twist; never their words or claims):\n" + "\n".join(f"  {v} views: {t}" for v, t in ws))
+    except Exception:
+        pass
+    return out
 
 
-def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category=""):
+JANK_TITLE = (
+    "- title: max 70 chars, max 1 emoji, it MUST contain 'GTA 6'. JANK FORMAT: the GAME is the subject, never the "
+    "streamer (no name, no 'he', no reaction). Mock GTA 6 / Rockstar affectionately ('13 years for this', 'GTA 6 NPCs "
+    "are built different', 'GTA 6 physics are something else', 'nobody warned the beach about this truck in GTA 6'), "
+    "naming ONE concrete thing the frames show (the truck, the NPC, the car, the boat). Include one search word "
+    "people type: glitch, NPC, physics, ragdoll, bug or funny. Only what the scan shows; no profanity.\n"
+    "- banner: the meme line burned on top of the video. lowercase, 2-7 words, max 1 emoji, a joke about the situation, "
+    "not a description ('we warned them gng', 'talk about bad luck 😭', 'morning pump in vice city'). Or a 2-part "
+    "template 'setup / punchline' (the punchline appears when the weird thing happens): 'main story can wait i got "
+    "things to do / the things:'.\n")
+JANK_FALLBACK = ["GTA 6 Physics Are Something Else 😭", "13 Years Of Development For This GTA 6 Moment 💀",
+                 "GTA 6 NPCs Are Built Different 😭", "Rockstar Had 13 Years For This GTA 6 Glitch 🥀"]
+
+
+def jank_fallback(seed=""):
+    return JANK_FALLBACK[sum(map(ord, seed)) % len(JANK_FALLBACK)]
+
+
+def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category="", recent=None, search=None, fmt=""):
+    import titlestyle, searchname
+    recent = titlestyle.recent_titles() if recent is None else recent
     name = streamer or "streamer"
     big = any(b in name.lower() for b in BIG)
     name = DISPLAY.get(name.lower(), name)   # 'kaicenat' -> 'Kai Cenat' (the folder name is lowercase)
@@ -116,6 +146,7 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         "must be in the VIDEO SCAN / STORY / transcript, worded the same way; never from chat or the brief alone; never "
         "'until this happened' / 'wait for it' payoffs. Leave out details you don't need (a color is only worth "
         "naming when it IS the joke):\n"
+        + (JANK_TITLE + searchname.prompt_block(search) if fmt == "jank" else (
         "- title: max 70 chars, max 1 emoji" + (f", and it MUST contain the exact phrase '{lb}'" if gm else "")
         + ". It has to be about " + name + " himself: what HE says, does or gets wrong (his own line, his reaction, "
         "his mistake, his claim). A generic event that could sit on any streamer's clip ('car crashes off the "
@@ -125,23 +156,12 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         "slurs or insults in the title (a quoted f-word is still on the cover): pick a clean line he said, or describe "
         "what he did instead of quoting him. Only claims that are in "
         "what_happens / the transcript. "
-        + (f"{name} has a big fan base, so the title STARTS with the name and has NO ' - {name}' ending: "
-           f"'{name} swears he is a good driver" + (f" in {lb}" if gm else "") + " 😭', "
-           f"'{name}: \"no matter what I'm always bad at this\"" + (f" {lb}" if gm else "") + " 😭' (examples of the "
-           "SHAPE, never copy their facts). If he says a line: put it in quotes, verbatim, with the name"
-           + (f" and {lb}" if gm else "") + " around it. "
-           if big else
-           (f"Shape: '{lb}' + what he did/said + a short Gen Z punch, then ' - {name}', e.g. "
-            f"'{lb} had him begging for mercy... - {name}' (shape only). If the main_event is a line he says: a "
-            f"half-sentence he really says ending in '...', but '{lb}' must still appear, then ' - {name}'. "
-            if gm else
-            f"Shape: what he did/said (or what happened to him) + a short Gen Z punch, then ' - {name}', e.g. "
-            f"'he did NOT expect that answer 😭 - {name}' (shape only). If the main_event is a line he says: a "
-            f"half-sentence he really says ending in '...', then ' - {name}'. "))
+        + "\n" + searchname.prompt_block(search)
+        + titlestyle.prompt_block(name, lb if gm else "", recent)
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
-        "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"
-        "- pin: max 12 words, a side to take / rate it / the question from the post description.\n"
+        "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"))
+        + "- pin: max 12 words, a side to take / rate it / the question from the post description.\n"
         "- confidence: 0-10 how sure you are that every claim in title+banner is in the scan/story or said.\n"
         "Reply with ONLY this JSON:\n"
         '{"title": "...", "banner": "...", "pin": "...", "confidence": 0}')
@@ -239,18 +259,54 @@ def _topic_what(category):
     return topic.what(category)
 
 
+def _game(category):
+    import topic
+    return topic.title_label(category) if topic.is_game(category) else ""
+
+
 def fallback_title(name, big, category=""):
     """The safe 'his reaction' title when nothing better can be verified."""
     import topic
     lb = topic.title_label(category)
-    if big:
-        return f"{name} has no words for {lb} 😭" if lb else f"{name} has no words 😭"
-    return f"{lb} had him speechless 😭 - {name}" if lb else f"he was left speechless 😭 - {name}"
+    # name first, no '- Name' tail, no 'had him' (titlestyle.py, 24 Nov); the emoji rotates so fallbacks don't repeat
+    import zlib
+    e = ["😭", "💀", "🥀", "😳"][zlib.crc32(name.encode()) % 4]
+    return f"{name} Was Left Speechless in {lb} {e}" if lb else f"{name} Was Left Speechless {e}"
 
 
-def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category=""):
+def facts_block(name, category, source, dur, words):
+    """FACTS YOU MAY CLAIM (20 Nov audit): who/what/where is fixed metadata, the rest must come from the final cut."""
+    import topic
+    lines = [f"- streamer: {name}", f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
+    if source:
+        lines.append(f"- source: {source}")
+    lines.append(f"- clip length: {dur:.0f}s; everything below is on the FINAL clip's clock")
+    said = [f"[{w['s']:.1f}s] {w['w']}" for w in words if w.get("w")][:400]
+    lines.append("- what he says, word by word with times (quotes must come from here): " + " ".join(said)[:2400])
+    return ("FACTS YOU MAY CLAIM (anything else must be visible in the VIDEO SCAN of this final clip; footage outside "
+            "the final clip does not count):\n" + "\n".join(lines) + "\n\n")
+
+
+def _saved_mission(cut, streamer, category):
+    """Mission card for a re-title (review.py / retitle.py): render_seam saved <clip>.mission.json; a live clip can
+    also ask the missions log directly. {} when unknown."""
+    try:
+        import missionwatch
+        p = os.path.abspath(cut or "")
+        base = re.sub(r"\.kit$", "", os.path.dirname(p)) if os.path.dirname(p).endswith(".kit") else os.path.splitext(p)[0]
+        if os.path.exists(base + ".mission.json"):
+            return json.load(open(base + ".mission.json")) or {}
+        who, at = missionwatch.clip_time(p)
+        return missionwatch.lookup(who or streamer, at, category) if at else {}
+    except Exception:
+        return {}
+
+
+def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category="",
+          trimmed_words=None, source="", mission=None, fmt=""):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
-    draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises."""
+    draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises.
+    trimmed_words: source-window words that are NOT in the final cut (grounding flags claims taken from them)."""
     draft = {k: (draft or {}).get(k, "") for k in FIELDS}
     rep = {"model": None, "secs": 0}
     t0 = time.time()
@@ -273,6 +329,17 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                 steps["scan"] = f"failed: {str(e)[:80]}"
         rep["scan"] = scan_text(scan)
         rep["on_screen"] = scan.get("on_screen", "")
+        # 1b. SEARCH NAME (25 Nov, Studio: 98% of our top Short's views came from searching the mission name)
+        try:
+            import searchname
+            card = mission if mission is not None else _saved_mission(cut, streamer, category)
+            hit = searchname.find(rep["on_screen"], rep["scan"], tr, category, card=card)
+        except Exception as e:
+            hit, steps["search"] = {}, f"failed: {str(e)[:80]}"
+        rep["search"] = hit
+        if hit.get("source") == "card":   # evidence for the claim check / grounding: the game named the mission
+            rep["scan"] += (f" MISSION: the game showed the title card '{hit['term']}' when he started this mission, "
+                            "before this clip; the clip is part of that mission.")
         # 2. STORY = scan + what he says (text only, free GLM first)
         try:
             st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner, category), "story")
@@ -289,16 +356,33 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         except Exception as e:
             steps["caption"] = f"failed: {str(e)[:80]}"
         # 4. TITLE / BANNER / PIN from story + post description
-        look = (f"VIDEO SCAN (step 1, from the frames):\n{rep['scan'] or '(no frames: if the event is not said plainly, title his reaction)'}\n\n"
+        look = (facts_block(name, category, source, dur, words) +
+                f"VIDEO SCAN (step 1, from the frames):\n{rep['scan'] or '(no frames: if the event is not said plainly, title his reaction)'}\n\n"
                 f"STORY (step 2, scan + his words; ground truth):\n{story}\nMAIN EVENT: {rep['main_event']}\n"
                 f"HIS BEAT: {rep['human_beat']}\nHIS BEST CLEAN LINE: {rep['best_line']}\n\n"
                 f"POST DESCRIPTION (step 3): {out['caption']}\n\n")
         try:
             d, steps["title"] = _ask_json(build_prompt(look, tr, ch, streamer, brief, context, dtxt,
                                                    ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or ""),
-                                                   category), "title")
+                                                   category, search=hit, fmt=fmt), "title")
         except Exception as e:
             d, rep["error"] = {}, str(e)[:200]
+        try:  # 24 Nov (owner: titles too repetitive): one rewrite when it repeats our old pattern / the last titles
+            import titlestyle, topic
+            gl = topic.title_label(category) if topic.is_game(category) else ""
+            probs = titlestyle.problems(str(d.get("title") or ""), titlestyle.recent_titles(), name, gl) \
+                if d and fmt != "jank" else []  # jank titles start with the game on purpose
+            if probs:
+                rep["title_repeats"] = {"title": d.get("title"), "why": probs}
+                d2, steps["title_redo"] = _ask_json(build_prompt(
+                    look, tr, ch, streamer, brief, context, dtxt,
+                    ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or "")
+                    + f"YOUR LAST TITLE '{d.get('title')}' REPEATS OUR OLD PATTERN: " + "; ".join(probs)
+                    + ". Keep the same true facts, change the shape.\n", category, search=hit), "title")
+                if _usable(d2, streamer) and len(titlestyle.problems(str(d2.get("title") or ""), titlestyle.recent_titles(), name, gl)) < len(probs):
+                    d = d2
+        except Exception as e:
+            steps["title_redo"] = f"failed: {str(e)[:80]}"
         rep["model"] = " > ".join(f"{k}:{v}" for k, v in steps.items())
         if _usable(d, streamer):
             for k in ("title", "banner", "pin"):
@@ -327,21 +411,78 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
             if bad:
                 vr["recheck"]["unbacked"] = [c["claim"] for c in bad]
                 f1 = f2
-                fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), streamer)
+                fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), DISPLAY.get((streamer or "").lower(), streamer), _game(category))
                 if fb:
                     f1["TITLE"], vr["fallback"] = fb, "quote"
         for k in titlecheck.FIELDS:
             out[k.lower()] = f1[k]
         if not titlecheck.quote_ok(out["title"], tr_cut):  # misquote ('always gotta push it' was never said)
-            fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), streamer)
+            fb = titlecheck.quote_title(tr_cut, str(rep.get("main_event") or ""), DISPLAY.get((streamer or "").lower(), streamer), _game(category))
             vr["misquote"] = out["title"]
             out["title"] = fb or fallback_title(streamer or "streamer", False, category)
         rep["verify"] = vr
     except Exception as e:
         rep["verify"] = {"error": str(e)[:200]}
+    # 24 Nov retitle: the model sometimes wrote 'Streamer ...' for the name, and game titles lost 'GTA 6'
+    who_ = DISPLAY.get((streamer or "").lower(), streamer or "")
+    if who_ and out.get("title"):
+        out["title"] = re.sub(r"^(the )?streamer\b", who_, out["title"], flags=re.I)
+    gl = _game(category)
+    if gl and out.get("title") and gl.lower() not in out["title"].lower():
+        m = re.match(r"^(.*?)(\s*[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]*)$", out["title"])
+        t2 = re.sub(r"\s+in gta\b\s*$", "", m.group(1), flags=re.I) + f" in {gl}" + m.group(2)
+        if len(t2) <= 80:
+            out["title"] = t2
     # never ship an empty title
     who = streamer or "streamer"
     out["title"] = out["title"] or fallback_title(who, False, category)
+    # STEP 4 (20 Nov audit): deterministic grounding on the final cut only (grounding.py). Any field that names
+    # another streamer/game, teases an outcome, quotes words not in the cut or leans on cut-away footage is replaced
+    # by a simple, accurate line. The claim -> timestamped evidence map goes into the decision record.
+    try:
+        import grounding
+        g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+        if not g["ok"]:
+            rep["grounding_before"] = {"violations": g["violations"], "fields": dict(out)}
+            for f in g["bad_fields"]:
+                if f in out:
+                    out[f] = grounding.fallback(f, streamer, category, words, str(rep.get("main_event") or ""))
+            g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+            if not g["ok"]:  # the quote fallback itself failed: the plain reaction title is always true
+                for f in g["bad_fields"]:
+                    if f == "title":
+                        out["title"] = fallback_title(DISPLAY.get(who.lower(), who), any(b in who.lower() for b in BIG), category)
+                g = grounding.check(out, words, streamer, category, rep.get("scan", ""), trimmed_words)
+        rep["grounding"] = {k: g[k] for k in ("ok", "coverage", "violations", "claims")}
+        rep["grounding"]["replaced"] = sorted((rep.get("grounding_before") or {}).get("fields", {}).keys() & set(
+            v["field"] for v in (rep.get("grounding_before") or {}).get("violations", [])))
+    except Exception as e:
+        rep["grounding"] = {"error": str(e)[:200]}
+    if fmt == "jank":  # JANK format: the game is the star; a streamer-named fallback/quote title doesn't belong here
+        nm = [x for x in {(streamer or "").lower().rstrip("_"), who_.lower()} if len(x) >= 3]
+        named = lambda t: any(x in (t or "").lower() for x in nm)
+        if named(out.get("title")) or not re.search(r"gta ?(6|vi)", out.get("title") or "", re.I):
+            rep["jank_fallback"] = out.get("title")
+            out["title"] = jank_fallback(out.get("caption", "") + str(rep.get("main_event") or ""))
+        if named(out.get("banner")) or not (out.get("banner") or "").strip():
+            out["banner"] = "gta never disappoints 😭"
+    # STEP 5 (25 Nov): the searched mission/place name goes in the title and the description. It is grounded by
+    # construction (searchname.find only returns names read on screen / in the scan / said), so it is added after the
+    # checks: "... in GTA 6" -> "... in GTA 6's Breakfast Run" when the writer or a fallback dropped it.
+    hit = rep.get("search") or {}
+    if hit:
+        try:
+            import searchname
+            if out.get("title") and not searchname.has(out["title"], hit):
+                t2 = searchname.add_to_title(out["title"], hit)
+                if t2:
+                    out["title"], hit["added"] = t2, True
+            hit["in_title"] = searchname.has(out.get("title", ""), hit)
+            tail = searchname.caption_tail(hit)
+            if tail and tail not in (out.get("caption") or "").lower():
+                out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
+        except Exception as e:
+            hit["error"] = str(e)[:120]
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 

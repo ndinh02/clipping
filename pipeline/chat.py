@@ -72,7 +72,13 @@ class YTChat(Chat):
         self.handle = handle.lstrip("@")
         self.lag = 30  # yt-dlp delivers chat in ~10 s batches, up to ~25 s late: judge spikes 30 s behind real time
         self.workdir = workdir or os.path.join(tempfile.gettempdir(), f"ytchat_{self.handle}")
+        self.proc = None
         super().__init__(self.handle)
+
+    def stop(self):
+        """End this reader's yt-dlp (and only it)."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
 
     def _run(self):
         os.makedirs(self.workdir, exist_ok=True)
@@ -81,7 +87,7 @@ class YTChat(Chat):
             for f in glob.glob(os.path.join(self.workdir, "chat*")):
                 os.remove(f)
             out = os.path.join(self.workdir, "chat")
-            p = subprocess.Popen(["yt-dlp", "--no-warnings", "--js-runtimes", "node", "--skip-download", "--write-subs",
+            p = self.proc = subprocess.Popen(["yt-dlp", "--no-warnings", "--js-runtimes", "node", "--skip-download", "--write-subs",
                                   "--sub-langs", "live_chat", "-o", out, url],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             part, pos, buf = out + ".live_chat.json.part", 0, b""

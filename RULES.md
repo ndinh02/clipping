@@ -15,6 +15,7 @@ This is not legal advice. It sums up the platform rules and press reports as of 
 | IShowSpeed | **No** program of his own | Only brand campaigns (e.g. Expedia via Reach on Content Rewards, $1 CPM, Oct 2026) | YouTube usually sends a **Content ID claim**, so the ad money goes to him. A strike is rare |
 | xQc, Ludwig, CaseOh, Jynxzi, others | No public statement found | Check Content Rewards / clipping.net on Wednesday | Same as Speed: claims are possible, takedowns are possible |
 
+→ **Enforced since 25 Nov (pipeline/rights.py, default deny):** nothing is posted on YouTube/TikTok/Instagram or submitted to Content Rewards unless `config/rights.json` holds a valid record for that streamer + platform (evidence, dates, territory, commercial use, disclosure, approver). Check with `.venv/bin/python pipeline/rights.py status`. Cutscene-led clips and suspected story spoilers are a manual hold: `rights.py clear CLIP --by NAME` (logged in the decision JSON).
 → **Before you post: search Content Rewards and clipping.net for each watchlist name.** A campaign is the only clean licence, and it is also where the money comes from (WORKFLOW §4).
 → Campaign footage is licensed **only for that campaign's clips**. Do not reuse Rivet footage on your own accounts.
 

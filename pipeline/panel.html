@@ -61,6 +61,13 @@ details.log pre{font:11px/1.45 var(--mono);background:var(--panel);border:1px so
 .badge.rv-rejected{background:var(--rec);color:#fff;border:0}
 .badge.rv-pending{background:var(--warn);color:#211600;border:0}
 .card.rv-kept{border:3px solid #3b82f6}
+/* 20 Nov audit: HOLD = no blocker, the owner decides; decision record viewer */
+.card.rv-hold{border:3px solid #a78bfa}
+.badge.rv-hold{background:#a78bfa;color:#160b2e;border:0}
+.why.hold{color:#a78bfa}
+.acts .dec{background:transparent;color:inherit;border:1px solid var(--line)}
+.decbox{margin-top:8px;font-size:12px;line-height:1.4;border-top:1px solid var(--line);padding-top:6px;max-height:320px;overflow:auto}
+.decbox .w{font-weight:600}.decbox .lost{opacity:.7}.decbox .sev-BLOCKER{color:var(--rec)}.decbox .sev-FIXABLE{color:var(--warn)}.decbox .sev-PREFERENCE{opacity:.7}
 .note{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .note textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid #3b82f6;background:transparent;color:inherit;resize:vertical}
 .note .nsend{align-self:flex-end;background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:5px 14px;font-weight:600;cursor:pointer}
@@ -85,6 +92,12 @@ details.log pre{font:11px/1.45 var(--mono);background:var(--panel);border:1px so
 .cap{font-size:12px;color:#cfc6da}
 .acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 12px}
 .acts .ap{flex:1;min-width:110px;font-weight:700}
+/* Instagram (24 Nov): read-only status, Instagram mirrors the EN channel's public posts */
+.acct.ig b{background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af);-webkit-background-clip:text;background-clip:text;color:transparent}
+.acts .ig{flex:1;min-width:110px;font-weight:700;cursor:default;border-style:dashed}
+.acts .ig.ig-posted{cursor:pointer;border-style:solid;border-color:#dd2a7b;color:#f58fbf;background:rgba(221,42,123,.12)}
+.acts .ig.ig-next{border-color:var(--warn);color:var(--warn)}
+.acts .ig.ig-unconfirmed{border-color:var(--bad,#ff6b6b);color:var(--bad,#ff6b6b)}
 .st-review{}
 .st-approved{background:rgba(61,220,151,.14);border-color:var(--ok);color:var(--ok)}
 .st-posted{background:rgba(111,168,255,.14);border-color:var(--blue);color:var(--blue)}
@@ -116,6 +129,13 @@ table.t tr:hover td{background:var(--panel2)}
 .pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
 .pill.remove{color:#ff8a8a;border-color:#d03b3b;background:rgba(208,59,59,.12)}
 .pill.watch{color:#fab219;border-color:#fab219;background:rgba(250,178,25,.10)}
+.pf-plat{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.pf-plat>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px}
+.pf-row{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.pf-row .t{flex:1}.pf-row .why{color:var(--muted);font-size:12px;margin-top:2px}
+.pf-row button{white-space:nowrap}
+.pill.enabled{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
+.pill.proposed{color:#fab219;border-color:#fab219}.pill.stale,.pill.disabled{color:var(--muted)}
 .pill.keep{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
 .pill.pass{color:#3ddc97;border-color:#0ca30c}.pill.fail{color:#ff8a8a;border-color:#d03b3b}
 .adv{display:grid;gap:8px}
@@ -167,6 +187,10 @@ table.t tr:hover td{background:var(--panel2)}
       <a href="/api/analytics.csv?t=agents">agents.csv</a><a href="/api/analytics.csv?t=sessions">sessions.csv</a><a href="/api/analytics.csv?t=hours">hours.csv</a><a href="/api/analytics" target="_blank">all (JSON)</a>
     </span></h2>
   <div class="kpis" id="an-kpis"></div>
+
+  <h2>📈 What works — real views (perf.py, every 6 h)</h2>
+  <div class="box" id="pf"><div class="note">Loading…</div></div>
+  <div style="height:10px"></div>
 
   <h2>Agents — who works, which model, who can go</h2>
   <div class="box adv" id="an-advice"></div>
@@ -245,10 +269,15 @@ function renderTop(){
     const a = S.accounts[n];
     const nxt = a.next > 0 ? `next in ${Math.ceil(a.next/60)}m` : "can post now";
     return `<span class="acct" title="${a.window}"><b>${i+1} · ${n.toUpperCase()}</b> ${a.channel} · ${a.used}/${a.cap} today · ${nxt}${a.auto?` · <span style="color:var(--warn)">AUTO ≥${a.min_score}</span>`:""}</span>`;
-  }).join("");
+  }).join("") + (S.reminders||[]).map(r =>
+    `<span class="acct" style="background:var(--bad,#c0392b);color:#fff" title="due ${esc(r.due)}">⏰ ${esc(r.text)} <button onclick="remDone(this)" data-t="${esc(r.text)}">done</button></span>`).join("") + (S.ig ? (() => { const g = S.ig;
+    const nxt = !g.running ? `<span class="stale">watcher off</span>` : g.next == null ? "24 h cap reached" : g.next > 0 ? `next in ${Math.ceil(g.next/60)}m` : "can post now";
+    return `<span class="acct ig" title="Instagram posts every clip the EN channel made public (max 42 s, last 12 h), one per 20 min"><b>IG</b> @${esc(g.user)} · ${g.used}/${g.cap} in 24 h · ${g.waiting} waiting · ${nxt}</span>`; })() : "");
   document.querySelectorAll(".mode button").forEach(b => b.classList.toggle("active", b.dataset.mode === S.mode));
   $("#log").textContent = L.log.join("\n");
 }
+
+async function remDone(b){ await post("/api/reminder/done", {text: b.dataset.t}); b.parentNode.remove(); }
 
 const camState = {};  // channel -> "frame" | "peek"
 function renderLive(){
@@ -303,7 +332,9 @@ function cardHTML(c, i){
   const isNew = !firstLoad && !seen.has(c.file);
   const rv = c.review || {status:"none"};
   const left = rv.delete_at ? Math.max(0, rv.delete_at - Date.now()/1000) : null;
-  const rvBadge = {approved: rv.second ? "✓ approved 3/3 · 2nd chance" : "✓ approved 3/3",
+  const hl = rv.delete_at ? Math.max(0, rv.delete_at - Date.now()/1000) : null;
+  const rvBadge = {approved: (rv.second ? "✓ approved · 2nd chance" : "✓ approved") + (rv.score != null ? ` · q${rv.score}` : ""),
+    hold: (rv.policy_ok ? "⏸ policy OK · your call" : "⏸ held · your call") + (hl != null ? ` · ${Math.floor(hl/3600)}h left` : ""),
     pending: rv.second ? "♻️ 2nd chance: fixing + re-reviewing" : "⏳ reviewing",
     rejected: left == null ? "✗ rejected" : left > 0 ? `✗ rejected · deletes in ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,"0")}` : "✗ rejected · deleting",
     kept: "🛟 kept · fix title/description, then approve"}[rv.status];
@@ -319,6 +350,9 @@ function cardHTML(c, i){
       posted:`↗ ${n.toUpperCase()} posted`, auto:`⚡ ${n.toUpperCase()} auto`, blocked:`${n.toUpperCase()} – on other channel`}[a.state];
     return `<button class="ap st-${a.state}" data-acc="${n}" data-st="${a.state}" ${a.state==="blocked"?"disabled":""}>${label}</button>`;
   }).join("");
+  const g = c.ig, igBtn = !g ? "" : `<button class="ig ig-${g.state}" ${g.url?`data-url="${esc(g.url)}"`:""} title="Instagram follows the EN YouTube post automatically">${
+    {posted:"↗ IG posted", next:"⏭ IG next", queued:`⏳ IG queued #${g.pos}`, unconfirmed:"⚠️ IG unconfirmed · check app",
+     skipped:`IG – skipped (${g.why})`, waiting:"IG – after EN post"}[g.state] || "IG"}</button>`;
   return `<div class="card ${i===sel?"sel":""} ${isNew?"new":""} rv-${rv.status}" data-i="${i}" data-file="${encodeURIComponent(c.file)}">
     <div class="vid">
       ${v.thumb ? `<img src="${media(v.thumb)}" loading="lazy" alt="">` : ""}
@@ -329,6 +363,8 @@ function cardHTML(c, i){
     <div class="body">
       <div class="title">${esc(v.title || c.title || c.banner)}</div>
       ${(rv.status==="rejected" || rv.status==="kept") && rv.reason ? `<div class="why">✗ ${esc(rv.reason)}</div>` : ""}
+      ${rv.status==="hold" && rv.reason ? `<div class="why hold">⏸ ${esc(rv.reason)}</div>` : ""}
+      <div class="decbox" hidden></div>
       ${c.banner ? `<div class="meta">banner: ${esc(c.banner)}</div>` : ""}
       ${c.caption ? `<div class="cap">${esc(c.caption)}</div>` : ""}
       ${rv.status==="kept" || c.note ? `<div class="note">
@@ -338,8 +374,30 @@ function cardHTML(c, i){
       </div>` : ""}
       <div class="meta" style="font-family:var(--mono);font-size:11px">${esc(c.rel)}</div>
     </div>
-    <div class="acts">${cancelBtn}${acts}<button class="hide" title="hide from review (x)">${c.hidden?"↩ unhide":"✕"}</button></div>
+    <div class="acts">${cancelBtn}${acts}${igBtn}${c.decision ? `<button class="dec" title="why this cut, title and verdict">ⓘ why</button>` : ""}<button class="hide" title="hide from review (x)">${c.hidden?"↩ unhide":"✕"}</button></div>
   </div>`;
+}
+function decisionHTML(d){  // compact view of CLIP.decision.json (pipeline/decision.py)
+  if (!d || d.error) return `<div>${esc(d && d.error || "no record")}</div>`;
+  const t = d.trigger || {}, b = d.boundary || {}, fin = d.final || {}, m = d.metadata || {}, rv = d.review || {};
+  const f1 = x => x == null ? "–" : (+x).toFixed(1);
+  let h = `<div class="w">Trigger</div><div>${esc(t.source||"chat")} spike @${f1(t.spike_s)}s · score ${t.score??"–"} · chat ${t.ratio??"–"}x z ${t.z??"–"}${t.jump_db!=null?` · +${t.jump_db} dB`:""}</div>`;
+  if (b.candidates) {
+    h += `<div class="w">Cut: ${esc(b.rationale||"")}</div>`;
+    h += b.candidates.map(x => `<div class="${x.verdict==="won"?"":"lost"}">${x.verdict==="won"?"★":"·"} ${esc(x.name)} ${f1(x.window[0])}–${f1(x.window[1])}s · ${x.score} ${x.verdict==="won"?"":"— "+esc(x.verdict)}</div>`).join("");
+    if (b.fallback) h += `<div>fallback: ${esc(b.fallback.name)} ${f1(b.fallback.window[0])}–${f1(b.fallback.window[1])}s</div>`;
+  }
+  if (d.boundary_repair) h += `<div class="w">Repair: ${esc(d.boundary_repair.rationale||"")}</div>`;
+  h += `<div class="w">Final</div><div>${f1(fin.duration)}s · moment at ${f1(fin.moment_in_clip)}s · ${f1(fin.ends_after_payoff_s)}s after it</div>`;
+  const g = m.grounding || {};
+  h += `<div class="w">Text evidence ${g.coverage!=null?`(${Math.round(g.coverage*100)}% of claim words found in the cut)`:""}</div>`;
+  h += (g.violations||[]).map(v => `<div class="sev-BLOCKER">✗ ${esc(v.field)} ${esc(v.kind)}: ${esc(v.detail)}</div>`).join("");
+  h += (g.claims||[]).filter(c => c.ok).slice(0,8).map(c => `<div>✓ ${esc(c.field)} “${esc(c.claim)}” ← ${(c.evidence||[]).map(e => `${esc(e.src)}${e.t!=null?" @"+e.t+"s":""}`).join(", ")}</div>`).join("");
+  if (rv.disposition) {
+    h += `<div class="w">Review: ${esc(rv.disposition)} — ${esc(rv.reason||"")}</div>`;
+    h += (rv.findings||[]).map(x => `<div class="sev-${x.severity}">[${x.severity}${x.valid===false?" · invalid":""}] ${esc(x.reviewer)} ${esc(x.category)} @${esc(x.at||"?")}: ${esc(x.issue||x.evidence||"")}${x.note?` <i>(${esc(x.note)})</i>`:""}</div>`).join("");
+  }
+  return h;
 }
 function esc(s){ return String(s||"").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m])); }
 
@@ -348,7 +406,7 @@ const drafts = {};  // unsent comment text survives the 5 s re-render
 function renderGrid(force){
   const list = visible();
   // don't rebuild while a clip is playing unless something about the list changed
-  const sig = filter + "|" + list.map(c => c.file + Object.values(c.acc).map(a=>a.state).join("") + c.hidden + (viewLang[c.file]||"")
+  const sig = filter + "|" + list.map(c => c.file + Object.values(c.acc).map(a=>a.state).join("") + (c.ig ? c.ig.state : "") + c.hidden + (viewLang[c.file]||"")
     + (c.review ? c.review.status + (c.review.delete_at ? Math.floor((c.review.delete_at - Date.now()/1000)/15) : "") : "")
     + (c.note ? c.note.status + c.note.ts + (c.note.result||"") : "")).join(",");
   if (!force && sig === lastSig) return;
@@ -374,6 +432,7 @@ function wire(card){
   card.querySelector(".play")?.addEventListener("click", () => play(card, c));
   card.querySelectorAll(".langs button").forEach(b => b.onclick = () => { viewLang[c.file] = b.dataset.lang; renderGrid(true); play(document.querySelector(`.card[data-i="${i}"]`), c); });
   card.querySelectorAll(".ap").forEach(b => b.onclick = () => act(c, b.dataset.acc, b.dataset.st));
+  card.querySelector(".ig[data-url]")?.addEventListener("click", e => window.open(e.currentTarget.dataset.url, "_blank"));
   const ns = card.querySelector(".nsend");
   if (ns) { const ta = card.querySelector(".ncomment");
     try { ta.value = drafts[c.file] || ""; } catch(e) {}
@@ -384,6 +443,11 @@ function wire(card){
   const kb = card.querySelector(".keep");
   if (kb) kb.onclick = async () => { const on = !kb.classList.contains("undo");
     if (await post(on ? "/api/keep" : "/api/unkeep", {file:c.file})) { toast(on ? "kept: no delete, no second try" : "un-kept"); refresh(); } };
+  const db = card.querySelector(".dec");
+  if (db) db.onclick = async () => { const box = card.querySelector(".decbox");
+    if (!box.hidden) { box.hidden = true; return; }
+    const r = await fetch("/api/decision?f=" + encodeURIComponent(c.file)); const d = await r.json().catch(()=>({}));
+    box.innerHTML = decisionHTML(d); box.hidden = false; };
   card.querySelector(".hide").onclick = async () => { if (await post(c.hidden?"/api/unhide":"/api/hide",{file:c.file})) { toast(c.hidden?"unhidden":"hidden"); refresh(); } };
 }
 function play(card, c){
@@ -591,7 +655,32 @@ function renderAnalytics(){
   $("#an-foot").textContent = `${d.snapshots} stream snapshots (every 5 min while the panel runs) · z.ai tokens logged from 18 Nov 22:10 on · $ = API list price (your Pro plan is a flat fee; this shows what the work is worth) · everything is also saved in output/analytics/.`;
 }
 let anBusy = false;
+async function loadPerf(){
+  const r = await fetch("/api/perf"); if (!r.ok) return;
+  const d = await r.json(), box = $("#pf");
+  if (!d.platforms) { box.innerHTML = `<div class="note">No report yet (perf.py runs every 6 h).</div>`; return; }
+  const names = {youtube_en:"YouTube EN", youtube_de:"YouTube DE", instagram:"Instagram"};
+  let h = `<div class="pf-plat">` + Object.entries(d.platforms).map(([k,p]) =>
+    `<div><b>${names[k]||k}</b> · ${p.posts} posts · ${p.views.toLocaleString()} views · ${p.hits} hits / ${p.settled} settled · median ${p.median}</div>`).join("") + `</div>`;
+  const ex = d.explain;
+  if (ex) h += `<div class="note" style="margin:6px 0"><b>Why (${esc(ex.by||"llm")}):</b> ${esc(ex.summary||"")}</div>`;
+  (d.alerts||[]).forEach(a => h += `<div class="pf-row"><span class="pill remove">ALERT</span><span class="t">${esc(a)}</span></div>`);
+  (d.lessons||[]).filter(L => L.status !== "stale").forEach(L => {
+    const btn = !L.patch ? `<span class="pill">advice</span>` : L.status === "enabled"
+      ? `<button data-pf="${L.id}" data-on="0">↩ disable</button>` : `<button data-pf="${L.id}" data-on="1">✓ enable</button>`;
+    h += `<div class="pf-row"><span class="pill ${L.status}">${L.status}</span><div class="t"><b>${esc(L.title)}</b>
+      <div class="why">${esc(L.why)}${(L.evidence||[]).length ? "<br>" + L.evidence.map(esc).join("<br>") : ""}</div></div>${btn}</div>`;
+  });
+  h += `<div class="note" style="margin-top:6px">Only enabled lessons change the pipeline (live, no restart). Full tables: research/PERFORMANCE.md · updated ${ago(d.at)} ago</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("button[data-pf]").forEach(b => b.onclick = async () => {
+    if (await post(b.dataset.on === "1" ? "/api/perf/enable" : "/api/perf/disable", {id: b.dataset.pf})) {
+      toast(b.dataset.on === "1" ? "✓ lesson enabled" : "lesson disabled"); loadPerf();
+    }
+  });
+}
 async function loadAnalytics(){
+  loadPerf().catch(() => {});
   if (anBusy) return; anBusy = true;
   try { const r = await fetch("/api/analytics"); if (r.ok) { A = await r.json(); renderAnalytics(); } else toast("analytics: " + r.status); }
   catch(e) { toast("analytics not reachable"); } finally { anBusy = false; }
