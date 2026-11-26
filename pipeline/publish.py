@@ -20,7 +20,8 @@ from thumbs.py (made on the fly if missing, recompressed under 2 MB).
 State: output/youtube/approved.txt (one clip path per line) and output/youtube/posted.jsonl (never posts twice).
 Secrets: .secrets/youtube_client_secret.json (you download it from Google Cloud) + .secrets/youtube_token.json.
 """
-import argparse, json, os, random, re, subprocess, sys, time
+import argparse, fcntl, json, os, random, re, subprocess, sys, time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -96,10 +97,12 @@ def _berlin_clock(first, days):
         d, n = d0 + timedelta(days=i), d0 + timedelta(days=i + 1)
         f = lambda x, h: f"{x:%Y-%m-%d} {h}"
         out += [
-            {"name": "EU morning (weak, tests)", "start": f(d, "09:00"), "end": f(d, "12:00"), "gap": 45, "cap": 3, "vod": 2},
-            {"name": "BEST: US morning + EU afternoon", "start": f(d, "12:00"), "end": f(d, "18:00"), "gap": 30, "cap": 11, "vod": 6},
-            {"name": "dead zone (1 test post)", "start": f(d, "18:00"), "end": f(n, "00:00"), "gap": 60, "cap": 13, "vod": 1},
-            {"name": "US evening (live first)", "start": f(n, "00:00"), "end": f(n, "03:00"), "gap": 20, "cap": 19, "vod": 6},
+            # 25 Nov VOD rollout (owner): live GTA 6 is winding down, VOD is the main source. No separate VOD budget
+            # any more: VOD fills every free slot up to the window's cumulative cap; live still goes first (pick()).
+            {"name": "EU morning (weak, tests)", "start": f(d, "09:00"), "end": f(d, "12:00"), "gap": 45, "cap": 3},
+            {"name": "BEST: US morning + EU afternoon", "start": f(d, "12:00"), "end": f(d, "18:00"), "gap": 30, "cap": 11},
+            {"name": "dead zone (1 test post)", "start": f(d, "18:00"), "end": f(n, "00:00"), "gap": 60, "cap": 13},
+            {"name": "US evening (live first)", "start": f(n, "00:00"), "end": f(n, "03:00"), "gap": 20, "cap": 19},
             {"name": "US late night (dead)", "start": f(n, "03:00"), "end": f(n, "09:00"), "gap": 60, "cap": 20, "vod": 0},
         ]
     return out
@@ -174,15 +177,79 @@ def variant(f, lang):
 
 # ---------- clips + state ----------
 
+@contextmanager
+def locked(path):
+    """Exclusive cross-process lock for a state file (review, panel, repost and the publish watchers all edit
+    approved.txt; a thread lock only covered one process, so a rewrite could drop another process's append)."""
+    with open(path + ".lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def _lines(path):
+    try:
+        return [ln.strip() for ln in open(path, encoding="utf-8") if ln.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def add_lines(path, items):
+    """Append the items not already in the file, under the lock. Returns the ones added."""
+    with locked(path):
+        have = set(_lines(path))
+        new = [x for x in dict.fromkeys(items) if x not in have]
+        if new:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.writelines(x + "\n" for x in new)
+    return new
+
+
+def remove_lines(path, drop):
+    """Atomically rewrite the file without the lines for which drop(line) is true, under the lock. Returns them."""
+    if not os.path.exists(path):
+        return []
+    with locked(path):
+        lines = _lines(path)
+        gone = [x for x in lines if drop(x)]
+        if gone:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.writelines(x + "\n" for x in lines if not drop(x))
+            os.replace(tmp, path)
+    return gone
+
+
+CORRUPT = {}  # path -> number of unreadable complete lines seen on the last read
+
+
 def read_jsonl(p):
+    """Records of a JSONL state file. A last line without its newline is a write still in progress and is skipped
+    quietly; any other unreadable line is copied to <file>.bad, counted in CORRUPT and logged (25 Nov: it used to
+    vanish silently, and a lost posted.jsonl record means the clip gets posted again)."""
     if not os.path.exists(p):
         return []
-    out = []
-    for ln in open(p, encoding="utf-8"):
-        try:
-            out.append(json.loads(ln))
-        except ValueError:
-            pass
+    out, bad = [], []
+    with open(p, encoding="utf-8", errors="replace") as fh:
+        for ln in fh:
+            if not ln.strip():
+                continue
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                if ln.endswith("\n"):
+                    bad.append(ln)
+    if bad:
+        if CORRUPT.get(p) != len(bad):
+            print(f"⚠️  {len(bad)} unreadable line(s) in {p}; copied to {p}.bad", file=sys.stderr, flush=True)
+            seen = set(_lines(p + ".bad"))
+            with open(p + ".bad", "a", encoding="utf-8") as fh:
+                fh.writelines(ln for ln in bad if ln.strip() not in seen)
+        CORRUPT[p] = len(bad)
+    else:
+        CORRUPT.pop(p, None)
     return out
 
 
@@ -283,7 +350,15 @@ def service(interactive=False):
     from googleapiclient.discovery import build
     creds = Credentials.from_authorized_user_file(TOKEN, SCOPES) if os.path.exists(TOKEN) else None
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        from google.auth.exceptions import RefreshError
+        try:
+            creds.refresh(Request())
+        except RefreshError as e:
+            # 25 Nov: a revoked/expired refresh token made `auth` crash here instead of opening the browser
+            if not interactive:
+                sys.exit(f"YouTube sign-in expired or revoked ({e.args[0] if e.args else e}). "
+                         f"Run: .venv/bin/python pipeline/publish.py auth --account {ACCOUNT}")
+            creds = None
     if not creds or not creds.valid:
         if not interactive:
             sys.exit("Not signed in. Run: .venv/bin/python pipeline/publish.py auth")
@@ -320,7 +395,8 @@ def check_channel(yt, want):
 
 def upload(yt, f, body):
     from googleapiclient.http import MediaFileUpload
-    req = yt.videos().insert(part="snippet,status", body=body,
+    part = "snippet,status" + (",paidProductPlacementDetails" if "paidProductPlacementDetails" in body else "")
+    req = yt.videos().insert(part=part, body=body,
                              media_body=MediaFileUpload(f, mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True))
     resp, tries = None, 0
     while resp is None:
@@ -443,8 +519,25 @@ def pending(a):
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
         if good and gate is not None and "/output/repost/" in c["file"] and c["file"] not in gate:
             good = False  # PR #1 review: a repost has a new cut + title, so it waits for its own 3-agent pass
+        if good:  # rights gate (rights.py): default deny, manual approvals included; cutscene/spoiler = manual hold
+            r = rights_ok(c)
+            good = r["ok"]
+            if not good and RIGHTS_SEEN.get(c["file"]) != r["reason"]:
+                RIGHTS_SEEN[c["file"]] = r["reason"]
+                log(f"⛔ not posting {os.path.basename(c['file'])}: {r['reason']}")
         out.append((c, good))
     return out
+
+
+RIGHTS_SEEN = {}  # file -> last logged rights refusal (log once per reason, not every watch tick)
+
+
+def rights_ok(c, record=False):
+    import rights
+    try:
+        return rights.gate(c["file"], "youtube", streamer_of(c), record=record)
+    except Exception as e:  # a broken check never lets a clip through
+        return {"ok": False, "reason": f"rights check failed: {e}", "disclosure": {}}
 
 
 def cmd_queue(a):
@@ -464,9 +557,7 @@ def cmd_approve(a):
         add = [c["file"] for c, _ in pending(a) if a.min_score is None or (c.get("score") or 0) >= a.min_score]
     else:
         add = [os.path.abspath(f) for f in a.files]
-    new = [f for f in add if f not in have and os.path.exists(f)]
-    with open(APPROVED, "a") as fh:
-        fh.writelines(f + "\n" for f in new)
+    new = add_lines(APPROVED, [f for f in add if f not in have and os.path.exists(f)])
     log(f"approved {len(new)} clip(s)")
 
 
@@ -479,6 +570,14 @@ def post_one(yt, c, a):
         log(f"note: no {a.lang} version of {os.path.basename(f)}; posting the English render")
     body = build_meta(c, a.lang)
     up = c["file"]
+    r = rights_ok({**c, "file": f}, record=not a.dry_run)  # re-checked at the moment of posting, audit trail written
+    if not r["ok"]:
+        log(f"⛔ refused {os.path.basename(f)}: {r['reason']}")
+        return False
+    import rights
+    body["snippet"]["description"] = rights.disclose(body["snippet"]["description"], r, "youtube")[:4900]
+    if r.get("disclosure", {}).get("ad"):
+        body["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}  # YouTube's paid-promotion flag
     if a.dry_run:
         log(f"[dry-run] would upload {os.path.relpath(up, ROOT)}\n   title: {body['snippet']['title']}\n"
             f"   tags: {body['snippet']['tags']}\n   thumb: {thumb_for(up)}")
@@ -723,6 +822,11 @@ def drain(yt, a):
                     log(f"⏳ {why}; rerun later or add --wait")
                     break
                 time.sleep(pw)
+        read_jsonl(POSTED)
+        if CORRUPT.get(POSTED):
+            log(f"🛑 not posting: {POSTED} has {CORRUPT[POSTED]} unreadable line(s), so it may not know what is "
+                f"already live. Fix or remove them (copies in {POSTED}.bad), then the watcher carries on.")
+            return -1
         done.add(c["file"])
         try:
             th = post_one(yt, c, e)
@@ -732,6 +836,8 @@ def drain(yt, a):
             if "quotaExceeded" in msg or "uploadLimitExceeded" in msg:
                 log("YouTube quota/upload limit hit — pausing until it resets (midnight Pacific = 09:00 CET).")
                 return -1
+            continue
+        if th is False:  # refused by the rights gate at posting time: nothing uploaded
             continue
         if th and str(th).startswith("error 403"):
             a.no_thumb = True  # don't burn calls on every clip

@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+from fsutil import rmrf  # noqa: E402
 BIN = os.path.join(ROOT, "output", ".bin", "ocr")
 SRC = os.path.join(ROOT, "tools", "ocr", "ocr.swift")
 BUF = os.path.join(ROOT, ".buffer")
@@ -301,7 +302,7 @@ def _chunk(url, k, category, tmp):
         if c and c != last:
             ev.append([a0 + i, c[0], c[1]])
         last = c
-    subprocess.run(["rm", "-rf", d, out])
+    rmrf(d, out)
     return ev
 
 
@@ -332,7 +333,7 @@ def vod_lookup(url, t, category="", back=MAX_AGE):
                 return _hit(name, category) if kind == "start" else {}
         return {}
     finally:
-        subprocess.run(["rm", "-rf", tmp])
+        rmrf(tmp)
 
 
 # ---------- LIVE watcher ----------
@@ -384,7 +385,7 @@ def watch(every=6.0, fps=1):
                 _append(streamer, {"t": ts, "kind": c[0], "term": c[1],
                                    "text": " | ".join(l["text"] for l in got.get(img, []))[:200]})
                 log(f"{streamer}: {c[0]} {c[1] or ''}")
-        subprocess.run(["rm", "-rf", tmp]); os.makedirs(tmp, exist_ok=True)
+        rmrf(tmp); os.makedirs(tmp, exist_ok=True)
         time.sleep(max(1.0, every - (time.time() - t0)))
 
 
@@ -397,7 +398,7 @@ def scan(video, fps=2.0, category=""):
         c, o = card(ls, category), objective(ls)
         if c or o:
             print(f"{i / fps:7.1f}s", c or "", o and f"objective: {o}")
-    subprocess.run(["rm", "-rf", tmp])
+    rmrf(tmp)
 
 
 if __name__ == "__main__":

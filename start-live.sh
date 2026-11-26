@@ -27,7 +27,7 @@ echo "log: $LOG"
 while true; do
   cleanup   # recorders run in their own process group, so clear leftovers from a crashed run
   .venv/bin/python pipeline/live.py $CHANNELS --max ${MAX:-4} --min-score ${MIN_SCORE:-50} \
-    --langs "${LANGS-de}" --lang-min-score ${LANG_MIN:-70} \
+    --langs "${LANGS-}" --lang-min-score ${LANG_MIN:-70} \
     --native "$NATIVE" --native-max ${NATIVE_MAX:-1} > >(tee -a "$LOG") 2>&1   # 24 Nov: wait for live.py only, not for whoever still holds the pipe
   echo "$(date +%T) live.py exited, restarting in 10 s (Ctrl-C to stop)" | tee -a "$LOG"
   sleep 10

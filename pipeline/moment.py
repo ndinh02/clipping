@@ -206,7 +206,10 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
 SUBSCORES = ("payoff_pts", "stakes", "legible", "surprise")
 KINDS = ("crash_fail", "stunt", "weird_world", "rage", "scare", "roast_take", "story", "first_time", "action",
          "cutscene", "talk", "idle")
-CUTSCENE_CAP = 6.0  # 0-10 scale; still renders (hard_min 4), but ranks below real gameplay beats
+CUTSCENE_CAP = 6.0  # 0-10 scale; still renders (hard_min 4), but ranks below real gameplay beats.
+# 25 Nov compliance audit: the cap is ranking only. A cutscene beat he did not cause is also a MANUAL HOLD: the
+# decision record's gate.cutscene makes review.py hold it and every publisher refuse it until the owner clears it
+# (rights.py content_holds / clear). Rockstar targets isolated cutscenes, plot dialogue and endings (RULES.md §6).
 
 
 def hard_min():
@@ -237,6 +240,8 @@ def judge(d):
     if d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP:
         d["score_raw"], d["score"] = d["score"], CUTSCENE_CAP
         d.setdefault("notes", []).append(f"cutscene capped at {CUTSCENE_CAP:g}")
+    if d.get("cutscene") is True and d.get("streamer_caused") is not True:
+        d["hold"] = "cutscene"  # never auto-posted (rights.content_holds), whatever the score
     for k in SUBSCORES:
         try:
             d[k] = max(0.0, min(10.0, float(d[k]))) if d.get(k) is not None else None

@@ -408,9 +408,7 @@ def rescue(src, vid, a, b, why, title_hint="", dry=False):
     jsave(STATE, st)
     import publish as P
     P.use_account("en")
-    if new not in P.approved():
-        with open(P.APPROVED, "a") as fh:
-            fh.write(new + "\n")
+    P.add_lines(P.APPROVED, [new])
     log(f"   → queued for {datetime.fromtimestamp(nb, CET):%a %H:%M} CET; original {vid} deleted after it is live")
     return new
 
@@ -482,9 +480,7 @@ def run(dry=False):
         jsave(STATE, st)
         import publish as P   # approve for EN: the original already passed the review gate
         P.use_account("en")
-        if new not in P.approved():
-            with open(P.APPROVED, "a") as fh:
-                fh.write(new + "\n")
+        P.add_lines(P.APPROVED, [new])
     return out
 
 

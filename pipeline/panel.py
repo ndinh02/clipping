@@ -233,16 +233,10 @@ def state():
 def approve(f, name, on=True):
     with LOCK:
         P.use_account(name)
-        have = P.approved()
-        if on and f not in have and os.path.exists(f):
-            with open(P.APPROVED, "a") as fh:
-                fh.write(f + "\n")
-        elif not on and f in have:
-            lines = [ln for ln in open(P.APPROVED, encoding="utf-8") if ln.strip() != f]
-            tmp = P.APPROVED + ".tmp"
-            with open(tmp, "w") as fh:
-                fh.writelines(lines)
-            os.replace(tmp, P.APPROVED)
+        if on and os.path.exists(f):
+            P.add_lines(P.APPROVED, [f])
+        elif not on:
+            P.remove_lines(P.APPROVED, lambda x: x == f)
 
 
 def hide(f, on=True):
@@ -268,7 +262,7 @@ def add_note(f, note):
     note = " ".join(str(note or "").split())[:1000]
     if not note:
         raise ValueError("empty note")
-    with LOCK:
+    with LOCK, P.locked(NOTES):  # review.py rewrites this file from another process
         with open(NOTES, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"ts": time.time(), "file": f, "note": note, "status": "queued"}, ensure_ascii=False) + "\n")
 

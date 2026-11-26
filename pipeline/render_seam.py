@@ -873,8 +873,13 @@ def caption_groups(words, max_words=4, max_chars=20):
 
 # ---------------------------------------------------------------- captions
 
+def meme_lines(banner):
+    """'setup / punchline' -> ['setup', 'punchline'] (2-line meme template); a plain line -> [line]."""
+    return [p.strip() for p in re.split(r"\s+/\s+|\s*\\N\s*", banner or "") if p.strip()][:2]
+
+
 def build_ass(words, chat, shots, dur, banner, streamer, end_len, link="", lang="en", subs=None, emph=None, kai=False, acts=(),
-              live=False, flashes=()):
+              live=False, flashes=(), meme=False, meme_at=None):
     """subs: translated caption groups [(start, end, text)] instead of the English karaoke words.
     emph: [(word_dict, text)] serif emphasis words (translated), default picked from the English words."""
     L = LANGS.get(lang, LANGS["en"])
@@ -893,11 +898,23 @@ Style: Chat,Helvetica Neue,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,
 Style: Name,{L['serif']},190,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,90,100,0,0,1,0,0,5,0,0,0,1
 Style: Word,{L.get('cond', 'Helvetica Neue')},108,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,3,7,0,5,0,0,0,1
 Style: Pill,{L['mono']},54,&H00FFFFFF,&H00FFFFFF,&H003C3CE6,&H00000000,0,0,0,0,100,100,1,0,3,14,0,5,0,0,0,1
+Style: Meme,Helvetica Neue,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     ev = []
+    if meme:  # JANK meme style (25 Nov): gameplay only, ONE meme line on top, no speech captions / flashes / emphasis.
+        # 'setup / punchline' = 2-line template: the punchline pops in at the weird moment (meme_at)
+        from profanity import clean_text
+        ls = meme_lines(clean_text(banner)) if banner else []
+        fs = 62 if max((len(x) for x in ls), default=0) <= 28 and len(ls) == 1 else 50
+        at = min(max(0.0, (meme_at if meme_at is not None else dur * 0.4) - 0.3), dur - 0.5)
+        for i, t_ in enumerate(ls):
+            t0 = 0.0 if i == 0 or len(ls) == 1 else at
+            ev.append(f"Dialogue: 4,{ass_time(t0)},{ass_time(dur)},Meme,,0,0,0,,"
+                      f"{{\\an8\\pos(540,{40 + i * (fs + 34)})\\fs{fs}\\fscx85\\fscy85\\t(0,150,\\fscx100\\fscy100)}}{esc(t_)}")
+        return hdr + "\n".join(ev) + "\n"
     # A. speech captions (Ludwig style, 18 Nov; pink-on-black was hard to read): white bold sans, black outline +
     #    shadow, no box. Words already spoken are white, words still to come grey; max 2 lines; the loudest word CAPS.
     if live:  # v7: ONE word at a time, ALL CAPS, condensed bold, white on a tight black box, on the seam; pops in
@@ -1013,6 +1030,18 @@ _LIVE_WORDS = re.compile(r"\s*(🔴|\b(?:live now|live|right now|rn|today|just n
 GAME_NOTE = (" GAME-ONLY FORMAT: the video shows only the gameplay, no facecam. Title and banner are about the IN-GAME "
              "event (what happens on screen in GTA 6), never name the streamer or say 'he'/'his reaction'. Example shape: "
              "'GTA 6 NPC physics are actually insane 😭'. The streamer credit goes in the caption only.")
+
+
+MEME_NOTE = (" JANK MEME FORMAT: a short gameplay-only clip where GTA 6 ITSELF is the joke (broken physics, ragdoll, "
+             "weird/dumb NPC, glitch, impossible vehicle, absurd bad luck). Never name the streamer or talk about his "
+             "reaction. The BANNER is the meme line burned on top of the video: lowercase meme voice, 2-7 words, max 1 "
+             "emoji, it names the situation like a joke, not a description ('we warned them gng', 'talk about bad luck "
+             "😭', 'morning pump in vice city'); or a 2-part template 'setup / punchline' where the punchline shows when "
+             "the weird thing happens ('main story can wait i got things to do / the things:'). The TITLE mocks the game "
+             "or Rockstar affectionately but only names what the frames show, e.g. 'GTA 6 NPCs After 13 Years Of "
+             "Development 😭', 'Rockstar Had 13 Years For This Truck', 'GTA 6 Physics Are Something Else', 'Nobody "
+             "Warned The Beach About This Truck In GTA 6'. Put a search word in it (glitch, NPC, physics, ragdoll, "
+             "funny).")
 
 
 def no_name(t, streamer):
@@ -1178,10 +1207,10 @@ def render_lang(kit, cut, lang, out):
     tmp = tempfile.mkdtemp(prefix=f"tr_{lang}_", dir=os.path.dirname(os.path.abspath(out)))
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(kit["words"], kit["chat"], kit["shots"], kit["dur"],
-                                   "" if kit.get("style") == "kailive" else meta["banner"], kit["streamer"],
+                                   "" if kit.get("style") == "kailive" and not kit.get("meme") else meta["banner"], kit["streamer"],
                                    kit["end_len"], kit["link"], lang=lang, subs=subs, emph=emph,
                                    kai=kit.get("style") == "kaispeed", live=kit.get("style") == "kailive",
-                                   flashes=kit.get("flashes", ())))
+                                   flashes=kit.get("flashes", ()), meme=bool(kit.get("meme")), meme_at=kit.get("meme_at")))
     lo = lang_out(out, lang)
     final_render(cut, kit, ass, lo)
     write_sidecar(os.path.splitext(lo)[0] + ".txt", meta, kit["streamer"], kit.get("sidecar_link", ""), kit.get("ad"))
@@ -1293,15 +1322,16 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
         kit["shots"] = strip_cam(kit["shots"], bool(kit["chat"]))
     live, kai = kit.get("style") == "kailive", kit.get("style") == "kaispeed"
     acts = []  # no chat-guessed *LAUGHS* in the translated versions either (owner, 18 Nov 23:20)
-    banner = "" if live else kit["meta"].get("banner", "")
+    meme = bool(kit.get("meme"))
+    banner = "" if live and not meme else kit["meta"].get("banner", "")
     txt = os.path.splitext(out)[0] + ".txt"
-    if not live and os.path.exists(txt):  # a retitle may have written a new BANNER
+    if (not live or meme) and os.path.exists(txt):  # a retitle may have written a new BANNER
         banner = (re.search(r"^BANNER:\s*(.+)$", open(txt, encoding="utf-8").read(), re.M) or [None, banner])[1].strip()
     tmp = tempfile.mkdtemp(prefix="rr_", dir=os.path.dirname(os.path.abspath(out)))
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(kit["words"], kit["chat"], kit["shots"], kit["dur"], banner, kit["streamer"],
                                    kit["end_len"], kit["link"], kai=kai, acts=acts, live=live,
-                                   flashes=kit.get("flashes", ())))
+                                   flashes=kit.get("flashes", ()), meme=meme, meme_at=kit.get("meme_at")))
     new = os.path.join(tmp, "out.mp4")
     final_render(cut, kit, ass, new)
     shutil.move(new, out)
@@ -1511,6 +1541,8 @@ def main():
                     help="one black-screen chat cutaway per N s at chat bursts (0 = off; default 6; kailive: 12 = one short 0.8 s jump max)")
     ap.add_argument("--game-only", action="store_true", help="gameplay only: no facecam, no streamer name in title/banner "
                     "(credit stays in the description). 24 Nov test: 77%% of winning GTA 6 Shorts name no streamer")
+    ap.add_argument("--meme", action="store_true", help="JANK meme clip (implies --game-only): one meme line on top, "
+                    "no speech captions/flashes/chat. research/GTA6-JANK-PLAN.md")
     ap.add_argument("--ad", action="store_true", help="paid campaign clip: add #ad #Werbung to the caption + AD line")
     ap.add_argument("--langs", default="", help="also render translated versions, e.g. de -> OUT.de.mp4")
     ap.add_argument("--kit", help="keep cut + plan in this folder so --from-kit can translate later")
@@ -1532,6 +1564,8 @@ def main():
     a = ap.parse_args()
     if a.end_len is None:
         a.end_len = 2.0 if a.ad else 0.0
+    if a.meme:
+        a.game_only = True
     if a.game_only:
         a.cam = "none"
     if not a.category and a.streamer:
@@ -1696,7 +1730,8 @@ def main():
     segs = drop_black(a.src, start, length, segs, keep=(moment, keep_until))
     if os.environ.get("EDGE_TRIM", "1") != "0":  # post-mortem 18 Nov 23:31: no dark / menu / blurred open or end
         try:
-            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h, floor=keep_until)
+            trimmed, note = clean_edges(a.src, start, segs, words, moment, a.cam, sw, sh_h, floor=keep_until,
+                                        min_keep=6.0 if a.meme else 10.0)  # jank clips are 7-22 s by design
             print(f"edge trim: {note}", flush=True)
             if trimmed is None and not a.no_gate:
                 try:
@@ -1737,8 +1772,9 @@ def main():
         mission = find_mission(a)
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
                                     context=(a.context or "") + (VOD_NOTE if vodish else ""), draft=draft,
-                                    owner=GAME_NOTE.strip() if a.game_only else "",
-                                    category=a.category, trimmed_words=trimmed_words, source=a.link, mission=mission)
+                                    owner=MEME_NOTE.strip() if a.meme else GAME_NOTE.strip() if a.game_only else "",
+                                    category=a.category, trimmed_words=trimmed_words, source=a.link, mission=mission,
+                                    fmt="jank" if a.meme else "")
         if a.game_only and a.streamer:  # the game is the star: no streamer name in what the viewer sees first
             fields = {k: (no_name(v, a.streamer) if k in ("title", "banner") and isinstance(v, str) else v)
                       for k, v in fields.items()}
@@ -1756,7 +1792,7 @@ def main():
               f"{' | ' + trep['error'] if trep.get('error') else ''}", flush=True)
         write_sidecar(os.path.splitext(a.out)[0] + ".txt", meta, a.streamer,
                       a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), a.ad)
-        if a.banner == "auto" and not live:
+        if a.banner == "auto" and (not live or a.meme):
             banner = meta["banner"]
     except Exception as e:  # fail open: the draft stays, the review gate still checks the text
         print(f"titler failed ({e}); keeping the draft title", flush=True)
@@ -1784,10 +1820,14 @@ def main():
     if not has_cam:
         print(f"facecam {a.cam!r} unusable (too small / wrong shape): no face zooms", flush=True)
         shots = strip_cam(shots, bool(chat))
+    if a.meme:  # one big gameplay picture the whole clip, the meme line in the top band
+        shots, flashes = [[0.0, dur, "full"]], []
+        if a.banner == "auto" and not banner:
+            banner = meta.get("banner", "")
     print("shots:", " ".join(f"{k}@{s:.1f}" for s, e, k in shots), flush=True)
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(words, chat, shots, dur, banner, a.streamer, a.end_len, a.link, kai=kai, acts=acts,
-                                   live=live, flashes=flashes))
+                                   live=live, flashes=flashes, meme=a.meme, meme_at=pm))
     json.dump({"start": start, "segments": segs, "moment": moment, "shots": shots, "words": words, "meta": meta},
               open(os.path.join(tmp, "plan.json"), "w"))
 
@@ -1803,7 +1843,7 @@ def main():
           flush=True)
     kit = {"out": os.path.abspath(a.out), "cam": a.cam, "game": a.game, "sw": sw, "sh": sh_h, "dur": dur, "tease": tease,
            "end_len": a.end_len, "shots": shots, "words": words, "chat": chat, "meta": meta, "streamer": a.streamer,
-           "link": a.link, "style": a.style, "flashes": flashes, "sidecar_link": a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), "ad": a.ad}
+           "link": a.link, "style": a.style, "flashes": flashes, "meme": a.meme, "meme_at": pm, "sidecar_link": a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), "ad": a.ad}
     final_render(cut, kit, ass, a.out)
     print(f"done: {a.out} ({dur + a.end_len:.1f}s)  plan: {tmp}/plan.json", flush=True)
     try:  # transcript + chat for the 3-agent review gate (pipeline/review.py)
@@ -1830,7 +1870,7 @@ def main():
                          "transcript": " ".join(f"[{w['s']:.1f}] {w['w']}" for w in words)[:4000],
                          "scan": trep.get("scan", "")},
             "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft",
-                                                    "payoff_pts", "stakes", "legible", "surprise", "kind", "cutscene", "streamer_caused")
+                                                    "payoff_pts", "stakes", "legible", "surprise", "kind", "cutscene", "streamer_caused", "hold")
                      if (brief or {}).get(k) is not None},
         })
     except Exception as e:

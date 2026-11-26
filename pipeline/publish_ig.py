@@ -246,7 +246,8 @@ def due(a):
     if getattr(a, "overflow", True):
         seen = {r["file"] for r in rows}
         rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
-    return rows
+    import rights  # clips without a valid Instagram rights record (or on manual hold) never block the queue head
+    return [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
 
 
 def _lines(p):
@@ -358,6 +359,14 @@ def upload_reel(s, video, caption, media_type="REELS"):
 def post_one(r, a):
     cap = caption_for(r, lang_of(a.follow))
     rel = os.path.relpath(r["video"], ROOT)
+    import rights  # default-deny rights gate: a YouTube post is not an Instagram licence
+    rg = rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=not a.dry_run)
+    if not rg["ok"]:
+        log(f"⛔ not posting {rel}: {rg['reason']}")
+        return False
+    cap = rights.disclose(cap, rg, "instagram")[:MAX_CAPTION]
+    if rg.get("disclosure", {}).get("ad"):
+        log("💼 paid campaign clip: turn on 'Paid partnership' in the Instagram app (the API can't set it)")
     if a.dry_run:
         log(f"[dry-run] would post {rel}\n" + "\n".join("     | " + ln for ln in cap.splitlines()))
         return True

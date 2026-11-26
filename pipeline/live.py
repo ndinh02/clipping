@@ -226,6 +226,15 @@ def name(ch):
     return ch[3:] if is_yt(ch) else ch
 
 
+TWITCH_LOGIN = re.compile(r"[a-z0-9_]{1,25}")
+YT_HANDLE = re.compile(r"[A-Za-z0-9._-]{3,30}")
+QUALITY_RE = re.compile(r"[A-Za-z0-9_+-]+(,[A-Za-z0-9_+-]+)*")
+
+
+def valid_channel(ch):
+    return bool(YT_HANDLE.fullmatch(name(ch)) if is_yt(ch) else TWITCH_LOGIN.fullmatch(ch))
+
+
 def stream_url(ch):
     return f"https://www.youtube.com/@{name(ch)}/live" if is_yt(ch) else f"twitch.tv/{ch}"
 
@@ -273,7 +282,9 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
         if helix and tw:
             try:
                 for login, s in helix.live(tw).items():
-                    foc = topic.is_focus(s.get("game_name"), s.get("title"))  # category or title
+                    # 25 Nov: category decides; the title only when there is no category (angryginge13 sat in
+                    # Just Chatting with "GTA6 MARATHON" in the title and got a GTA-only slot)
+                    foc = topic.is_focus(s.get("game_name") or s.get("title"))
                     live[login.lower()] = (foc, f"{s.get('game_name')} {s.get('viewer_count', 0):,}{' ★' + topic.FOCUS if foc else ''}")
                     cats[login.lower()] = {"category": s.get("game_name") or "", "title": s.get("title") or ""}
                     try:
@@ -336,7 +347,7 @@ class Recorder:
     def __init__(self, ch, buf_root, on=True):
         self.ch, self.dir = ch, os.path.join(buf_root, ch.replace(":", "_"))
         os.makedirs(self.dir, exist_ok=True)
-        self.proc = None
+        self.procs = []  # [streamlink, ffmpeg], each in its own session
         self.on = on
         threading.Thread(target=self._run, daemon=True).start()
         threading.Thread(target=self._clean, daemon=True).start()
@@ -346,27 +357,47 @@ class Recorder:
             return
         self.on = on
         log(f"[{self.ch}] {'▶ recording slot' if on else '■ slot freed'} {what}")
-        if not on and self.proc and self.proc.poll() is None:
-            try:
-                os.killpg(self.proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+        if not on:
+            self._kill()
+
+    def _kill(self):
+        for p in self.procs:
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+
+    def stop(self):
+        """End this run's recorder pair (and only it): used at shutdown instead of a machine-wide pkill."""
+        self.on = False
+        self._kill()
 
     def _run(self):
         while True:
             if not self.on:
                 time.sleep(2)
                 continue
-            cmd = (f"'{STREAMLINK}' --twitch-disable-ads --stdout '{stream_url(self.ch)}' {QUALITY} 2>/dev/null | "
-                   f"ffmpeg -v error -i - -c copy -map 0:v:0 -map 0:a:0 -f segment -segment_time {SEG} "
-                   f"-reset_timestamps 1 -strftime 1 '{self.dir}/%s.ts'")
+            # 25 Nov: two argv processes joined by a pipe instead of a shell string, so a channel name or QUALITY can
+            # never be read as shell syntax. Each gets its own session (a process can't join a group in another
+            # session), and set()/stop() end both.
             # 24 Nov: never inherit live.py's stdout/stderr. start-live.sh pipes live.py into tee; recorders run in
             # their own session and outlive a killed live.py, so an inherited pipe kept tee open and start-live.sh
             # hung instead of restarting live.py. ffmpeg errors go to recorder.log in the buffer dir instead.
             with open(os.path.join(self.dir, "recorder.log"), "ab") as errlog:
-                self.proc = subprocess.Popen(cmd, shell=True, start_new_session=True,
-                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errlog)
-            self.proc.wait()
+                sl = subprocess.Popen([STREAMLINK, "--twitch-disable-ads", "--stdout", stream_url(self.ch), QUALITY],
+                                      start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL)
+                ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", "-", "-c", "copy", "-map", "0:v:0", "-map", "0:a:0",
+                                       "-f", "segment", "-segment_time", str(SEG), "-reset_timestamps", "1",
+                                       "-strftime", "1", os.path.join(self.dir, "%s.ts")],
+                                      start_new_session=True, stdin=sl.stdout, stdout=subprocess.DEVNULL, stderr=errlog)
+                sl.stdout.close()  # ffmpeg owns the read end: streamlink gets SIGPIPE if ffmpeg dies, ffmpeg EOF if it dies
+            self.procs = [sl, ff]
+            if not self.on:  # slot freed while we were starting
+                self._kill()
+            ff.wait()
+            sl.wait()
             if self.on:
                 log(f"[{self.ch}] stream ended/offline, retrying in 60 s")
                 for _ in range(30):
@@ -446,6 +477,11 @@ def main():
     a = ap.parse_args()
     langs = [l for l in a.langs.split(",") if l and l != "en"]
     chans = list(dict.fromkeys(c if is_yt(c) else c.lower() for c in a.channels))
+    bad = [c for c in chans if not valid_channel(c)]
+    if bad:
+        ap.error(f"not a Twitch login or yt:handle: {', '.join(map(repr, bad))}")
+    if not QUALITY_RE.fullmatch(QUALITY):
+        ap.error(f"QUALITY must be a comma list like 1080p60,720p,best, got {QUALITY!r}")
     os.makedirs(a.out, exist_ok=True)
 
     watch = chans  # priority order = the order you type them
@@ -707,8 +743,11 @@ def main():
     time.sleep(max(post_for({"type": "talk"}), post_for({})) + SEG + 15)  # let in-flight cuts reach the queue
     jobs.join()  # wait until the last render has really finished
     shutil.rmtree(a.buf, ignore_errors=True)
-    os.system("pkill -f 'streamlink --twitch-disable-ads --stdout' >/dev/null 2>&1")
-    os.system("pkill -f 'sub-langs live_chat -o .*/ytchat_' >/dev/null 2>&1")  # YouTube chat readers
+    # 25 Nov: stop only the recorders and YouTube chat readers this run started (start-live.sh / launch.sh still
+    # sweep orphans left by a live.py that was killed before it got here)
+    for c in watch:
+        recs[c].stop()
+        getattr(dets[c].chat, "stop", lambda: None)()
 
 
 if __name__ == "__main__":

@@ -42,6 +42,7 @@ import topic  # noqa: E402
 import learn  # noqa: E402  (BLOCKER/FIXABLE rejections -> evidence log + rule PROPOSALS, see learn.py)
 import policy  # noqa: E402  (severity-tagged findings -> approve / repair / hold / reject)
 import decision  # noqa: E402  (per-clip decision record CLIP.decision.json)
+import rights  # noqa: E402  (default-deny rights gate + cutscene/spoiler manual hold)
 import clipcfg  # noqa: E402
 
 STATE = os.path.join(ROOT, "output", "youtube")
@@ -150,6 +151,25 @@ def render_seam_cam_usable(cam):
 NOCAM_NOTE = ("LAYOUT FOR THIS CLIP: gameplay-only on purpose (the stream has no usable facecam). A big gameplay picture "
               "with blurred margins above and below and NO streamer face is the correct layout here: never FAIL it for a "
               "missing face, missing facecam or blurred margins.\n")
+
+
+JANK_NOTE = ("FORMAT FOR THIS CLIP: JANK MEME (owner 25 Nov, research/GTA6-JANK-PLAN.md). A short gameplay-only clip "
+             "where GTA 6 ITSELF is the joke: broken physics, ragdoll, weird or dumb NPC, glitch, impossible vehicle, "
+             "absurd bad luck. NO speech captions and NO streamer face on purpose: never FAIL for missing captions, "
+             "missing face or no streamer reaction. The only text is ONE meme line on top (or 'setup / punchline' "
+             "where the 2nd line pops in at the weird moment): it is a JOKE about the situation, not a factual claim, "
+             "but it must fit what is visible. PASS only if the weird/broken/absurd thing is clearly VISIBLE with the "
+             "sound off and lands in the first ~3 s. FAIL as not_funny/incoherent when nothing weird visibly happens "
+             "(normal driving, the streamer only talking about bugs, a menu, a loading screen). A mocking title "
+             "('Rockstar had 13 years for this') is fine when the clip shows the jank.\n")
+
+
+def jank(f):
+    return bool(re.search(r"_jk(\.[a-z]{2})?\.mp4$", f or ""))
+
+
+def fmt_note(f):
+    return (JANK_NOTE if jank(f) else "") + (NOCAM_NOTE if no_cam(f) else "")
 
 
 def precheck(f, tr, side, layout):
@@ -399,7 +419,7 @@ def visual_agent(f, wdir, sheet, thumb, tech, tr="", audio=""):
                      "right = the thumbnail (the cover image).\n")
         else:
             files += f"Thumbnail (the cover image): {thumb}\n"
-    prompt = (rules(f) + (NOCAM_NOTE if no_cam(f) else "") +
+    prompt = (rules(f) + fmt_note(f) +
               "You are reviewer 1 of 3: VISUALS. Use the Read tool to look at the image(s), once:\n" + files +
               f"ffmpeg facts: {json.dumps(tech)}\n"
               + (f"AUDIO loudness per second (dB; screams/laughs are the peaks): {audio}\n" if audio else "")
@@ -429,7 +449,7 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
     langs = ", ".join(side)
     on = owner_note_of(f)
     lb = topic.label(topic.clip_category(f))
-    prompt = (rules(f) + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
+    prompt = (rules(f) + (JANK_NOTE if jank(f) else "") + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
               + (f"OWNER'S NOTE (the channel owner watched this clip; trust it about what happens in it): {on}\n\n" if on else "")
               + (f"FACT (from the recording itself, not a claim): this clip is from the stream of '{streamer}'. Crediting "
                  f"'{streamer}' is always correct; names the streamer SAYS (friends, NPCs, other streamers) do not change "
@@ -502,7 +522,7 @@ def sense_agent(f, wdir, tr, chat, side, row, seen):
               f"against what we see and hear):\n{br}\n") if br else
              "(no editor brief: work out yourself WHY a stranger would care)\n")
     on = owner_note_of(f)
-    prompt = (rules(f) + (NOCAM_NOTE if no_cam(f) else "")
+    prompt = (rules(f) + fmt_note(f)
               + (f"OWNER'S NOTE (the channel owner watched this clip and says it is a genuine good clip; trust it about "
                  f"what happens in it): {on}\n\n" if on else "")
               + "You are reviewer 3 of 3: DOES IT MAKE SENSE AND IS IT WORTH POSTING. A stranger scrolling "
@@ -710,6 +730,7 @@ def finish(c, f, v, tech, t0, censored, repaired=False, tr=""):
 
 def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
     """Store the policy decision on the review record and act on it (approve / repair / hold / reject)."""
+    d = rights_hold(c, f, d)
     disp = d["disposition"]
     nsfw = any(x["category"] == "nsfw" and x["severity"] == "BLOCKER" for x in d["findings"])
     rec.update(passed=disp == "approve", disposition=disp, held=disp == "hold", nsfw=nsfw,
@@ -746,6 +767,30 @@ def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
     elif disp == "repair":
         rec = second_chance(c, rec, tr)
     return rec
+
+
+def rights_hold(c, f, d):
+    """25 Nov compliance audit: an approve becomes a HOLD (never auto-posted) when the clip is cutscene-led / a
+    suspected story spoiler, or when no platform has a valid rights record (rights.py, default deny). The matched
+    records go into CLIP.decision.json either way. Publishers re-check at posting time, manual approvals included."""
+    try:
+        who = P.streamer_of(c)
+        per = {p: rights.check(who, p, rights.clip_game(f)) for p in rights.PLATFORMS}
+        holds = rights.content_holds(f)
+        decision.update(f, {"rights": per, "content_hold": {"reasons": holds} if holds else {}})
+    except Exception as e:  # a broken check must never let a clip through
+        per, holds = {}, [f"rights check failed: {e}"]
+    if d.get("disposition") not in ("approve", "hold"):
+        return d
+    why = []
+    if holds and not rights.content_cleared(f):
+        why.append("manual hold: " + "; ".join(holds))
+    if not any(r.get("ok") for r in per.values()):
+        why.append("no valid rights record on any platform (config/rights.json)")
+    if not why:
+        return d
+    return {**d, "disposition": "hold", "rights_hold": why,
+            "reason": f"{' | '.join(why)} [policy: {d.get('reason', '')}]"[:400]}
 
 
 def settle(c, rec, why):
@@ -1159,14 +1204,8 @@ def unapprove(f):
     if kept(f):  # owner overrode the gate in the panel (Cancel), so a manual approve stands
         return
     for name in P.load_accounts():
-        ap = os.path.join(P.account_paths(name)[0], "approved.txt")
-        if not os.path.exists(ap):
-            continue
-        with _lock:
-            lines = [ln.strip() for ln in open(ap) if ln.strip()]
-            if f in lines:
-                open(ap, "w").write("".join(x + "\n" for x in lines if x != f))
-                log(f"   ✂ removed from [{name}] approved.txt (a reviewer said FAIL)")
+        if P.remove_lines(os.path.join(P.account_paths(name)[0], "approved.txt"), lambda x: x == f):
+            log(f"   ✂ removed from [{name}] approved.txt (a reviewer said FAIL)")
 
 
 HIDDEN = os.path.join(STATE, "panel-hidden.txt")
@@ -1310,7 +1349,7 @@ def owner_note_of(f):
 
 
 def _note_update(ts, **kw):
-    with _lock:
+    with _lock, P.locked(NOTES):  # panel.py appends notes from another process
         rows = P.read_jsonl(NOTES)
         for r in rows:
             if r.get("ts") == ts:
@@ -1388,17 +1427,10 @@ def sync_approved():
     failed = {f for f, r in reviews().items() if is_rejected(r) and not kept(f)}
     n = 0
     for name in P.load_accounts():
-        ap = os.path.join(P.account_paths(name)[0], "approved.txt")
-        if not os.path.exists(ap):
-            continue
-        with _lock:
-            lines = [ln.strip() for ln in open(ap) if ln.strip()]
-            keep = [x for x in lines if x not in failed]
-            if len(keep) != len(lines):
-                open(ap, "w").write("".join(x + "\n" for x in keep))
-                for x in set(lines) - set(keep):
-                    log(f"✂ removed from [{name}] approved.txt (reviewer FAIL): {os.path.relpath(x, ROOT)}")
-                n += len(lines) - len(keep)
+        gone = P.remove_lines(os.path.join(P.account_paths(name)[0], "approved.txt"), lambda x: x in failed)
+        for x in set(gone):
+            log(f"✂ removed from [{name}] approved.txt (reviewer FAIL): {os.path.relpath(x, ROOT)}")
+        n += len(gone)
     return n
 
 
@@ -1419,11 +1451,7 @@ def approve(c, langs):
         state, _ = P.account_paths(name)
         if not os.path.isdir(state):
             continue
-        ap = os.path.join(state, "approved.txt")
-        have = {ln.strip() for ln in open(ap)} if os.path.exists(ap) else set()
-        if f not in have:
-            with open(ap, "a") as fh:
-                fh.write(f + "\n")
+        if P.add_lines(os.path.join(state, "approved.txt"), [f]):
             log(f"   → approved for [{name}]")
 
 

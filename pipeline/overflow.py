@@ -21,6 +21,7 @@ from twitch_api import Helix  # noqa: E402
 from facecam import find_cam  # noqa: E402
 import facecam  # noqa: E402
 import topic  # noqa: E402
+from fsutil import rmrf  # noqa: E402
 
 PY = os.path.join(ROOT, ".venv", "bin", "python")
 OUT = os.path.join(ROOT, "output", "overflow")
@@ -146,10 +147,10 @@ def render(c, x, viewers):
                         "--context", f"viewers clipped this and titled it: {x.get('title', '')!r} ({x['view_count']} views)"],
                        capture_output=True, text=True)
     for d in glob.glob(os.path.join(odir, "seam_*")):
-        subprocess.run(["rm", "-rf", d])
+        rmrf(d)
     os.remove(src)
     if r.returncode == 3:  # context gate: no clear joke / menus / nudity -> not rendered
-        subprocess.run(["rm", "-rf", os.path.splitext(out)[0] + ".kit"])
+        rmrf(os.path.splitext(out)[0] + ".kit")
         log(f"[{c}] ⏭ context gate skipped {cid}: {(r.stderr.strip().splitlines() or ['?'])[-1][:200]}")
         return None
     if r.returncode or not os.path.exists(out):

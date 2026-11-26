@@ -84,7 +84,7 @@ vod_worker() {   # one URL at a time from the queue, low CPU priority so live re
       url=${line%% *}; who=${${line#* }:#$url}
       { grep -vxF "$line" $QUEUE > $QUEUE.tmp; mv $QUEUE.tmp $QUEUE; }
       echo "$(date +%T) VOD start: $url"
-      nice -n 15 $PY pipeline/vod.py "$url" ${who:+--streamer} ${who:+$who} --top ${VOD_TOP:-8} --langs "${LANGS-de}" \
+      nice -n 15 $PY pipeline/vod.py "$url" ${who:+--streamer} ${who:+$who} --top ${VOD_TOP:-8} --langs "${LANGS-}" \
         && echo "$line" >> output/vod/queue.done \
         || { echo "$line" >> output/vod/queue.failed; echo "$(date +%T) VOD failed: $url (see above)"; }
     fi

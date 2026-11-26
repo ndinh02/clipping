@@ -29,7 +29,7 @@ Config: output/contentrewards/campaigns.json (made on first run). Map streamer �
 for campaigns you have joined; nothing alerts until then. One post can go to ONE campaign only (terms §7.11), so a
 streamer maps to a single campaign. State: output/contentrewards/submissions.jsonl (append-only, last line per video wins).
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -40,6 +40,11 @@ SUBS = os.path.join(STATE, "submissions.jsonl")
 WINDOW = 30 * 60
 REMIND_AT = 10 * 60  # seconds left when the second alert fires
 
+# 24 Nov: Kai (and xQc) moved off GTA 6, but a game-specific campaign only pays for clips of that game. A campaign's
+# optional "game" is a regex over the clip's GAME: line (the Twitch category it was recorded in); clips from any
+# other category are marked off_topic and never alerted.
+GTA6 = r"grand theft auto vi\b|\bgta ?(6|vi)\b"
+
 DEFAULT_CONFIG = {
     "_help": "streamer (as in posted.jsonl) -> campaign. Set joined: true after you join it on contentrewards.com. "
              "open_browser: open the campaign page with each alert. accounts: which YouTube accounts' posts count.",
@@ -48,7 +53,7 @@ DEFAULT_CONFIG = {
     "check_after_min": 8,
     "campaigns": {
         "kaicenat": {"name": "Kai Cenat - $10,000 GTA 6 Pool Campaign", "type": "pool", "joined": False,
-                     "min_views": 1000,
+                     "min_views": 1000, "game": GTA6,
                      "url": "https://contentrewards.com/c/campaigns/1d2bcb00-c904-415f-aa82-f95b96baad86"},
         "lacy": {"name": "$40,000+ LACY CLIPPING CAMPAIGN (check it is the GTA one before joining)", "type": "?",
                  "joined": False,
@@ -172,6 +177,24 @@ def alert(rec, camp, cfg, left, dry, reminder=False, views=None):
     log(f"{'' if reminder else '🔔 '}{head}: {rec['url']} → {camp['name']}")
 
 
+def clip_game(f):
+    """The clip's GAME: line from its .txt sidecar ('' when unknown)."""
+    try:
+        txt = open(os.path.splitext(f)[0] + ".txt", encoding="utf-8").read()
+    except (OSError, TypeError):
+        return ""
+    m = re.search(r"^GAME:\s*(.*)$", txt, re.M)
+    return m.group(1).strip() if m else ""
+
+
+def on_topic(camp, f):
+    """True when the campaign has no game filter or the clip's game matches it. Unknown game = not on topic."""
+    if re.search(r"_(jk|go)(\.[a-z]{2})?\.mp4$", f or ""):  # jank / game-only: no streamer on screen, the campaigns need him
+        return False
+    pat = camp.get("game")
+    return not pat or bool(re.search(pat, clip_game(f), re.I))
+
+
 def tick(cfg, dry=False, replay=0, seen=None, all_joined=False):
     now = time.time()
     camps = {k.lower(): v for k, v in cfg.get("campaigns", {}).items() if v.get("joined") or all_joined}
@@ -185,10 +208,28 @@ def tick(cfg, dry=False, replay=0, seen=None, all_joined=False):
             age = 0   # test mode: pretend it was just posted
         left = WINDOW - age
         cur = state.get(vid, {}).get("status")
-        if cur in ("submitted", "skipped", "missed", "private", "below"):
+        if cur in ("submitted", "skipped", "missed", "private", "below", "off_topic"):
             continue
         base = {"video_id": vid, "url": r["url"], "streamer": r["streamer"], "campaign": camp["name"],
                 "campaign_url": camp["url"], "posted_at": r["at"], "account": r["account"], "file": r.get("file")}
+        if not on_topic(camp, r.get("file")):
+            state[vid] = write_sub({**base, "status": "off_topic", "game": clip_game(r.get("file"))}, dry)
+            log(f"⏭  {vid} is {clip_game(r.get('file')) or 'an unknown game'}, not {camp['name']}: not submitted")
+            continue
+        import rights  # campaign record (campaign_id, dates, commercial use) required: default deny
+        rg = rights.gate_safe(r.get("file") or "", "content_rewards", r.get("streamer") or "", record=False)
+        if not rg["ok"]:  # re-checked every tick: a record added inside the 30 min still counts
+            if cur != "no_rights":
+                state[vid] = write_sub({**base, "status": "no_rights", "why": rg["reason"][:300]}, dry)
+                log(f"⛔ {vid}: not submitting to {camp['name']}: {rg['reason']}")
+            continue
+        if rg.get("campaign_id") and rg["campaign_id"] not in (camp.get("url") or ""):
+            if cur != "no_rights":
+                state[vid] = write_sub({**base, "status": "no_rights", "why": f"record {rg['record']} is for campaign "
+                                    f"{rg['campaign_id']}, not {camp.get('url')}"}, dry)
+                log(f"⛔ {vid}: rights record {rg['record']} covers another campaign, not {camp['name']}")
+            continue
+        base["rights_record"] = rg["record"]
         if r.get("privacy") != "public":
             state[vid] = write_sub({**base, "status": "private"}, dry)
             log(f"⚠️  {vid} is {r.get('privacy')} on YouTube: can't be submitted ({r['streamer']})")

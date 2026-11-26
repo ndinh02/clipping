@@ -235,7 +235,7 @@ def features(r, clip, crowd):
         "post_et": ("night 0-6 ET" if h_et < 6 else "morning 6-12 ET" if h_et < 12 else "afternoon 12-18 ET"
                     if h_et < 18 else "evening 18-24 ET"),
         "post_berlin": f"{h_b // 3 * 3:02d}-{h_b // 3 * 3 + 3:02d} Berlin",
-        "format": "game-only" if re.search(r"_go(\.de)?$", base) else "facecam",
+        "format": "jank" if re.search(r"_jk(\.de)?$", base) else "game-only" if re.search(r"_go(\.de)?$", base) else "facecam",
         "streamer_src": f"{name or '?'} / {'vod' if src.startswith('vod') else 'live'}",
         "crowd_2h": "0 others" if crowd == 0 else "1 other" if crowd == 1 else "2+ others",
         "late_stream": "late" if clip.get("late") else "early/mid",

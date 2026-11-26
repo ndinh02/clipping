@@ -23,6 +23,7 @@ from yt_chat_analyze import load as load_yt_chat  # noqa: E402
 PY = os.path.join(ROOT, ".venv", "bin", "python")
 TDL = os.path.join(ROOT, "tools", "twitchdl", "TwitchDownloaderCLI")
 import clipcfg  # noqa: E402
+from fsutil import rmrf  # noqa: E402
 _cap = clipcfg.get("capture")
 PRE, POST = float(_cap.get("pre", 70)), float(_cap.get("post", 125))  # same anchor window as live.py (20 Nov audit)
 
@@ -278,7 +279,7 @@ def main():
                                + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)
             os.remove(cj)
             for d in glob.glob(os.path.join(work, "seam_*")):
-                subprocess.run(["rm", "-rf", d])
+                rmrf(d)
             if r.returncode:
                 why = (r.stderr.strip().splitlines() or ['?'])[-1]
                 log(f"[{tag}] {'⏭ context gate skipped it' if r.returncode == 3 else 'render failed'}: {why}")
