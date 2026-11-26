@@ -9,7 +9,11 @@ carry it next to the game name, and the caption repeats it as plain search words
 Grounding (a wrong mission name is a title mismatch, our #1 rejection):
   - any mission name read ON SCREEN (scan 'on_screen': mission title card, objective, minimap label) counts;
   - a distinctive mission name (not in 'generic') also counts from the scan text or his words;
-  - a place counts from on-screen text, the scan or his words (except 'places_too_common').
+  - a place counts from on-screen text, the scan or his words (except 'places_too_common');
+  - an ending, side character or side quest (26 Nov search research: 'gta 6 no surrender ending', 'gta 6 mandy
+    reaction', 'gta 6 alien dream', 'gta 6 niko bellic reaction') counts ONLY from on-screen text or the video scan:
+    these are visual claims (visuals-first titles), never taken from what he says. An entry is a name or
+    {"term": name, "also": [other spellings]}.
 Names live in config/search_terms.json.
 
   python pipeline/searchname.py "on-screen text" ["transcript"]     # what it would pick
@@ -43,6 +47,17 @@ def _section(category):
     return None
 
 
+VISUAL = {"ending", "character", "sidequest"}   # grounded only by what is seen (on screen / video scan)
+RANK = {"ending": 1, "mission": 2, "sidequest": 3, "character": 3, "place": 4}
+WHAT = {"mission": "the story mission", "ending": "the story ending", "character": "the side character",
+        "sidequest": "the side quest / secret", "place": "the place"}
+
+
+def phrase(hit):
+    """What people type after the game name: endings are searched as '<name> ending'."""
+    return hit["term"] + (" Ending" if hit["kind"] == "ending" and "ending" not in hit["term"].lower() else "")
+
+
 def find(on_screen="", scan="", said="", category="", card=None):
     """-> {'term', 'kind', 'source', 'game'} or {} when nothing grounded.
     card: the mission card missionwatch.py read off the stream before this clip (wins: it is the game's own label)."""
@@ -55,30 +70,45 @@ def find(on_screen="", scan="", said="", category="", card=None):
     common = {_norm(x) for x in sec.get("places_too_common", [])}
     srcs = {"on_screen": _norm(on_screen), "scan": _norm(scan), "said": _norm(said)}
     cands = []
-    for kind, names in (("mission", sec.get("missions", [])), ("place", sec.get("places", []))):
-        for n in names:
-            k = _norm(n)
-            if len(k.strip()) < 4 or k in common:
-                continue
-            for src, txt in srcs.items():
-                if k not in txt:
+    for kind, names in (("mission", sec.get("missions", [])), ("ending", sec.get("endings", [])),
+                        ("character", sec.get("characters", [])), ("sidequest", sec.get("sidequests", [])),
+                        ("place", sec.get("places", []))):
+        for e in names:
+            n, also = (e.get("term", ""), e.get("also", [])) if isinstance(e, dict) else (e, [])
+            for k in [_norm(n)] + [_norm(a) for a in also]:
+                if len(k.strip()) < 4 or k in common:
                     continue
-                if kind == "mission" and k in gen and src != "on_screen":
-                    continue
-                # on-screen mission > other mission > place; longer names first (Cartel Heist beats Heist Planning)
-                rank = (0 if kind == "mission" and src == "on_screen" else 1 if kind == "mission" else 2, -len(k))
-                cands.append((rank, {"term": n, "kind": kind, "source": src, "game": sec["game"]}))
-                break
+                hit = None
+                for src, txt in srcs.items():
+                    if k not in txt:
+                        continue
+                    if kind == "mission" and k in gen and src != "on_screen":
+                        continue
+                    if kind in VISUAL and src not in ("on_screen", "scan"):
+                        continue
+                    hit = src
+                    break
+                if hit:
+                    # on-screen mission > ending > other mission > side quest / character > place;
+                    # longer names first (Cartel Heist beats Heist Planning)
+                    rank = (0 if kind == "mission" and hit == "on_screen" else RANK[kind], -len(k))
+                    cands.append((rank, {"term": n, "kind": kind, "source": hit, "game": sec["game"]}))
+                    break
     return min(cands, key=lambda c: c[0])[1] if cands else {}
 
 
 def prompt_block(hit):
     if not hit:
         return ""
-    t, g = hit["term"], hit["game"]
+    t, g = phrase(hit), hit["game"]
     where = {"on_screen": "it is on screen", "scan": "the video scan shows it", "said": "he says it",
              "card": "the game showed this mission's title card when he started it, before this clip"}[hit["source"]]
-    what = "the story mission" if hit["kind"] == "mission" else "the place"
+    what = WHAT.get(hit["kind"], "the place")
+    if hit["kind"] == "character":
+        return (f"- SEARCH NAME (rule, 26 Nov): {what} '{t}' is in this clip ({where}). People type "
+                f"'{g.lower()} {t.lower()}' and '{g.lower()} {t.lower()} reaction' into YouTube search. Put '{t}' in "
+                f"the title near '{g}' ('... Meets {t} in {g}', '{g} {t} ...'), still leading with the name + verb "
+                "shape below.\n")
     return (f"- SEARCH NAME (rule, 25 Nov): this clip is {what} '{t}' ({where}). People type '{g.lower()} {t.lower()}' "
             f"into YouTube search; our top Short got 98% of its views that way. The title MUST contain '{t}' with "
             f"'{g}' right before it ('... the {g} {t} ...' / '... in {g} {t}'), early in the title, and still lead "
@@ -96,13 +126,15 @@ def add_to_title(title, hit, maxlen=80):
     """'Jason Robs A Diner in GTA 6 😳' -> 'Jason Robs A Diner in GTA 6's Breakfast Run 😳'; '' if it won't fit."""
     if not hit or not title or has(title, hit):
         return ""
-    g = hit["game"]
+    if hit["kind"] == "character":   # 'GTA 6's Mandy' reads wrong; the writer places a character, we don't
+        return ""
+    g, term = hit["game"], phrase(hit)
     body, emo = EMO_TAIL.match(title).groups()
     body = body.rstrip()
     if re.search(rf"\b{re.escape(g)}\b", body, re.I):
-        t2 = re.sub(rf"\b{re.escape(g)}\b", f"{g}'s {hit['term']}", body, count=1, flags=re.I) + emo
+        t2 = re.sub(rf"\b{re.escape(g)}\b", f"{g}'s {term}", body, count=1, flags=re.I) + emo
     else:
-        t2 = f"{body} in {g}'s {hit['term']}{emo}"
+        t2 = f"{body} in {g}'s {term}{emo}"
     return t2 if len(t2) <= maxlen else ""
 
 
@@ -110,8 +142,9 @@ def caption_tail(hit):
     """Plain search words for the description (YouTube indexes the description too)."""
     if not hit:
         return ""
-    g, t = hit["game"].lower(), hit["term"].lower()
-    return f"{g} {t}" + (" mission" if hit["kind"] == "mission" else "")
+    g, t = hit["game"].lower(), phrase(hit).lower()
+    tail = {"mission": " mission", "character": " reaction"}.get(hit["kind"], "")
+    return f"{g} {t}{tail}"
 
 
 if __name__ == "__main__":

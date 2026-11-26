@@ -1,5 +1,5 @@
 {
-  "_doc": "pipeline/searchname.py: names people type into YouTube search. 25 Nov (Studio): our top Short got 98.3% of its 3.3K views from search ('gta 6 breakfast run' = a story mission), and search is 31% of all channel views. When a clip is grounded in one of these names (on screen, or said / in the scan for 'distinctive' ones) the titler must put it in the title next to the game name, and the caption carries it as search words. 'missions' = story missions (beebom.com mission list, 25 Nov). 'generic' = mission names that are also everyday phrases: they only count when read ON SCREEN (mission title card / objective), never from speech. Edit freely; case does not matter.",
+  "_doc": "pipeline/searchname.py: names people type into YouTube search. 25 Nov (Studio): our top Short got 98.3% of its 3.3K views from search ('gta 6 breakfast run' = a story mission), and search is 31% of all channel views. When a clip is grounded in one of these names (on screen, or said / in the scan for 'distinctive' ones) the titler must put it in the title next to the game name, and the caption carries it as search words. 'missions' = story missions (beebom.com mission list, 25 Nov). 'generic' = mission names that are also everyday phrases: they only count when read ON SCREEN (mission title card / objective), never from speech. Edit freely; case does not matter. 26 Nov (YouTube suggest research, 793 cookieless suggestions): 'endings' (titled '<name> Ending'), 'characters' (side characters only: Jason/Lucia are in every clip and would add nothing) and 'sidequests' count ONLY from on-screen text or the video scan, never speech. Entries may be {\"term\", \"also\": [spellings]}. 'Irredeemable' is left out on purpose: it is also a criminal-profile tier, so it can't prove an ending.",
   "gta6": {
     "game": "GTA 6",
     "missions": [
@@ -108,7 +108,13 @@
       "Honest Abe",
       "Unfinished Business",
       "Protective Custody",
-      "The End of the Road"
+      "The End of the Road",
+      "Flower in a Hurricane",
+      "Run Away With Me",
+      "Burn It Down",
+      "Heat Check",
+      "Phoenix",
+      "Pool Boy"
     ],
     "generic": [
       "Gone Fishing",
@@ -184,7 +190,12 @@
       "Behind on Payments",
       "Overnight Charges",
       "Security Expert",
-      "Welcome to Vice City"
+      "Welcome to Vice City",
+      "Run Away With Me",
+      "Burn It Down",
+      "Heat Check",
+      "Phoenix",
+      "Pool Boy"
     ],
     "places": [
       "Vice City",
@@ -201,6 +212,54 @@
     ],
     "places_too_common": [
       "Vice City"
+    ],
+    "endings": [
+      "No Surrender",
+      "Bonnie and Clyde",
+      "Swim For It"
+    ],
+    "characters": [
+      "Mandy",
+      {
+        "term": "Raul Bautista",
+        "also": [
+          "Raul"
+        ]
+      },
+      "Yago",
+      "Mattia",
+      "Zorrusso",
+      "Kyle",
+      "Donnie",
+      {
+        "term": "Niko Bellic",
+        "also": [
+          "Niko"
+        ]
+      }
+    ],
+    "sidequests": [
+      {
+        "term": "Alien Dream",
+        "also": [
+          "alien abduction",
+          "ufo abduction",
+          "alien eggs"
+        ]
+      },
+      {
+        "term": "Bigfoot",
+        "also": [
+          "skunk ape"
+        ]
+      },
+      "Cool Dog",
+      {
+        "term": "Fake Tunnel",
+        "also": [
+          "painted tunnel"
+        ]
+      }
     ]
   }
 }
