@@ -11,8 +11,8 @@
     "missions": {"script": "pipeline/missionwatch.py", "args": ["watch"], "nice": 12}
   },
   "inputs": {
-    "_watchlist": "Order = priority (research/AUDIENCE.md). Tier A big Shorts fan bases, Tier B big GTA 6 streams. 23 Nov: Ludwig up to Tier A; Trymacs, German streamers and tfue dropped. ./launch.sh <names...> overrides this for one launch.",
-    "watchlist": ["kaicenat", "yt:IShowSpeed", "ludwig", "caseoh_", "jynxzi", "xqc", "theburntpeanut", "typicalgamer", "lacy", "jasontheween", "darkviperau", "ohnepixel", "nickmercs", "angryginge13", "agent00", "zerkaa", "cohhcarnage", "hutchmf", "quin69", "plaqueboymax"]
+    "_watchlist": "27 Nov: agent00 dropped (no rights record, owner). Order = priority (research/AUDIENCE.md). Tier A big Shorts fan bases, Tier B big GTA 6 streams. 23 Nov: Ludwig up to Tier A; Trymacs, German streamers and tfue dropped. ./launch.sh <names...> overrides this for one launch.",
+    "watchlist": ["kaicenat", "yt:IShowSpeed", "ludwig", "caseoh_", "jynxzi", "xqc", "theburntpeanut", "typicalgamer", "lacy", "jasontheween", "darkviperau", "ohnepixel", "nickmercs", "angryginge13", "zerkaa", "cohhcarnage", "hutchmf", "quin69", "plaqueboymax"]
   },
   "clip_logs": ["output/live/clips.jsonl", "output/vod/clips.jsonl"]
 }

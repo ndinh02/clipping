@@ -668,7 +668,7 @@ SPOILER = re.compile(r"\bend(ing|ed)?\b|final(e| mission| boss)|credits|last mis
 
 
 FARM_CFG = os.path.join(OUT, "farm.json")  # edit live: add streamers the day after they finish the story
-FARM_DEFAULT = {"logins": ["jasontheween", "lacy", "xqc", "agent00"], "min_views": 20, "floors": {"jasontheween": 10},
+FARM_DEFAULT = {"logins": ["jasontheween", "lacy", "xqc"], "min_views": 20, "floors": {"jasontheween": 10},
                 "exclude": ["kaicenat"], "buffer": 24, "hours": "00:00-24:00", "since": "2026-11-18",
                 "jank_share": 0.25, "jank_sweep": True}
 # 25 Nov: VOD is the main source now (big streamers done with live GTA 6): farm all day at nice 15, buffer 24.
