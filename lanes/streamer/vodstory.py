@@ -14,7 +14,8 @@ glued into one source and rendered by render_seam.py --keep-cut (v7 style, conte
 """
 import argparse, datetime as dt, json, os, re, shutil, subprocess, sys, tempfile, time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+LANE_DIR = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(os.path.dirname(os.path.dirname(LANE_DIR)), "pipeline")   # shared engine: render_seam.py, fonts, models
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from twitch_api import Helix  # noqa: E402
@@ -43,15 +44,8 @@ def sh(cmd, **kw):
 
 
 def watchlist():
-    try:
-        args = open(os.path.join(ROOT, "output", "live", "loops", "live-args")).read().split()
-        ch = [c for c in args if not c.startswith("-") and not c.startswith("yt:")]
-        if ch:
-            return [c.lower() for c in ch]
-    except OSError:
-        pass
-    m = re.search(r"CHANNELS=\(([^)]*)\)", open(os.path.join(ROOT, "start-live.sh")).read().split("||")[-1])
-    return [c.lower() for c in m.group(1).split() if not c.startswith("yt:")]
+    import lanes
+    return [c.lower() for c in lanes.watchlist("streamer") if not c.startswith("yt:")]
 
 
 DE_NSFW = re.compile(r"nackt|stripp|stripclub|\b(?:im|in den|ins|zum|ein(?:en)?|der|den) puff\b|bordell|nutte|titten|möpse", re.I)
@@ -742,6 +736,21 @@ def mix_lanes(q, share):
     return out
 
 
+def search_boost(g):
+    """27 Nov (Studio): our top Short got 98% of its views from people searching the mission name. Viewers often title
+    their Twitch clips with it: a context whose viewer clips name a mission (pipeline/missionhunt.py, the searchname
+    rules: generic names like 'Pool Boy' don't count from text) gets that mission's search_boost.
+    Measured 27 Nov on 140 cached VODs: 3 of 66,242 viewer clips qualify, so this rarely fires.
+    -> (points, mission) or (0, '')."""
+    try:
+        import missionhunt
+        hits = missionhunt.hunt(g.get("clips", []))
+        best = max(hits, key=lambda r: r["boost"], default=None)
+        return (best["boost"], best["term"]) if best and best["boost"] else (0, "")
+    except Exception:
+        return 0, ""
+
+
 def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
     weights = streamer_weights()
     logins = [l for l in logins if l not in exclude and weights.get(l, 1.0) > 0]
@@ -766,6 +775,9 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
                 g["v"] = v
                 g["game_only"] = l in set(farm_cfg().get("game_only") or [])
                 g["lane"] = "jank" if is_jank(g) else "story"
+                pts, term = search_boost(g)
+                if pts:   # 27 Nov: a mission people search for ranks this stretch up (Breakfast Run +15 -> x2.5)
+                    g["score"], g["search"] = g["score"] * (1 + pts / 10), term
                 gs.append(g)
         gs.sort(key=lambda g: -g["score"])
         per[l] = gs

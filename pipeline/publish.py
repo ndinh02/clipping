@@ -36,6 +36,11 @@ APPROVED = os.path.join(STATE, "approved.txt")
 POSTED = os.path.join(STATE, "posted.jsonl")
 LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl"),
         os.path.join(ROOT, "output", "repost", "clips.jsonl")]   # repost.py: fixed-up second posts of dead Shorts
+try:   # every lane's clip log (lanes/*/lane.json "clip_logs"), so a new lane's clips are reviewed + posted too
+    import lanes as _lanes
+    LOGS += [p for p in _lanes.clip_logs() if p not in LOGS]
+except Exception as e:   # a broken manifest must never stop posting
+    print(f"publish: lane clip logs skipped ({e})", file=sys.stderr)
 CHANNEL = "@liveshorts_gamez000"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 GAMING = "20"
@@ -299,11 +304,44 @@ def streamer_link(ch):
 from profanity import SWEARS, clean_text  # noqa: E402  (shared with the banner + thumbnail, 24 Nov)
 
 
+SPOKEN = {"caseoh_": "caseoh", "agent00": "agent 00", "angryginge13": "angryginge", "ohnepixel": "ohnepixel"}
+
+
+def search_words(c, m, streamer):
+    """27 Nov (Studio + 7.6K autocomplete phrases): what people type that this clip answers.
+    -> (hashtags to add, keyword tags for snippet.tags, one plain search line for the description)."""
+    game = ""
+    if re.search(r"#gta6\b|\bgta ?(6|vi)\b", " ".join([m.get("TAGS", ""), m.get("TITLE", ""), c.get("category") or ""]), re.I):
+        game = "gta 6"
+    name = SPOKEN.get(streamer, streamer.rstrip("_"))
+    mission = ""
+    mj = os.path.splitext(c["file"])[0] + ".mission.json"
+    try:
+        mission = (json.load(open(mj)) or {}).get("term", "").lower() if os.path.exists(mj) else ""
+    except Exception:
+        pass
+    text = (m.get("TITLE", "") + " " + m.get("CAPTION", "")).lower()
+    hashtags, kw = [], []
+    if game:
+        hashtags = ["gta6", "gtavi", "gta6clips"]
+        kw = [f"{name} gta 6", f"gta 6 {name}", f"{name} gta 6 reaction", "gta 6 funny moments", "gta 6 reaction"]
+        if mission:
+            kw = [f"gta 6 {mission}", f"gta 6 {mission} reaction", f"{mission} gta 6"] + kw
+            hashtags.append(re.sub(r"\W", "", mission))
+        if re.search(r"\b(neon|n3on)\b", text):   # the N3on lookalike streamer in GTA 6 ('why is neon in gta 6')
+            kw = ["neon in gta 6", "n3on gta 6"] + kw
+    line = " · ".join(kw[:3])
+    return hashtags, kw, line
+
+
 def build_meta(c, lang):
     m = sidecar(c["file"])
     # TITLE = searchable "quote... - Streamer" (render_seam v5); older clips only have the BANNER
     hook = clean_text((m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip())
     tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
+    add_tags, keywords, search_line = search_words(c, m, streamer_of(c)) if lang == "en" else ([], [], "")
+    have = {t.lower() for t in tags}
+    tags += [t for t in add_tags if t.lower() not in have]
     if "shorts" not in [t.lower() for t in tags]:
         tags.append("shorts")
     title = hook if "#shorts" in hook.lower() else f"{hook} #shorts"
@@ -316,10 +354,18 @@ def build_meta(c, lang):
     link = m.get("LINK") or c.get("vod") or streamer_link(c.get("channel") or streamer)
     if link:
         credit += f"\nWatch the full stream: {link}"
-    desc = "\n\n".join(x for x in [clean_text(m.get("CAPTION", "")), credit, " ".join("#" + t for t in tags)] if x)
+    cap = clean_text(m.get("CAPTION", ""))
+    if search_line and search_line.split(" · ")[0] in cap.lower():
+        search_line = ""   # searchname.caption_tail already put the mission phrase in the caption
+    desc = "\n\n".join(x for x in [cap, search_line, credit, " ".join("#" + t for t in tags[:8])] if x)
+    kw_tags, total = [], 0
+    for k in [t for t in tags if t.lower() != "shorts"] + keywords:   # YouTube caps snippet.tags at 500 chars
+        if k.lower() not in {x.lower() for x in kw_tags} and total + len(k) + 3 <= 480:
+            kw_tags.append(k)
+            total += len(k) + 3
     return {
         "snippet": {"title": title, "description": desc[:4900].replace("<", "").replace(">", ""),
-                    "tags": [t for t in tags][:15], "categoryId": GAMING,
+                    "tags": kw_tags, "categoryId": GAMING,
                     "defaultLanguage": lang, "defaultAudioLanguage": lang},
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False, "embeddable": True},
     }
@@ -471,8 +517,9 @@ def review_failed():
 
 
 def is_vod(c):
-    """Backlog footage (VOD story / farm / vod.py catch-up), not a live or overflow clip."""
-    return "/output/vod/" in (c.get("file") or "")
+    """Backlog footage (VOD story / farm / vod.py catch-up, gameplay lane), not a live or overflow clip."""
+    f = c.get("file") or ""
+    return "/output/vod/" in f or "/output/gameplay/" in f
 
 
 VOD_MAX_AGE_H = 60  # VOD clips wait in a buffer for their window (vodstory farm --buffer), live clips go stale in hours

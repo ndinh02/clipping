@@ -1,0 +1,22 @@
+STUDIO RESEARCH TOPIC SWEEP (27 Nov, Shorts, "Anytime", relevance; ~185 results each). "median" = median views of GTA 6 Shorts in the result set; "small 100K+" = channels <10K subs with 100K+ views.
+topic                 | median | small<10K | small 100K+ | strongest examples
+gta 6 drama           | 337K | 31 | 16 | Police pursuit 48M; How they caught the GTA 6 hacker 24M; Why no PC version 15M; leak shorts 9.7M/7.9M (4K/3K subs); 'Gta 6 good ending' don't cry 9.2M (10K subs, 6d)
+gta 6 streamer reaction| 151K | 50 | 21 | Husband INSANE reaction 46M; Kai+Speed same ending 13M; Joe Bart on NickEh30 7.0M (6K subs); Speed CRIED after finishing 3.2M (2K subs); Kai's reaction went WRONG 2.8M (6K subs)
+gta 6 trailer         | 150K | 53 | 19 | Leaked gameplay 84M; Dancing too real 23M; His Dad is in GTA VI 17M; Trailer vs GTA 5 comparison 16M & 7.0M (8K subs); Every crime in the trailer 3.0M (6K subs)
+gta 6 lucia           | 131K | 60 | 35 (most) | Lucia special ability 16M; new fear unlocked 15M; HOW LUCIA REACTS 12M; How to crack Lucia 9.0M; Turned Lucia into a torta 6.2M (3K subs); Lucia is Afro Latina 3.0M (2K); "Hes the best" 2.7M (608 subs)
+gta 6 price           | 114K | 41 | 13 | First Indian to buy GTA 6 43M; Console 2026 PC 2028 13M; "pov: you complete gta 6 but what a cost" 574K (485 subs, 23h); "He saved $1 a day for GTA 6" 381K (481 subs)
+gta 6 hate            | 101K | 49 | 13 | Mom surprised him 77M; Expectations vs reality 9.8M; Michael is not impressed 2.4M (9K); Franklin responds to the hate 1.3M
+gta 6 nostalgia       | 93K  | 67 | 23 | gta 5 vs gta 6 73M; Bought GTA 6 for nothing 11M (3K subs); Gta 5 after Gta 6 10M; Scooter Brothers 9.2M (5K); "there will be peace in Los Santos" 3.1M (2K)
+gta 6 realistic       | 93K  | 53 | 25 | "I hope GTA 6 will be realistic" 15M (2K subs); GTA 6 vs GTA 5 12 years of graphics 9.7M (7K)
+gta 6 ending          | 78K  | 66 | 22 | Kai+Speed same ending 13M; worst ending 2.3M; Good vs bad ending 2.1M; "5 endings, only one saves them both" 1.2M (819 subs); TRUE ENDING 1.2M (7K); "Gta6 Ending.. #edit" 1.1M (1K)
+gta 6 cutscene        | 78K  | 65 | 28 | Gator encounter 2.0M (8K); How to crack Lucia 1.5M (510 subs); "Lucia tells Jason to TAKE A SHOWER!" 1.0M (443 subs, 8d)
+gta 6 review          | 78K  | 69 | 17 | $1 v $1M car 18M; Expectations vs reality 9.8M; "GTA 6 is literally unplayable" 2.0M (6K)
+gta 6 mission         | 72K  | 64 | 18 | Secret workout 14M (8K); best side mission 9.2M; How to date Mandy 5.0M; "Average lucia mission vs average jason side quest" 1.1M (1K)
+gta 6 pc              | 65K  | 42 | 10 | Is 30 FPS a problem 23M; Playing GTA 6 on a printer 16M; "Waiting 1 extra year for GTA 6 on PC be like" 5.9M (983 subs); Why PC delayed 4.9M (760 subs)
+gta 6 trailer vs game | 62K  | 70 | 19 | GTA 6 vs GTA 5 car jacking 16M; trailer vs GTA5 7.0M (8K); "These two games are 13 years apart" 3.0M (7K)
+nickeh30 gta 6        | 60K  | 53 | 14 | Joe Bart on NickEh30 7.0M (6K); Jynxzi witnesses 885K & reacts 772K (Sammynibro 7K subs)
+gta 6 npc             | 59K  | 55 | 17 | NPC aggression radar 18M; INSANE NPC interaction 6.6M (8K); followed an NPC a full day 2.7M (4K)
+gta 6 heist           | 43K  | 63 | 11 | $1 v $1M car 18M; GTA 6 robbery moment (typical gamer) 1.5M (6K)
+gta 6 funny           | 40K  | 70 | 16 | eye checkup 29M; Robbery he didn't care 3.6M (931 subs); Ranking funniest fails 2.7M (2K)
+gta 6 easter egg      | 38K  | 53 | 10 | Kurt Cobain 5.8M (3K subs); "If you see this NPC, RUN" 4.5M; creepiest snake secret 4.5M (8K)
+gta 6 bugs            | 35K  | 43 | 2 (least) | Glitch machine 16M; plane crashes looked broken 4.7M; "literally unplayable" 2.0M (6K)

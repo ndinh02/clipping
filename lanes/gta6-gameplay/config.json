@@ -1,0 +1,37 @@
+{
+  "_doc": "Merged over config/clipping.json for this lane's processes only (CLIP_LANE=gta6-gameplay). Engine sections (boundary, tease, review...) can be overridden here too; the 'gameplay' section is this lane's own.",
+  "gameplay": {
+    "_doc": "Source discovery (sources): period day|week|month, min_views skips tiny VODs, per_pass VODs queued per refresh, every_h refresh interval, rights_only = only queue streamers with a valid rights record (the default-deny gate would block the rest anyway). Cutting (cut/watch): per_vod clips max per VOD, min_score = vod.py score floor (views-based chat points + audio), buffer = stop cutting while this many gameplay clips wait to post, cluster_s joins viewer clips this close into one moment, min_clip_views ignores tiny clips, llm_classify sends titles no regex knows to the text model.",
+    "period": "week",
+    "min_views": 500,
+    "per_pass": 20,
+    "every_h": 6,
+    "rights_only": true,
+    "per_vod": 6,
+    "min_score": 35,
+    "buffer": 12,
+    "cluster_s": 45,
+    "min_clip_views": 20,
+    "llm_classify": true,
+    "buckets": {
+      "_doc": "What this lane cuts. weight = share of the queue once cutting is built.",
+      "scene_reaction": {
+        "weight": 0.35,
+        "what": "a mission he is PLAYING (missionwatch card / searched mission named by viewers, pipeline/missionhunt.py) and his reaction. 27 Nov: never cutscenes, endings, story reveals or multi-player compilations (RULES.md section 6, owner decision); those viewer-clip titles are skipped (gameplay.py SPOILER)"
+      },
+      "gameplay_problem": {
+        "weight": 0.25,
+        "what": "stuck on a mission, a mechanic people search for, a bug/softlock, a fail-and-retry loop"
+      },
+      "funny": {
+        "weight": 0.25,
+        "what": "physics/NPC chaos, failed stunts, unexpected outcomes"
+      },
+      "relatable": {
+        "weight": 0.15,
+        "what": "the moments every player has: lost car, wanted level panic, menu fumbling"
+      }
+    },
+    "content_rewards": false
+  }
+}

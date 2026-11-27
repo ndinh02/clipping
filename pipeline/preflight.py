@@ -63,7 +63,10 @@ check("download speed", mbps > 25, f"{mbps:.0f} Mbps (4 streams at 1080p60 need 
 # YouTube: a sign-in that silently expired (Google "Testing" apps: refresh tokens die after 7 days) = no uploads at peak
 try:
     import json as _j, publish as _p
+    _only = os.environ.get("POST_ACCOUNTS", "").split()   # 27 Nov: only the accounts this launch posts with
     for acct in _p.load_accounts():
+        if _only and acct not in _only:
+            continue
         _p.use_account(acct)
         if not os.path.exists(_p.TOKEN):
             check(f"YouTube sign-in [{acct}]", acct != "en", "not signed in" + (" (optional)" if acct != "en" else ""))

@@ -1,0 +1,18 @@
+{
+  "title": "Streamer clips: live reactions, overflow, VOD catch-up, story Shorts, GTA jank",
+  "description": "The original lane. Records the watchlist live (chat/audio spikes), fills gaps with popular Twitch clips (overflow), turns ended streams and finished playthroughs into story Shorts (stories, farm), and catches up queued VODs. The jank sub-lane (*_jk.mp4, clipping.json jank_share) rides on these renders.",
+  "default": true,
+  "services": {
+    "live":     {"shell": true, "script": "lanes/streamer/start-live.sh", "pattern": "start-live\\.sh|^\\.venv/bin/python lanes/streamer/live\\.py"},
+    "overflow": {"script": "lanes/streamer/overflow.py", "args": ["watch"]},
+    "stories":  {"script": "lanes/streamer/vodstory.py", "args": ["watch"], "nice": 15},
+    "farm":     {"script": "lanes/streamer/vodstory.py", "args": ["farm-watch"], "nice": 15},
+    "vod":      {"shell": true, "script": "pipeline/vod.py", "pattern": "pipeline/vod\\.py"},
+    "missions": {"script": "pipeline/missionwatch.py", "args": ["watch"], "nice": 12}
+  },
+  "inputs": {
+    "_watchlist": "Order = priority (research/AUDIENCE.md). Tier A big Shorts fan bases, Tier B big GTA 6 streams. 23 Nov: Ludwig up to Tier A; Trymacs, German streamers and tfue dropped. ./launch.sh <names...> overrides this for one launch.",
+    "watchlist": ["kaicenat", "yt:IShowSpeed", "ludwig", "caseoh_", "jynxzi", "xqc", "theburntpeanut", "typicalgamer", "lacy", "jasontheween", "darkviperau", "ohnepixel", "nickmercs", "angryginge13", "agent00", "zerkaa", "cohhcarnage", "hutchmf", "quin69", "plaqueboymax"]
+  },
+  "clip_logs": ["output/live/clips.jsonl", "output/vod/clips.jsonl"]
+}

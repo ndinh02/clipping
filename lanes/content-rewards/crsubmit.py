@@ -31,8 +31,10 @@ streamer maps to a single campaign. State: output/contentrewards/submissions.jso
 """
 import argparse, json, os, re, subprocess, sys, time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+LANE_DIR = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(os.path.dirname(os.path.dirname(LANE_DIR)), "pipeline")   # shared engine: render_seam.py, fonts, models
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
 YT = os.path.join(ROOT, "output", "youtube")
 STATE = os.path.join(ROOT, "output", "contentrewards")
 CONFIG = os.path.join(STATE, "campaigns.json")

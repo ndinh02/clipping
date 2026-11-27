@@ -139,12 +139,32 @@ def add_to_title(title, hit, maxlen=80):
 
 
 def caption_tail(hit):
-    """Plain search words for the description (YouTube indexes the description too)."""
+    """Plain search words for the description (YouTube indexes the description too).
+    27 Nov (Studio): 'gta 6 breakfast run reaction' + 'breakfast run gta 6 reaction' were 21% of our top Short's
+    search views, so a mission also gets its '<name> reaction' phrase."""
     if not hit:
         return ""
     g, t = hit["game"].lower(), phrase(hit).lower()
-    tail = {"mission": " mission", "character": " reaction"}.get(hit["kind"], "")
+    if hit["kind"] == "mission":
+        return f"{g} {t} reaction · {g} {t} mission"
+    tail = {"character": " reaction"}.get(hit["kind"], "")
     return f"{g} {t}{tail}"
+
+
+def boost(term, category=""):
+    """Points a VOD moment inside this mission gets toward --min-score (config search_boost; 0 = no boost)."""
+    sec = _section(category) or {}
+    if not term:
+        return 0
+    k = _norm(term)
+    for name, pts in (sec.get("search_boost") or {}).items():
+        if _norm(name) == k:
+            return int(pts)
+    return 0
+
+
+def max_boost(category=""):
+    return max([int(v) for v in ((_section(category) or {}).get("search_boost") or {}).values()] or [0])
 
 
 if __name__ == "__main__":

@@ -14,7 +14,8 @@ State: output/overflow/done.txt (Twitch clip ids). Clips: output/overflow/<day>/
 import argparse, glob, json, math, os, re, subprocess, sys, time
 import datetime as dt
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+LANE_DIR = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(os.path.dirname(os.path.dirname(LANE_DIR)), "pipeline")   # shared engine: render_seam.py, fonts, models
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from twitch_api import Helix  # noqa: E402
@@ -37,17 +38,10 @@ NUDE = re.compile(r"strip|pole ?danc|lap ?danc|private dance|horny|nude|naked|to
 
 
 def watchlist():
-    """Twitch logins live.py watches: launch.sh's saved watchlist args, else start-live.sh's default list.
+    """Twitch logins live.py watches: launch.sh's saved watchlist args, else lanes/streamer/lane.json inputs.watchlist.
     (start-live.sh renamed WATCH → CHANNELS on 18 Nov because WATCH is reserved in zsh; this used to read WATCH.)"""
-    names = []
-    try:
-        names = open(os.path.join(ROOT, "output", "live", "loops", "live-args")).read().split()
-    except OSError:
-        pass
-    if not names:
-        src = open(os.path.join(ROOT, "start-live.sh")).read()
-        m = re.search(r"\|\|\s*CHANNELS=\(([^)]*)\)", src)
-        names = m.group(1).split() if m else []
+    import lanes
+    names = lanes.watchlist("streamer")
     return [c.lower() for c in names if not c.startswith("yt:")]
 
 

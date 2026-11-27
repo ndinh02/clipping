@@ -117,7 +117,7 @@ def live_status():
                     else:
                         chans[k] = v
                 break
-    running = subprocess.run(["pgrep", "-f", "pipeline/live.py"], capture_output=True).returncode == 0
+    running = subprocess.run(["pgrep", "-f", "lanes/streamer/live.py"], capture_output=True).returncode == 0
     return {"running": running, "channels": chans, "render_queue": queue, "at": when, "log": tail}
 
 

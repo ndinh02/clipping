@@ -2,6 +2,24 @@
   "_doc": "pipeline/searchname.py: names people type into YouTube search. 25 Nov (Studio): our top Short got 98.3% of its 3.3K views from search ('gta 6 breakfast run' = a story mission), and search is 31% of all channel views. When a clip is grounded in one of these names (on screen, or said / in the scan for 'distinctive' ones) the titler must put it in the title next to the game name, and the caption carries it as search words. 'missions' = story missions (beebom.com mission list, 25 Nov). 'generic' = mission names that are also everyday phrases: they only count when read ON SCREEN (mission title card / objective), never from speech. Edit freely; case does not matter. 26 Nov (YouTube suggest research, 793 cookieless suggestions): 'endings' (titled '<name> Ending'), 'characters' (side characters only: Jason/Lucia are in every clip and would add nothing) and 'sidequests' count ONLY from on-screen text or the video scan, never speech. Entries may be {\"term\", \"also\": [spellings]}. 'Irredeemable' is left out on purpose: it is also a criminal-profile tier, so it can't prove an ending.",
   "gta6": {
     "game": "GTA 6",
+    "_search_boost_doc": "27 Nov (Studio + 7.6K YouTube autocomplete phrases, research/yt-studio-2026-11-27/NICHE-DEEP-DIVE.md): mission name -> points added to a VOD moment's chat+audio score when it JUST missed --min-score and the mission card shows it is inside that mission (vod.py search boost). Breakfast Run is proven (98% of our top Short's views came from search). Tier 2 = the next missions people type with 'gta 6' ('gta 6 hidden charges', 'gta 6 island dreams', 'gta 6 heist planning', 'gta 6 jason pool boy', 'gta 6 run away with me'). Left out on purpose: Moses (searches are about registering cars), Flower in a Hurricane and Burn It Down (searches are the songs). Endings / cutscenes are NOT boosted: RULES.md section 6.",
+    "search_boost": {
+      "Breakfast Run": 15,
+      "Hidden Charges": 10,
+      "Island Dreams": 10,
+      "Heist Planning": 10,
+      "Pool Boy": 10,
+      "Run Away With Me": 10,
+      "Day Release": 5,
+      "Party Hard": 5,
+      "Heat Check": 5,
+      "Welcome to Vice City": 5,
+      "Dubious Provenance": 5,
+      "Safe Word": 5,
+      "Unwanted Attention": 5,
+      "Pipework": 5,
+      "VCIA Takedown": 5
+    },
     "missions": [
       "Gone Fishing",
       "Gear Up",

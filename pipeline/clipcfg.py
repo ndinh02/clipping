@@ -10,6 +10,10 @@ import copy, json, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.environ.get("CLIP_CONFIG", os.path.join(ROOT, "config", "clipping.json"))
+# Lanes (lanes/<name>/config.json): a process started for one lane (CLIP_LANE=<name>, set by launch.sh / lanes.py)
+# sees config/clipping.json with that lane's overrides merged on top. Core services (CLIP_LANE unset) see the base.
+LANE = os.environ.get("CLIP_LANE", "").strip()
+LANE_PATH = os.path.join(ROOT, "lanes", LANE, "config.json") if LANE else ""
 
 DEFAULTS = {
     "capture": {"pre": 70, "post": 125, "post_talk": 125},
@@ -66,10 +70,11 @@ def _merge(base, over):
 
 
 def load(path=None):
-    """The whole effective config (defaults + file). A broken file never breaks the pipeline: defaults win."""
+    """The whole effective config (defaults + file + perf lessons + active lane overlay). A broken file never breaks the pipeline: defaults win."""
     p = path or PATH
     try:
-        m = (os.path.getmtime(p), os.path.getmtime(APPLIED) if path is None and os.path.exists(APPLIED) else 0)
+        m = (os.path.getmtime(p), os.path.getmtime(APPLIED) if path is None and os.path.exists(APPLIED) else 0,
+             os.path.getmtime(LANE_PATH) if path is None and LANE_PATH and os.path.exists(LANE_PATH) else 0)
     except OSError:
         return copy.deepcopy(DEFAULTS)
     if path is None and _cache["mtime"] == m and _cache["cfg"] is not None:
@@ -83,6 +88,11 @@ def load(path=None):
             cfg = _merge(cfg, json.load(open(APPLIED, encoding="utf-8")))
         except (OSError, ValueError):
             pass
+        if LANE_PATH:
+            try:
+                cfg = _merge(cfg, json.load(open(LANE_PATH, encoding="utf-8")))
+            except (OSError, ValueError):
+                pass
     if path is None:
         _cache.update(mtime=m, cfg=cfg)
     return copy.deepcopy(cfg)
