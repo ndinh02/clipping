@@ -22,7 +22,7 @@ It also works on finished streams (VODs). Paste a link and it finds the best mom
 3. **Spot a moment.** A chat spike (lots of `KEKW`, `💀`, "CLIP IT") or a loud audio spike marks a possible moment. No AI is needed for this step.
 4. **Cut.** It takes the footage around the spike and works out the real start and end: the setup, the payoff, the reaction. It doesn't just cut a fixed window.
 5. **Transcribe.** Whisper runs locally on your Mac (free, private) to get word-by-word captions.
-6. **Render.** ffmpeg builds the vertical video: facecam on top, gameplay below, animated captions, a banner, and an end card. A text model writes the title, caption and hashtags.
+6. **Render.** ffmpeg builds the vertical video: facecam on top, gameplay below, animated captions, a banner, and an end card. A text model writes the title, caption and hashtags. If the clip is inside a GTA 6 mission people search for, the mission name goes into the title and description (see [Search-first clips](#search-first-clips-since-27-nov-2026)).
 7. **Review.** Three AI reviewers watch frames and read the transcript. They reject clips that are boring, cut off the payoff, show story spoilers or cutscenes, or have titles that lie about what happens.
 8. **Rights check.** A clip is only posted if `config/rights.json` says you're allowed to post that streamer on that platform. The default is **no**.
 9. **Post.** Approved clips go out at a steady pace, so the channel doesn't look like a spam bot.
@@ -98,7 +98,7 @@ A browser opens. Sign in with the Google account that owns the channel. For a se
 
 **4. Set your watchlist and rights**
 - **Watchlist:** `lanes/streamer/lane.json` → `"watchlist"`. Order = priority. Twitch logins as-is, YouTube channels as `yt:Name`.
-- **Rights:** `config/rights.json`. Add one record per streamer you're allowed to post (see [Warnings](#warnings-read-this-before-you-post-anything)). Without a record, clips are made but **never posted**. Check with:
+- **Rights:** `config/rights.json`. Add one record per streamer you're allowed to post (see [Warnings](#warnings-read-this-before-you-post-anything)). Without a record, clips are made but **never posted**, so keep the watchlist and the records in step: drop a streamer from the watchlist (and the farm's `output/vod/stories/farm.json`) rather than leaving them without a record. Check with:
   ```bash
   .venv/bin/python pipeline/rights.py status
   ```
@@ -165,9 +165,32 @@ Each folder in `lanes/` is one kind of clip job, described by its `lane.json`:
 |---|---|---|
 | `streamer` | ✅ | Live reactions from your watchlist, popular Twitch clips to fill gaps, VOD catch-up, story Shorts from finished playthroughs, game "jank" clips |
 | `content-rewards` | ✅ | Watches your posted Shorts and alerts you within the 30-minute window to submit them to a Content Rewards campaign you joined |
-| `gta6-gameplay` | ❌ | Gameplay-first GTA 6 clips from any English VOD: how different players reacted to the same mission, where people get stuck, funny moments |
+| `gta6-gameplay` | ✅ | Gameplay-first GTA 6 clips from any English VOD (streamers with a rights record): a mission he's playing and his reaction, where people get stuck, funny and relatable moments. Never cutscenes, endings or story reveals. Viewer clips that only carry the stream's title are ignored. |
 
-Pick lanes with `LANES="streamer content-rewards" ./launch.sh`.
+Pick lanes with `LANES="streamer content-rewards" ./launch.sh`. With no `LANES`, every lane marked "on by default" runs.
+
+---
+
+## Search-first clips (since 27 Nov 2026)
+
+The channel's best Short got **98% of its views from YouTube search**: people typed "gta 6 breakfast run", the name of a story mission. Feed-only clips top out around 1K views. So the pipeline now aims at moments people **search for by name**, and packages every upload so it can be found. Research behind this: `research/yt-studio-2026-11-27/` (`NICHE-DEEP-DIVE.md`).
+
+| Piece | What it does | Where |
+|---|---|---|
+| Search names | Mission, place and side-character names people type into YouTube. A clip grounded in one gets the name in its title and description. | `config/search_terms.json`, `pipeline/searchname.py` |
+| Mission cards | Reads the pink mission title card off the stream or VOD (OCR), so a clip knows which mission it's in. | `pipeline/missionwatch.py` |
+| Search boost | A moment that just missed the score line is still made if it's inside a searched mission: Breakfast Run +15; Hidden Charges, Island Dreams, Heist Planning, Pool Boy, Run Away With Me +10; a tail +5. Edit `search_boost` to change it. | `config/search_terms.json`, `pipeline/vod.py` |
+| Mission hunter | Finds Twitch viewer clips whose title names a mission. Feeds the farm and gameplay-lane ranking. Rare in practice (3 of 66K cached clips). | `pipeline/missionhunt.py` |
+| Upload packaging | Description adds "gta 6 \<mission\> reaction". Hashtags add `#gtavi #gta6clips`. Keyword tags carry the search phrases. | `pipeline/publish.py` |
+| Thumbnail | For split-layout clips, the clip's own frame (face on top, game below), with a 1–3 word label naming the moment: the mission, a quoted shout ("NEON!"), or words from the checked title. | `pipeline/thumbs.py` |
+
+```bash
+.venv/bin/python pipeline/missionhunt.py --generic      # which cached viewer clips name a mission
+.venv/bin/python pipeline/searchname.py "BREAKFAST RUN"  # what a piece of on-screen text grounds
+.venv/bin/python pipeline/thumbs.py CLIP.mp4 --force     # rebuild one cover (--label "..." to override)
+```
+
+**Stays blocked (owner decision, `RULES.md` §6):** ending reactions, cutscene-led clips, story reveals and multi-streamer mashups. Rockstar takes these down, and a takedown is a copyright strike. Risk check: `research/yt-studio-2026-11-27/RISK-ENDINGS-CUTSCENES.md`.
 
 ---
 
