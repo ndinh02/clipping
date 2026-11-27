@@ -1,77 +1,83 @@
 # What works: real views vs the pipeline (perf.py)
 
-_Generated 2026-11-26 13:54 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
+_Generated 2026-11-27 14:17 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
 
 ## youtube_en
 
-105 posts (84 settled) · 13042 views · 120 likes · 14 hits · 63 dead · median 0.0
+127 posts (106 settled) · 16024 views · 156 likes · 16 hits · 77 dead · median 1.0
 
 Top posts:
 
-- **4212** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
+- **4954** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
 - **1425** · jasontheween · 50s · morning 6-12 ET · GTA 6 NPC crash made him say oh my god 😳 - jasontheween #shorts
 - **1324** · caseoh_ · 72s · evening 18-24 ET · CaseOh forgets what he's robbing mid GTA 6 heist 😭 #shorts
 - **1254** · jasontheween · 30s · morning 6-12 ET · GTA 6 car flips and he begs Lucia for help 😭 - JasonTheWeen #shorts
-- **975** · agent00 · 58s · evening 18-24 ET · Agent 00 Blames The Slick Tires After Hitting An NPC In GTA 6 🥀 #shorts
+- **1067** · agent00 · 58s · evening 18-24 ET · Agent 00 Blames The Slick Tires After Hitting An NPC In GTA 6 🥀 #shorts
 
 | feature | value | n | hit rate | avg views | lift |
 |---|---|---|---|---|---|
-| streamer | jasontheween | 4 | 75% | 1723 | 12.22 |
-| streamer | zerkaa | 6 | 33% | 113 | 0.8 |
-| streamer | darkviperau | 4 | 50% | 83 | 0.59 |
-| streamer | ludwig | 22 | 14% | 71 | 0.51 |
-| streamer | xqc | 6 | 17% | 34 | 0.24 |
-| streamer | typicalgamer | 4 | 0% | 14 | 0.1 |
-| streamer | jynxzi | 5 | 0% | 10 | 0.07 |
+| streamer | jasontheween | 4 | 75% | 1908 | 14.36 |
+| streamer | agent00 | 4 | 25% | 268 | 2.02 |
+| streamer | cohhcarnage | 4 | 25% | 136 | 1.03 |
+| streamer | zerkaa | 8 | 25% | 92 | 0.69 |
+| streamer | ludwig | 22 | 14% | 73 | 0.55 |
+| streamer | darkviperau | 6 | 33% | 56 | 0.42 |
+| streamer | xqc | 6 | 17% | 34 | 0.25 |
+| streamer | angryginge13 | 10 | 10% | 25 | 0.19 |
+| streamer | jynxzi | 5 | 0% | 17 | 0.12 |
+| streamer | typicalgamer | 7 | 0% | 11 | 0.08 |
 | streamer | kaicenat | 17 | 0% | 0 | 0.0 |
-| streamer_src | jasontheween / live | 4 | 75% | 1723 | 12.22 |
-| streamer_src | ludwig / live | 22 | 14% | 71 | 0.51 |
-| streamer_src | typicalgamer / live | 4 | 0% | 14 | 0.1 |
-| streamer_src | jynxzi / live | 4 | 0% | 12 | 0.09 |
+| streamer_src | jasontheween / live | 4 | 75% | 1908 | 14.36 |
+| streamer_src | agent00 / live | 4 | 25% | 268 | 2.02 |
+| streamer_src | ludwig / live | 22 | 14% | 73 | 0.55 |
+| streamer_src | darkviperau / live | 5 | 40% | 67 | 0.5 |
+| streamer_src | angryginge13 / live | 10 | 10% | 25 | 0.19 |
+| streamer_src | jynxzi / live | 4 | 0% | 20 | 0.15 |
+| streamer_src | typicalgamer / live | 7 | 0% | 11 | 0.08 |
+| streamer_src | zerkaa / live | 6 | 0% | 9 | 0.07 |
 | streamer_src | xqc / live | 4 | 0% | 1 | 0.01 |
 | streamer_src | kaicenat / live | 17 | 0% | 0 | 0.0 |
-| streamer_src | zerkaa / live | 4 | 0% | 0 | 0.0 |
-| format | facecam | 84 | 17% | 141 | 1.0 |
-| length | 45-60s | 21 | 14% | 303 | 2.15 |
-| length | 30-45s | 33 | 18% | 96 | 0.68 |
-| length | <30s | 8 | 25% | 88 | 0.62 |
-| length | >60s | 22 | 14% | 73 | 0.52 |
-| post_et | morning 6-12 ET | 22 | 18% | 322 | 2.29 |
-| post_et | evening 18-24 ET | 29 | 24% | 133 | 0.95 |
-| post_et | afternoon 12-18 ET | 16 | 12% | 41 | 0.29 |
-| post_et | night 0-6 ET | 17 | 6% | 13 | 0.1 |
-| post_berlin | 12-15 Berlin | 9 | 22% | 490 | 3.48 |
-| post_berlin | 00-03 Berlin | 16 | 44% | 238 | 1.69 |
-| post_berlin | 15-18 Berlin | 13 | 15% | 207 | 1.47 |
-| post_berlin | 21-24 Berlin | 11 | 18% | 59 | 0.42 |
-| post_berlin | 09-12 Berlin | 11 | 9% | 19 | 0.13 |
-| post_berlin | 03-06 Berlin | 13 | 0% | 5 | 0.03 |
-| post_berlin | 06-09 Berlin | 6 | 0% | 4 | 0.03 |
+| format | facecam | 106 | 15% | 133 | 1.0 |
+| length | 45-60s | 34 | 15% | 251 | 1.89 |
+| length | 30-45s | 39 | 15% | 82 | 0.62 |
+| length | >60s | 22 | 14% | 73 | 0.55 |
+| length | <30s | 11 | 18% | 69 | 0.52 |
+| post_et | morning 6-12 ET | 31 | 13% | 255 | 1.92 |
+| post_et | evening 18-24 ET | 37 | 24% | 142 | 1.07 |
+| post_et | afternoon 12-18 ET | 16 | 12% | 41 | 0.31 |
+| post_et | night 0-6 ET | 22 | 5% | 12 | 0.09 |
+| post_berlin | 12-15 Berlin | 13 | 15% | 397 | 2.99 |
+| post_berlin | 00-03 Berlin | 21 | 43% | 247 | 1.86 |
+| post_berlin | 15-18 Berlin | 18 | 11% | 153 | 1.15 |
+| post_berlin | 21-24 Berlin | 11 | 18% | 60 | 0.45 |
+| post_berlin | 09-12 Berlin | 13 | 8% | 17 | 0.13 |
+| post_berlin | 06-09 Berlin | 9 | 0% | 6 | 0.04 |
+| post_berlin | 03-06 Berlin | 16 | 0% | 5 | 0.03 |
 | post_berlin | 18-21 Berlin | 5 | 0% | 0 | 0.0 |
-| crowd_2h | 1 other | 16 | 19% | 199 | 1.41 |
-| crowd_2h | 2+ others | 57 | 14% | 143 | 1.01 |
-| crowd_2h | 0 others | 11 | 27% | 47 | 0.33 |
-| source | live | 70 | 14% | 154 | 1.09 |
-| source | vod-story | 12 | 25% | 74 | 0.53 |
-| type | game | 61 | 18% | 178 | 1.26 |
-| type | story | 12 | 25% | 74 | 0.53 |
-| type | talk | 11 | 0% | 7 | 0.05 |
-| trigger | chat | 58 | 17% | 185 | 1.31 |
-| trigger | vod_story | 12 | 25% | 74 | 0.53 |
-| trigger | audio | 10 | 0% | 0 | 0.0 |
-| score | 70+ | 27 | 26% | 251 | 1.78 |
-| score | 50-69 | 33 | 18% | 150 | 1.06 |
+| crowd_2h | 2+ others | 67 | 15% | 154 | 1.16 |
+| crowd_2h | 1 other | 26 | 12% | 125 | 0.94 |
+| crowd_2h | 0 others | 13 | 23% | 40 | 0.3 |
+| source | live | 92 | 13% | 141 | 1.06 |
+| source | vod-story | 12 | 25% | 75 | 0.56 |
+| type | game | 81 | 16% | 161 | 1.21 |
+| type | story | 12 | 25% | 75 | 0.56 |
+| type | talk | 13 | 0% | 9 | 0.07 |
+| trigger | chat | 79 | 14% | 162 | 1.22 |
+| trigger | vod_story | 12 | 25% | 75 | 0.56 |
+| trigger | audio | 11 | 9% | 17 | 0.13 |
+| score | 70+ | 31 | 23% | 245 | 1.84 |
+| score | 50-69 | 51 | 16% | 125 | 0.94 |
 | score | <50 | 24 | 4% | 6 | 0.04 |
-| late_stream | late | 47 | 17% | 187 | 1.33 |
-| late_stream | early/mid | 37 | 16% | 83 | 0.59 |
-| title_question | question | 10 | 10% | 422 | 2.99 |
-| title_question | statement | 74 | 18% | 103 | 0.73 |
-| title_name | name in title | 69 | 19% | 169 | 1.2 |
-| title_name | no name | 15 | 7% | 13 | 0.09 |
-| title_len | long 45+ | 79 | 16% | 147 | 1.05 |
-| title_len | short <45 | 5 | 20% | 39 | 0.28 |
-| title_emoji | emoji | 77 | 17% | 152 | 1.08 |
-| title_emoji | no emoji | 7 | 14% | 18 | 0.13 |
+| late_stream | late | 63 | 14% | 158 | 1.19 |
+| late_stream | early/mid | 43 | 16% | 97 | 0.73 |
+| title_question | question | 10 | 10% | 496 | 3.73 |
+| title_question | statement | 96 | 16% | 95 | 0.72 |
+| title_name | name in title | 78 | 17% | 161 | 1.21 |
+| title_name | no name | 28 | 11% | 54 | 0.41 |
+| title_len | long 45+ | 101 | 15% | 138 | 1.03 |
+| title_len | short <45 | 5 | 20% | 39 | 0.3 |
+| title_emoji | emoji | 99 | 15% | 141 | 1.06 |
+| title_emoji | no emoji | 7 | 14% | 18 | 0.14 |
 
 ## youtube_de
 
@@ -118,52 +124,58 @@ Top posts:
 
 ## instagram
 
-51 posts (35 settled) · 6221 views · 22 likes · 29 hits · 6 dead · median 127
+53 posts (51 settled) · 6365 views · 23 likes · 45 hits · 6 dead · median 127
 
 Top posts:
 
 - **382** · darkviperau · ?s · evening 18-24 ET · GTA 6 had him speechless 😭 - DarkViperAU
 - **181** · darkviperau · ?s · afternoon 12-18 ET · DarkViperAU Asked Where The Vault Was While Standing Next To It in GTA 6 😳
+- **180** · cohhcarnage · ?s · evening 18-24 ET · CohhCarnage Can't Believe This AI Car's Speed in GTA 6 😳
 - **166** · ohnepixel · ?s · night 0-6 ET · ohnepixel Says Wait I Got Scammed After Buying An NFT In GTA 6 💀
 - **163** · nickmercs · ?s · evening 18-24 ET · NICKMERCS Botches His Own Vault Code In GTA 6 😭
-- **160** · ludwig · ?s · evening 18-24 ET · Ludwig Blames The GPS For His Own Wrong Exit in GTA 6 💀
 
 | feature | value | n | hit rate | avg views | lift |
 |---|---|---|---|---|---|
-| streamer | ohnepixel | 4 | 100% | 144 | 1.23 |
-| streamer | ludwig | 8 | 75% | 93 | 0.79 |
-| streamer | zerkaa | 6 | 67% | 85 | 0.72 |
-| streamer_src | zerkaa / live | 4 | 100% | 128 | 1.09 |
-| streamer_src | ludwig / live | 6 | 67% | 80 | 0.68 |
-| format | facecam | 35 | 83% | 117 | 1.0 |
-| post_et | evening 18-24 ET | 13 | 77% | 122 | 1.03 |
-| post_et | night 0-6 ET | 10 | 90% | 118 | 1.0 |
-| post_et | afternoon 12-18 ET | 5 | 80% | 116 | 0.98 |
-| post_et | morning 6-12 ET | 7 | 86% | 111 | 0.94 |
-| post_berlin | 06-09 Berlin | 4 | 100% | 132 | 1.12 |
-| post_berlin | 00-03 Berlin | 7 | 71% | 127 | 1.08 |
-| post_berlin | 03-06 Berlin | 6 | 83% | 115 | 0.98 |
-| post_berlin | 21-24 Berlin | 4 | 75% | 114 | 0.97 |
-| post_berlin | 09-12 Berlin | 6 | 83% | 108 | 0.92 |
-| post_berlin | 12-15 Berlin | 4 | 75% | 93 | 0.79 |
-| crowd_2h | 1 other | 12 | 100% | 136 | 1.16 |
-| crowd_2h | 2+ others | 15 | 73% | 113 | 0.96 |
-| crowd_2h | 0 others | 8 | 75% | 98 | 0.83 |
-| source | live | 17 | 82% | 125 | 1.07 |
-| source | vod-story | 17 | 82% | 108 | 0.92 |
-| type | game | 17 | 82% | 126 | 1.08 |
-| type | story | 17 | 82% | 108 | 0.92 |
-| trigger | chat | 16 | 81% | 124 | 1.06 |
-| trigger | vod_story | 17 | 82% | 108 | 0.92 |
-| score | 50-69 | 10 | 90% | 126 | 1.07 |
-| score | 70+ | 23 | 83% | 118 | 1.0 |
-| late_stream | early/mid | 23 | 87% | 118 | 1.0 |
-| late_stream | late | 12 | 75% | 117 | 0.99 |
-| title_question | statement | 34 | 82% | 118 | 1.0 |
-| title_name | name in title | 34 | 82% | 117 | 0.99 |
-| title_len | long 45+ | 32 | 81% | 108 | 0.92 |
-| title_emoji | no emoji | 4 | 100% | 120 | 1.02 |
-| title_emoji | emoji | 31 | 81% | 117 | 1.0 |
+| streamer | darkviperau | 4 | 100% | 204 | 1.67 |
+| streamer | cohhcarnage | 4 | 100% | 147 | 1.2 |
+| streamer | ohnepixel | 6 | 100% | 142 | 1.16 |
+| streamer | ludwig | 9 | 78% | 100 | 0.82 |
+| streamer | zerkaa | 8 | 75% | 94 | 0.77 |
+| streamer_src | ohnepixel / vod | 4 | 100% | 148 | 1.2 |
+| streamer_src | zerkaa / live | 6 | 100% | 125 | 1.02 |
+| streamer_src | ludwig / live | 6 | 67% | 80 | 0.65 |
+| format | facecam | 51 | 88% | 122 | 1.0 |
+| post_et | evening 18-24 ET | 20 | 85% | 129 | 1.05 |
+| post_et | afternoon 12-18 ET | 8 | 88% | 119 | 0.97 |
+| post_et | night 0-6 ET | 11 | 91% | 119 | 0.97 |
+| post_et | morning 6-12 ET | 12 | 92% | 117 | 0.96 |
+| post_berlin | 00-03 Berlin | 11 | 82% | 134 | 1.09 |
+| post_berlin | 06-09 Berlin | 5 | 100% | 133 | 1.08 |
+| post_berlin | 15-18 Berlin | 6 | 100% | 130 | 1.06 |
+| post_berlin | 03-06 Berlin | 9 | 89% | 123 | 1.0 |
+| post_berlin | 21-24 Berlin | 6 | 83% | 116 | 0.94 |
+| post_berlin | 09-12 Berlin | 6 | 83% | 108 | 0.88 |
+| post_berlin | 12-15 Berlin | 6 | 83% | 104 | 0.85 |
+| crowd_2h | 1 other | 19 | 100% | 133 | 1.08 |
+| crowd_2h | 2+ others | 21 | 81% | 122 | 1.0 |
+| crowd_2h | 0 others | 11 | 82% | 106 | 0.86 |
+| source | live | 28 | 89% | 127 | 1.04 |
+| source | vod-story | 22 | 86% | 116 | 0.95 |
+| type | game | 28 | 89% | 128 | 1.04 |
+| type | story | 22 | 86% | 116 | 0.95 |
+| trigger | chat | 27 | 89% | 126 | 1.03 |
+| trigger | vod_story | 22 | 86% | 116 | 0.95 |
+| score | 50-69 | 19 | 95% | 128 | 1.05 |
+| score | 70+ | 30 | 87% | 122 | 1.0 |
+| late_stream | early/mid | 32 | 91% | 124 | 1.01 |
+| late_stream | late | 19 | 84% | 120 | 0.98 |
+| title_question | statement | 50 | 88% | 123 | 1.0 |
+| title_name | no name | 6 | 100% | 137 | 1.12 |
+| title_name | name in title | 45 | 87% | 121 | 0.98 |
+| title_len | short <45 | 7 | 100% | 172 | 1.4 |
+| title_len | long 45+ | 44 | 86% | 115 | 0.94 |
+| title_emoji | emoji | 47 | 87% | 123 | 1.0 |
+| title_emoji | no emoji | 4 | 100% | 120 | 0.98 |
 
 ## Alerts
 
@@ -174,32 +186,32 @@ Top posts:
 
 ## Why (LLM reading of winners vs dead posts; advice)
 
-DATA: All four jasontheween posts hit (1,254 to 3,994 views). They were live, posted 6-12 ET, and had one or two others in chat, which accounts for most of the morning lift. Dead posts were concentrated in zerkaa live clips posted 6-12 ET, and several had vague titles or banners that depend on chat context. GUESS: the winners show a visible on-screen event early, and the dead posts did not, but the sample is small and streamer, time, and source are confounded.
+Within the sample, the winners are dominated by jasontheween (3 of 10, including the top two), and every winner had at least one other person in the crowd. Dead posts cluster at night 0-6 ET (4 of 14, with no winners in that window) and come from streamers with zero hits in the buckets (kaicenat, jynxzi, typicalgamer). Several winners and dead posts share the same title template, so the title shape alone does not separate them. Only 24 posts are shown and the 'hit' threshold is not stated, so most of these patterns are suggestive rather than established.
 
 **Winners:**
-- DATA: Every jasontheween post hit (4 of 4, avg 1,668), all live and all 6-12 ET. Streamer and time are confounded here, so the morning lift (2.19) mostly reflects this one streamer.
-- DATA: The winning banners name a concrete visible event or tension, e.g. 'his wheels only go left and lucia won't help' and 'cops showed up and he's still blaming giorgio'. Titles lead with 'GTA 6' plus the event. GUESS: the payoff is legible without audio or context.
-- DATA: Three of the ten winners are 50-57s, the same range as the best length bucket (45-60s, lift 2.38, n=18). Other winners are 28-42s and 72s, so length is not a clear rule.
-- DATA: The largest single winner (3,994 views, a 53s breakfast robbery) is also the only question-style title that hit. The question-title bucket average (400, n=10, 10% hit) is driven by this one post, not a repeatable pattern.
-- DATA: Non-jasontheween hits exist: ludwig 766 and 581 were both live, evening, and had 2+ others in chat. Both had banners with a specific reaction or event.
-- DATA: Score ordering is weak among winners (scores range 58 to 86 with no clear ordering by views). The 70+ score bucket hit 26% versus 4% under 50, so score mainly works as a floor.
+- Data: jasontheween's bucket is 75% hit with avg 1860 views (n=4, lift 13.3), far above every other streamer. He accounts for the top two winners (4760 and 1425) and a third (1254). Guess: his clips carry an unusually strong on-screen stake, but four posts cannot separate that from luck.
+- Data: all 10 winners had crowd 1 or more (2+ others in 6, 1 other in 4). Guess: a second voice or reaction in frame may give viewers a reason to keep watching, but crowd does not separate the dead list (11 of 14 dead also had crowd 1+).
+- Data: winners posted in morning (3), evening (6), and afternoon (1). None posted at night. Evening is also where most dead posts sit (7 of 14), so time of day only helps by excluding night.
+- Data: winner banners carry an open stake or concrete action, e.g. 'his wheels only go left and lucia won't help', 'he's grabbing the marked bills and trying to get out', 'cops showed up and he's still blaming giorgio'. Guess: these lines promise a visible payoff, which is the kind of claim the visual-first rule expects the frames to support.
+- Data: Agent 00's two evening posts diverged. The winner (1034 views) names a concrete event ('After Hitting An NPC'). Two others (0 and 3 views) are framed as an explanation or demand with no visible event. Same streamer, similar slot, different outcome. Guess: the concrete event is what differed.
+- Data: source vod-story had 25% hit vs 14% for live (n=12 vs n=85), and zerkaa's vod-story post is one of the 10 winners. The sample is too small to act on.
 
 **Dead posts:**
-- DATA: Eight of the 14 dead posts were 6-12 ET. Four were zerkaa live clips from that window, all at 0 views, with 2+ others in chat. zerkaa live is 0 for 4 in the buckets.
-- DATA: Some dead titles name no event: 'Lose some weight...', 'Got road Road Rage now...', 'sometimes in life you have to YOLO'. Their banners depend on prior context, e.g. 'chat dared him to rob the store' and 'Everyone's seen that damn tiger'. GUESS: a cold viewer cannot tell what the clip is about.
-- DATA: 'Jynxzi Was Left Speechless in GTA 6' (0 views) has the same shape as the winner 'GTA 6 had xqc speechless' (197 views). Shape alone did not decide the outcome. GUESS: the difference is streamer, source, or the visible event in the banner.
-- DATA: Score did not protect dead posts. 'CaseOh: I'm sorry, Deerski' scored 90 and 'AngryGinge Knocks Out A Guard' scored 78, and both got 0 views. GUESS: the score is not measuring what drives views.
-- DATA: Nine of the 14 dead posts had 2+ others in chat, but the 2+ crowd bucket (14% hit) is only slightly below the 1-other bucket (21%), so crowd size is a weak signal.
-- DATA: Kai Cenat (n=16, 0% hit) and typicalgamer (n=4, 0% hit) have no hits in the feature buckets. Their dead posts are consistent with that, though most of their rows are not visible here.
+- Data: all 4 night 0-6 ET posts in the dead list got 0-3 views, and the night bucket is 5% hit (n=19, avg 13). Night posts here also belong to kaicenat and jynxzi, so time of day may be confounded with streamer.
+- Data: kaicenat is 0 hits in 17 settled posts, jynxzi 0 in 5, typicalgamer 0 in 6. Dead list entries from these three streamers total 5 posts, all at 0-5 views.
+- Data: angryginge13 has 4 posts in the dead list and none in the winners, with 17% hit and avg 38 across n=6. Guess: his banners are reaction-led ('he's coaching the dog', 'he blames the game for his second crash') without a visible stake.
+- Data: the highest-scored dead post (zerkaa, score 84, 'just shoot the kid') got 0 views. Its banner 'who is this kid even supposed to be?' asks a question the title and banner do not answer. Guess: an unanswered question with no visual payoff does not hold a viewer.
+- Data: several dead banners are reactions or intent with no event, e.g. 'his reaction', 'he just wanted to ride the taxi', 'he put the helmet on to ride safe', 'he asked chat permission for this water jump'. Guess: these describe a mood or a plan rather than something that happened on screen.
+- Data: the score<50 bucket is 4% hit (n=24, avg 6). Score 70+ is 23% hit, which is still mostly misses, so score is a weak per-post predictor.
 
 **Ideas:**
-- (high) Make the 'kind' field mandatory and fill it for every post (game, talk, story). Right now every row is '?', so the pipeline cannot tell whether the game, talk, or story lift is real. · _All 24 shown rows have kind '?'; the type buckets (game 19%, story 25%, talk 0%) cannot be attributed to individual posts._
-- (high) Reconcile the feature bucket counts against the post list before using them. The zerkaa bucket (n=6, hit 33%) implies two hits, but only one zerkaa hit (489 views) appears in the shown rows. · _streamer=zerkaa: n=6 hit 33%, versus the winner and dead lists showing one zerkaa hit out of five zerkaa posts._
-- (medium) Add a title check: the first clause must state the concrete event or reaction, and titles that depend on chat context ('Lose some weight...', 'Road Rage now...') get rejected or rewritten. · _Dead titles: 'Lose some weight', 'Got road Road Rage now', 'Jynxzi Was Left Speechless'; winners name the event, e.g. 'car flips and he begs Lucia for help'._
-- (medium) Use score only as a minimum threshold: drop posts under 50 and stop ranking by score above that, since the top-scored posts still went to 0. · _score<50: 4% hit, avg 6; score 70+: 26% hit, but dead posts with scores 90 and 78 got 0 views._
-- (medium) Pause or manually review Kai Cenat live clips in the auto queue, since none have hit. · _streamer=kaicenat: n=16, 0% hit, avg 0; streamer_src=kaicenat/live: n=16, 0% hit._
-- (low) Default live game clips to 45-60s as a test, and measure against the current 30-45s default before changing the rule. · _length=45-60s: n=18, 17% hit, avg 338, lift 2.38; three of ten winners fall in that range._
-- (low) Do not treat 6-12 ET as a general posting rule yet. Test same-window posts from streamers other than jasontheween before changing the schedule. · _morning n=22 hit 18%, but the four jasontheween hits drive the lift, and eight of the 14 dead posts were also morning._
+- (medium) Do not auto-publish clips captured in the night 0-6 ET window. Queue them for a later slot or a manual check. · _Night 0-6 ET: 0 winners, 4 of 14 dead posts (0, 0, 2, 3 views); night bucket 5% hit (n=19). Possible confound with kaicenat and jynxzi, which both post at night._
+- (medium) Hold back kaicenat, jynxzi and typicalgamer clips from auto-post until a manual review. Only release them if the banner names a concrete on-screen event. · _Their buckets show 0 hits across 28 settled posts (kaicenat 0/17, jynxzi 0/5, typicalgamer 0/6), and all 5 of their listed posts sit at 0-5 views._
+- (medium) Add a score floor: drop clips with score below 50 from the publish queue. · _score<50 bucket: 4% hit, avg 6 (n=24), versus 23% hit for 70+ (n=31). Per-post score is weak, but the low bucket is clearly the worst._
+- (low) Rewrite the banner rule: each banner must name one concrete on-screen event plus its consequence (e.g. 'after hitting an NPC', 'grabbing the marked bills'). Reaction-only banners are not allowed. Run this on the next 10 clips and compare hit rates. · _Winner banners state an event or stake; dead banners include 'his reaction', 'he just wanted to ride the taxi', 'who is this kid even supposed to be?'. The Agent 00 pair (1034 vs 0 and 3 views) differs mainly on this point._
+- (low) Prioritise jasontheween clips and give them a morning 6-12 ET slot as a test. Keep the morning test separate from the evening slot so the two can be compared. · _jasontheween 75% hit, avg 1860 (n=4). Morning 6-12 ET: 15% hit, avg 285 (n=27), but that average is mostly driven by his posts. Four posts is too few to rely on._
+- (low) Do not adopt 'question title' as a rule. Treat it as untested. · _The question-title bucket's avg 477 comes from one post (4760). Its hit rate is 10% (n=10), below the 17% for statement titles._
+- (low) Test a 45-60s target length on new clips, but do not treat it as proven. · _45-60s bucket: 16% hit, avg 259, lift 1.85 (n=32). Its average is pulled up by two winners (53s, 50s), and the dead list spans 21-60s._
 
 ## Lessons
 
@@ -213,15 +225,15 @@ Enable in the panel (📊 tab) or `perf.py enable ID`. Only enabled lessons chan
   - 2 views · 139s · GTA 6 safe code? he just blew it up instead 💀 - Ludwig #shor
   - 0 views · 68s · Kai Cenat calls himself a hero after the GTA 6 jewelry store
 - `timing-f4b967` **[enabled]** Stop posting 18:00-00:00 CET (afternoon 12-18 ET): 14 posts in afternoon 12-18 ET: 0 hits, avg 1 views. Others: morning 6-12 ET 29% (n=14), evening 18-24 ET 17% (n=12), night 0-6 ET 12% (n=8). Clips made then wait in the queue for the next window.
-- `titles-bcf317` **[proposed]** Show the titler this channel's winning titles as examples: 14 titles earned 100+ views. The titler gets them as SHAPE examples (never to copy words) next to its rules.
-  - 4212 · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #sho
+- `titles-bcf317` **[proposed]** Show the titler this channel's winning titles as examples: 16 titles earned 100+ views. The titler gets them as SHAPE examples (never to copy words) next to its rules.
+  - 4954 · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #sho
   - 1425 · GTA 6 NPC crash made him say oh my god 😳 - jasontheween #shorts
   - 1324 · CaseOh forgets what he's robbing mid GTA 6 heist 😭 #shorts
   - 1254 · GTA 6 car flips and he begs Lucia for help 😭 - JasonTheWeen #shorts
-  - 767 · GTA 6 he asked if the NPC died, then found this card 😭 - Ludwig #short
-- `advice-20e998` **[proposed]** trigger = audio never earns views: 10 settled posts, 0 hits, avg 0 views (channel hit rate 17%).
-- `streamer-cc9b43` **[proposed]** Raise the bar for jynxzi (+20 score): 5 settled posts, 50 views in total, median 2: nobody is shown these. Likely saturated by other clippers or treated as reused content. +20 means only his biggest moments get rendered; it frees render slots for streamers who earn views.
-- `streamer-cbcbba` **[proposed]** Lower the bar for jasontheween (-10 score): 4 settled posts, hit rate 75% vs channel 17%, avg 1723 views (12.22x the channel). More of his moments are worth rendering.
-- `streamer-fa845d` **[proposed]** Lower the bar for darkviperau (-10 score): 4 settled posts, hit rate 50% vs channel 17%, avg 83 views (0.59x the channel). More of his moments are worth rendering.
-- `streamer-9732bd` **[proposed]** Raise the bar for typicalgamer (+20 score): 4 settled posts, 55 views in total, median 1.5: nobody is shown these. Likely saturated by other clippers or treated as reused content. +20 means only his biggest moments get rendered; it frees render slots for streamers who earn views.
+  - 1067 · Agent 00 Blames The Slick Tires After Hitting An NPC In GTA 6 🥀 #short
+- `streamer-9732bd` **[proposed]** Raise the bar for typicalgamer (+20 score): 7 settled posts, 74 views in total, median 3: nobody is shown these. Likely saturated by other clippers or treated as reused content. +20 means only his biggest moments get rendered; it frees render slots for streamers who earn views.
+- `streamer-cc9b43` **[proposed]** Raise the bar for jynxzi (+20 score): 5 settled posts, 83 views in total, median 2: nobody is shown these. Likely saturated by other clippers or treated as reused content. +20 means only his biggest moments get rendered; it frees render slots for streamers who earn views.
+- `streamer-cbcbba` **[proposed]** Lower the bar for jasontheween (-10 score): 4 settled posts, hit rate 75% vs channel 15%, avg 1908 views (14.36x the channel). More of his moments are worth rendering.
 - `advice-5c6e0b` **[stale]** type = talk never earns views: 10 settled posts, 0 hits, avg 2 views (channel hit rate 16%).
+- `advice-20e998` **[stale]** trigger = audio never earns views: 10 settled posts, 0 hits, avg 1 views (channel hit rate 16%).
+- `streamer-fa845d` **[stale]** Lower the bar for darkviperau (-10 score): 4 settled posts, hit rate 50% vs channel 16%, avg 83 views (0.58x the channel). More of his moments are worth rendering.

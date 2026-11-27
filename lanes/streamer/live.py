@@ -14,7 +14,8 @@ Per channel: streamlink -> ffmpeg 6 s segments (last 4 min kept on disk, rest au
 import argparse, glob, json, os, queue, re, shutil, signal, subprocess, sys, threading, time
 from datetime import datetime, timezone
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+LANE_DIR = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(os.path.dirname(os.path.dirname(LANE_DIR)), "pipeline")   # shared engine: render_seam.py, fonts, models
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from chat import Chat, YTChat, SpikeDetector  # noqa: E402
@@ -33,7 +34,7 @@ POST = 9   # seconds after: the reaction + chat flood
 POST_TALK = 24  # talk/story moments: chat spikes mid-story, the explanation + payoff come later (18 Nov: Kai/Lucia cut off)
 
 
-POST_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", "live", "post.json")
+POST_FILE = os.path.join(ROOT, "output", "live", "post.json")
 
 
 def _capture():

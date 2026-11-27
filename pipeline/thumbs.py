@@ -385,6 +385,86 @@ def render(f, t, kind, rows, banner_h, title, streamer, out, tmp):
     return res
 
 
+LABEL_STOP = set("a an the and or but of in on at to for with from by into onto over after before then than as is are "
+                 "was were be been it its his her he she they them this that these those just so very really says said "
+                 "calls called asks tells yells gets got goes went makes made right left new old gta 6 vi".split())
+
+
+def _words(s):
+    return re.findall(r"[a-z0-9']+", (s or "").lower().replace("’", "'"))
+
+
+def thumb_label(f, title, streamer=""):
+    """27 Nov (owner: 'the one word does not make sense'): competitors label the moment, never a random spoken word
+    ('*KAI'S ENDING*', '*EVIL LAUGH*', 'THE PERFECT HEIST', 'BREAKFAST RUN'). Our winner only worked because the
+    karaoke word happened to be 'TRAILER'. -> 1-3 words, ALL CAPS: the grounded mission name, else the key thing or
+    emotion taken ONLY from words of the fact-checked TITLE (the text model proposes, this checks it)."""
+    base = os.path.splitext(f)[0]
+    try:
+        hit = json.load(open(base + ".mission.json")) or {}
+        if hit.get("term"):
+            return hit["term"].upper()
+    except Exception:
+        pass
+    tw = set(_words(title))
+    handle = re.sub(r"[^a-z0-9]", "", (streamer or "").lower())
+    bad = {w for w in tw if len(w) >= 3 and handle and w in handle} | set(_words(streamer)) | {"gta", "6", "vi"}
+    # a short quoted shout in the title is the label ('Yells 'NEON!'' -> NEON!), like competitors' '*EVIL LAUGH*'
+    for q in re.findall(r"['\"‘“]([^'\"’”]{2,24})['\"’”]", title or ""):
+        if 1 <= len(_words(q)) <= 3 and not set(_words(q)) & bad:
+            return q.strip().upper()
+    try:
+        sys.path.insert(0, HERE)
+        import llm
+        note = ""
+        for _ in range(2):   # a bare number ('99') or a word not in the title -> ask once more
+            txt, _b = llm.ask("Thumbnail label for a GTA 6 Short. Title: \"" + title + "\"\nReply with ONE label of 1-3 "
+                              "words naming the concrete thing or emotion of the moment, like WRONG EXIT, PLANE CRASH, "
+                              "TIGER ATTACK, NEON!, BANK HEIST, GOOD RNG. Use ONLY words that appear in the title. No "
+                              "streamer name, no 'GTA 6', no emoji, not just a number." + note + " Reply with the label only.",
+                              timeout=60)
+            lab = re.sub(r"[^A-Za-z0-9' !?]", "", (txt or "").strip().splitlines()[0] if txt else "").strip(" '").upper()
+            ws = _words(lab)
+            if (1 <= len(ws) <= 3 and len(lab) <= 18 and set(ws) <= tw and not set(ws) & bad
+                    and not set(ws) <= LABEL_STOP and any(re.search(r"[a-z]{3}", w) for w in ws)):
+                return lab
+            note = f" Your last answer '{lab}' broke these rules."
+    except Exception:
+        pass
+    keep = [w for w in _words(title) if w not in LABEL_STOP and w not in bad and len(w) > 2]
+    return " ".join(sorted(keep, key=len, reverse=True)[:1]).upper()
+
+
+def render_frame(f, t, out, label=""):
+    """27 Nov (Studio): the image that earned our 8.6% search CTR (30K impressions, 'GTA 6 breakfast run') was NOT the
+    designed cover: YouTube's vertical Shorts thumbnail (i.ytimg.com/vi/ID/oar2.jpg) is a frame of the video itself:
+    streamer's face on top, the boxed caption word on the seam ('TRAILER'), the game scene below. For stack (v7) clips
+    the cover is now that frame, untouched: one look on every surface, no text over the face.
+    The payoff carries render_seam's red flash: step forward (max 2.4 s) to the first frame that is not red-tinted."""
+    end, red = max(0.0, duration(f) - END_CARD - 0.2), None
+    for dt in np.arange(0.0, 2.5, 0.3):
+        tt = min(t + dt, end)
+        raw = run(["ffmpeg", "-v", "error", "-ss", f"{tt:.2f}", "-i", f, "-frames:v", "1", "-vf", "scale=108:192",
+                   "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]).stdout
+        if len(raw) == 108 * 192 * 3:
+            px = np.frombuffer(raw, np.uint8).reshape(192, 108, 3).astype(np.float32).mean((0, 1))
+            red = round(float(px[0] / (0.5 * (px[1] + px[2]) + 1)), 2)
+            if red < 1.35:
+                t = tt
+                break
+    vf = []
+    if label:   # repaint the seam band (y ~900-1030, the karaoke word sits there) and put the moment's label in it
+        txt = label.replace("\\", "").replace("'", "’").replace(":", "\\:").replace("%", "\\%")
+        vf = [f"drawbox=x=0:y=898:w=iw:h=134:color=0x111111:t=fill",
+              f"drawtext=fontfile={IMPACT}:text='{txt}':fontsize=104:fontcolor=white:x=(w-text_w)/2:y=965-text_h/2"]
+    run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", f, "-frames:v", "1", "-q:v", "2"]
+        + (["-vf", ",".join(vf)] if vf else []) + [out])
+    res = {"frame": round(t, 2), "kind": "stack", "style": "frame", "label": label, "red_ratio": red,
+           "pass": {"exists": os.path.exists(out)}}
+    json.dump(res, open(os.path.splitext(out)[0] + ".json", "w"), indent=1)
+    return res
+
+
 def meta(f):
     """Title + streamer from the renderer's sidecar .txt (🎥 @name) or the folder name.
     Post-mortem 18 Nov 23:31: the thumbnail text comes ONLY from the verified TITLE (titlecheck.py checked every claim
@@ -462,6 +542,10 @@ def main():
     ap.add_argument("--streamer", help="override the @name pill ('' to hide)")
     ap.add_argument("--alts", type=int, default=0, help="extra candidate thumbnails from other moments")
     ap.add_argument("--force", action="store_true", help="redo clips that already have a thumbnail")
+    ap.add_argument("--style", choices=["auto", "frame", "design"], default="auto",
+                    help="frame = the clip's own frame at the reaction (default for stack/v7 clips, the 27 Nov "
+                         "search winner); design = title text over the gameplay hero (other layouts)")
+    ap.add_argument("--label", help="frame style: the 1-3 word seam label (default: mission name, else from the title; '' = none)")
     a = ap.parse_args()
     files = []
     for p in a.paths:
@@ -473,6 +557,7 @@ def main():
             if os.path.exists(base + ".thumb.jpg") and not a.force:
                 continue
             title, streamer = meta(f)
+            raw_title, lab_cache = title, ""
             title = clean_title(a.title or title or "WAIT FOR IT")
             streamer = a.streamer if a.streamer is not None else streamer
             ranked, banner_h = analyse(f, 12 + a.alts)
@@ -496,6 +581,12 @@ def main():
             picks = picks[: 1 + a.alts]
             for k, (t, kind, rows) in enumerate(picks):
                 out = base + (".thumb.jpg" if k == 0 else f".thumb{k + 1}.jpg")
+                if a.style == "frame" or (a.style == "auto" and kind == "stack"):
+                    lab = a.label if a.label is not None else (lab_cache if k else thumb_label(f, raw_title, streamer))
+                    lab_cache = lab
+                    res = render_frame(f, t, out, lab)
+                    print(f"{out}  frame@{t:.2f}s label '{lab}'")
+                    continue
                 res = render(f, t, kind, rows, banner_h, title, streamer, out, tmp)
                 p = res["pass"]
                 print(f"{out}  {kind}@{t:.2f}s  contrast {res['min_contrast']}:1 pill {res.get('pill_contrast')}:1  "

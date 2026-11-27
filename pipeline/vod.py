@@ -128,17 +128,20 @@ REACT = re.compile(r"face_with_tears|rolling_on_the_floor|skull|loudly_crying|�
                    r"\bha(ha)+|\bno{3,}\b|\bwtf\b|\bomg\b|\bbro{2,}\b|\?{2,}|\bwh?a+t+\b", re.I)
 
 
-def detect_react(msgs, t_from, t_to, bin_s=10, gap=600):
+def detect_react(msgs, t_from, t_to, bin_s=10, gap=600, pattern=None, min_msgs=20):
     """HUGE CHATS (24 Nov, IShowSpeed: 17 msg/s all stream, the rate never rises more than 1.8x, so rate spikes find
     nothing). What moves is the SHARE of laugh/shock messages (nooo, LMAO, 😂, ???): 3.7 % baseline -> 18-27 % on
-    the moments. Peaks of that share over a 5-min trailing baseline, one per `gap` seconds, as detector-style events."""
+    the moments. Peaks of that share over a 5-min trailing baseline, one per `gap` seconds, as detector-style events.
+    pattern / min_msgs (27 Nov, gameplay lane): any other message class (stuck/bug, 'literally me'...) and a lower
+    per-bin floor for smaller chats."""
+    rx_ = pattern or REACT
     import statistics
     tot, rx = {}, {}
     for t, text, *_ in msgs:
         if t_from <= t <= t_to:
             i = int(t // bin_s)
             tot[i] = tot.get(i, 0) + 1
-            if REACT.search(text):
+            if rx_.search(text):
                 rx[i] = rx.get(i, 0) + 1
     if not tot:
         return []
@@ -148,7 +151,7 @@ def detect_react(msgs, t_from, t_to, bin_s=10, gap=600):
     for i in range(30, n - 1):
         base = statistics.median(frac[i - 30:i]) or 0.01
         f = (frac[i] + frac[i + 1]) / 2
-        if tot.get(i, 0) >= 20:
+        if tot.get(i, 0) >= min_msgs:
             cand.append((f - base, f, base, i))
     cand.sort(reverse=True)
     evs = []
@@ -160,6 +163,24 @@ def detect_react(msgs, t_from, t_to, bin_s=10, gap=600):
     for e in evs:
         e["chat_pts"] = chat_points(e["ratio"], e["msgs"], e["react"])
     return evs
+
+
+SEARCH_LOOKUPS = 6   # mission-card lookups per VOD run (each reads up to 25 min of 360p VOD once, then it is cached)
+
+
+def search_boost(url, t, category, short_by):
+    """27 Nov (Studio): our top Short got 98% of its views from people searching the mission name. A moment that
+    just missed --min-score gets config search_boost points when the mission card says it is inside a mission
+    people search for (Breakfast Run +15, ...). Only looked up when the boost could lift it over the line.
+    -> (points, mission name) or (0, '')."""
+    try:
+        import searchname, missionwatch
+        hit = missionwatch.vod_lookup(url, t, category)
+        pts = searchname.boost(hit.get("term"), category) if hit else 0
+        return (pts, hit["term"]) if pts >= short_by else (0, "")
+    except Exception as e:
+        log(f"search boost lookup failed ({str(e)[:100]})")
+        return 0, ""
 
 
 def download_section(url, t0, t1, out):
@@ -184,6 +205,8 @@ def main():
     ap.add_argument("--ad", action="store_true", help="paid campaign source (e.g. Rivet): label clips #ad #Werbung")
     ap.add_argument("--langs", default="", help="also render translated versions for the DE channel, e.g. de")
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "vod"))
+    ap.add_argument("--events", default="", help="JSON list of moments picked by a lane (t, type, z, ratio, msgs, "
+                    "react, chat_pts, + any extra keys like bucket): skips chat detection, tried in the given order")
     ap.add_argument("--suffix", default="", help="appended to clip file names, e.g. _v2 for a re-render (review keys "
                                                  "verdicts by path, so a re-render needs a new name)")
     a = ap.parse_args()
@@ -192,7 +215,9 @@ def main():
     vid = m.group(1) if m else re.sub(r"\W", "", a.url.split("v=")[-1].split("/")[-1])[:20]
     work = os.path.join(a.out, vid)
     os.makedirs(work, exist_ok=True)
-    if m:
+    if m and a.events and not os.path.exists(TDL):   # lane-picked moments need no chat (Twitch VOD chat needs TDL)
+        msgs, streamer = [], ""
+    elif m:
         msgs, streamer = twitch_chat(vid, work)
     else:
         msgs, streamer = youtube_chat(a.url, work), ""
@@ -217,16 +242,28 @@ def main():
     link = f"twitch.tv/{streamer}" if m else f"youtube.com/@{streamer}"
     log(f"{len(msgs)} chat messages; scanning for spikes…")
 
-    rate = len([1 for mm in msgs if a.t_from <= mm[0] <= a.t_to]) / max(1.0, min(a.t_to, msgs[-1][0] if msgs else 1) - a.t_from)
-    if a.signal == "react" or (a.signal == "auto" and rate > 8):
+    if a.events:   # a lane already picked the moments (gameplay lane: bucketed chat signals)
+        evs = json.load(open(a.events))
+        log(f"{len(evs)} moments from {os.path.basename(a.events)}")
+    rate = 0 if a.events else len([1 for mm in msgs if a.t_from <= mm[0] <= a.t_to]) / max(1.0, min(a.t_to, msgs[-1][0] if msgs else 1) - a.t_from)
+    if a.events:
+        pass
+    elif a.signal == "react" or (a.signal == "auto" and rate > 8):
         log(f"huge chat ({rate:.0f} msg/s): picking moments by the laugh/shock share of chat")
         evs = detect_react(msgs, a.t_from, a.t_to)
     else:
         evs = detect(OfflineChat(msgs), a.t_from, a.t_to)
-    evs.sort(key=lambda e: -e["chat_pts"])
+    if not a.events:
+        evs.sort(key=lambda e: -e["chat_pts"])
     log(f"{len(evs)} spikes; checking the best {min(len(evs), a.top * 2)} with audio")
 
     done, cam = 0, None
+    lookups_left = SEARCH_LOOKUPS
+    try:
+        import searchname
+        boost_cap = searchname.max_boost(a.category) if a.category and searchname._section(a.category) else 0
+    except Exception:
+        boost_cap = 0
     logf = os.path.join(a.out, "clips.jsonl")
     tried_p = os.path.join(work, "tried.json")  # 24 Nov: moments already rendered or gate-skipped are not redone
     tried = json.load(open(tried_p)) if os.path.exists(tried_p) else {}
@@ -243,7 +280,15 @@ def main():
             log(f"[{tag}] download failed, skipped")
             continue
         sc = moment_score(ev, src, 0, None, spike=ev["t"] - t0)
-        rec = {"vod": a.url, "channel": streamer if m else f"yt:{streamer}", "at": tag, **sc, "z": ev["z"], "ratio": ev["ratio"], "type": ev["type"]}
+        rec = {"vod": a.url, "channel": streamer if m else f"yt:{streamer}", "at": tag, **sc, "z": ev["z"], "ratio": ev["ratio"], "type": ev["type"],
+               **{k: ev[k] for k in ("bucket", "lane") if k in ev}}
+        if 0 < a.min_score - sc["score"] <= boost_cap and lookups_left > 0:
+            lookups_left -= 1
+            pts, mission = search_boost(a.url, ev["t"], a.category, a.min_score - sc["score"])
+            if pts:
+                sc["score"] += pts
+                rec.update(score=sc["score"], search_boost=pts, mission=mission)
+                log(f"[{tag}] 🔎 inside the '{mission}' mission (people search it): +{pts} → {sc['score']}")
         if sc["score"] < a.min_score:
             os.makedirs(os.path.join(work, "low"), exist_ok=True)
             os.replace(src, os.path.join(work, "low", f"{tag}_s{sc['score']:02d}{a.suffix}.mp4"))
@@ -273,7 +318,8 @@ def main():
                                 "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
                                 "--trigger", json.dumps({"t_vod": ev["t"], "vod": a.url, "source": "vod", "type": ev.get("type"),
                                                          "score": sc.get("score"), "z": ev.get("z"),
-                                                         "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db")}),
+                                                         "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db"),
+                                                         **{k: ev[k] for k in ("bucket", "lane") if k in ev}}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
                                + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)

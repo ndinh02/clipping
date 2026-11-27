@@ -1857,3 +1857,86 @@ Code fixes needed (owner / a coding session):
 - review.py: when reviewer JSON fails to parse, retry the call instead of counting a FAIL (ohnePixel sense review).
 - Title validator and fallback titles: enforce 'GTA 6' present, at most one emoji, and no final/last-mission wording before review.
 - musicdetect.py: check in-car radio under speech before rendering, and mute or trim the music or drop the window.
+
+## 26 Nov 16:22 post-mortem #65 (claude-sonnet, 40s)
+Batch: 10 rejected clips, 37 review rounds x 3 reviewers, 4 gate skips.
+Summary: Most rejections come from bad cut boundaries or unwanted footage and from existing rules (score bar, no-facecam layout, 'GTA 6' in title) apparently not being enforced, so those need code checks. Please check cohhcarnage/152823 first, since it passed all three reviewers but was still rejected; recording windows, moment_min and pauses stay unchanged.
+
+Root causes:
+- [CUT] Bad boundaries or dead footage: agent00 ends mid-sentence with the race unresolved, 152412 ends mid-air before the claimed 8/10, 145551 runs past its payoff into map and black screens, and 161448 has about 15s of menus. (4 clips)
+- [SELECT] Moments scoring below moment_min 6 were still rendered despite the current rule (scores 4, 5 and 5), and all were rejected for weak, unresolved or menu-heavy content. (3 clips)
+- [EDIT] The 50/50 stack shipped with a face in fewer than 5 of 8 frames or only a small avatar (1/8, 3/8, 4/8); the 'recam' second chance did not switch to full gameplay. (3 clips)
+- [CUT] Safety or copyright content stayed inside the cut: a slur in an in-game subtitle, a possible nude figure at 2s, and sung lyrics over music. (3 clips)
+- [TITLE] Titles broke requirements or overclaimed: 'GTA 6' missing even after retitle (ohnePixel), unseen outcomes claimed (agent00, 152412), and over-length titles or an unmasked swear (150645, 152823). (5 clips)
+- [EDIT] Second chance and review handling failed: verdicts came back word for word unchanged after fixes (ohnePixel, both TheBurntPeanut, 152412), 161448 lost two votes to JSON parse errors, and 152823 passed 3/3 but was still rejected. (6 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] End each cut 2-5 seconds after the visible outcome and spoken reaction finish; never end mid-air, mid-race, mid-sentence or mid-word, or run on into a new activity, map or black screen.
+- rule PROPOSED (not active) [CUT] Cut out every span containing a slur (speech, captions or in-game subtitles) or possible nudity; if setup and payoff cannot survive without that span, drop the clip.
+- rule PROPOSED (not active) [CUT] Trim spans with sung lyrics or prominent song-like music, including in-game radio and cutscene songs; drop the clip if the payoff cannot play without them.
+- rule PROPOSED (not active) [TITLE] Mask or omit strong swear words in titles and banners, including quoted in-game lines, and keep the whole title, 'GTA 6' included, within 70 characters.
+- tuning.json moment_min 6 -> 6; paused: none
+
+Code fixes needed (owner / a coding session):
+- Enforce moment_min as a hard check before rendering on every path (live, VOD, overflow); clips scoring 4, 5 and 5 got through.
+- Enforce face frames < 5/8 => full-gameplay layout in code, both at first render and in 'recam'. Make sure reviewers do not fail that layout for lacking a facecam, including for avatar streamers such as TheBurntPeanut.
+- After every title or retitle, check in code that 'GTA 6' is present, length is 70 characters or fewer and swears are masked. Check the quote-style shape that drops the game name and the insertion that produced 'in GTA 6's Bigfoot'.
+- Scan the transcript and OCR the in-game subtitles for slurs before captions and rendering, then trim or drop automatically.
+- Detect menu, map and black frames in the bottom half after cutting, and trim or drop before paid review (161448, 145551).
+- Verify that second-chance fixes change the output file or text and that reviewers see the new version rather than cached verdicts. ohnePixel's title still lacked 'GTA 6' after 'retitle'.
+- Retry reviewers on JSON parse errors instead of counting them as FAIL votes.
+- Find why cohhcarnage/152823 was REJECTED with 3/3 PASS. Its softened text note also says name-first titles are only allowed for Kai, Speed and CaseOh, which appears to conflict with the name-first title style, so align the two.
+
+## 26 Nov 19:18 post-mortem #66 (claude-sonnet, 34s)
+Batch: 10 rejected clips, 42 review rounds x 3 reviewers, 5 gate skips.
+Summary: The main failures are rules not being enforced: weak moments render below the gate bar, bad facecam stacks ship, and menus survive recuts. Fix those checks in code first; recording windows, moment_min and the streamer list stay unchanged.
+
+Root causes:
+- [SELECT] 4 of 9 clips (161448, 165901, 170024, 183647) rendered with gate scores of 4-5 despite moment_min 6; a skip log reading 'score 2 < 4' indicates the code is using the wrong bar. All four were rejected for weak or unseen payoffs. (4 clips)
+- [CUT] 5 clips (161448, 163558, 163605, 174140, 183647) kept maps, pause menus, blur, black or loading screens at the start or mid-clip, up to 25 of 30 seconds. Existing CUT rules were not enforced, and recuts did not clear the faults. (5 clips)
+- [EDIT] 4 clips (163558, 163605, 170024, 183647) shipped as stacks with the face in only 2-4 of 8 frames. The no-facecam fallback rule was not applied, even after 'recam' or 'fallback' fixes. (4 clips)
+- [TITLE] 6 clips had text faults: invented or unshown events (163558, 165901, 183647, 174140), a misdescribing title (170024), a misattributed quote (163755), and an over-70-character title (174140). 163755 also first failed for omitting 'GTA 6'. (6 clips)
+- [CUT] Bad boundaries: 171525 starts mid-thought and ends mid-word, 165901 ends before the chat-spike payoff completes, and 161448 drags past its payoff into menus. (3 clips)
+- [SELECT] Song-like music or music-driven chat hype sank 3 clips (163558, 170024, 174140), covering up to 51 of 56 seconds. (3 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Start on a complete thought and end after the payoff, reaction and final sentence finish; if exceeding 60 seconds, move the start later instead of truncating the ending.
+- rule PROPOSED (not active) [CUT] Never pad toward 60 seconds; keep only the shortest continuous live-gameplay stretch containing setup, payoff and reaction, even if that makes a 15-second clip.
+- rule PROPOSED (not active) [SELECT] Drop the moment if song-like music covers more than a quarter of the cut or chat hype is mainly about the song; retitles and layout changes cannot fix it.
+- rule PROPOSED (not active) [TITLE] After every retitle, verify the title is at most 70 characters and every quote in title, banner, caption or pin is attributed to the person who actually said it.
+
+Code fixes needed (owner / a coding session):
+- Context gate: find why the effective bar is 4 ('score 2 < 4') when tuning.json says moment_min 6. Hard-block rendering below the configured value, including fallback and second-chance paths.
+- Facecam: if faces are found in fewer than 5 of 8 top-half frames, force the full-gameplay layout in code before the first review and after every recam or fallback. Re-measure the rendered output.
+- Menu detection: classify bottom-half frames about once per second for map, pause, blur, loading, black and white screens. Trim or drop before rendering and re-check after each recut.
+- Cut boundaries: snap start and end to transcript sentence boundaries with a short tail, and never hard-truncate at the maximum duration.
+- Reviewer parsing: the sense reviewer's JSON error on 163605 counted as FAIL. Use strict structured output, retry on parse errors, and never treat an error as a verdict.
+- Second chance: many final reviews repeat the earlier verdicts word for word (161448 in all three rounds). Verify that fixes actually re-render and that reviews are not cached against the old file.
+- Title validator: enforce at most 70 characters and the literal 'GTA 6' in code, including quote-style titles.
+- Run the music detector on the final cut before review and reject it when music exceeds the limit.
+
+## 26 Nov 22:10 post-mortem #67 (claude-sonnet, 36s)
+Batch: 10 rejected clips, 49 review rounds x 3 reviewers, 9 gate skips.
+Summary: All 8 clips failed mainly because weak moments got past the score bar of 6, cuts started or ended badly, and map, blur or grey screens stayed in the footage. Fix the gate threshold, reviewer parse errors and second-chance re-review in code first; recording windows, moment_min and streamer pauses stay unchanged.
+
+Root causes:
+- [SELECT] 4 of 8 clips (191306, 200919, 204758, 205711) were rendered with context-gate score 5, below moment_min 6. Gate skip logs show a bar of 4, so the setting and the existing rule are not enforced. (4 clips)
+- [CUT] 4 clips had broken boundaries: 192250 opens mid-word, 203805 and 205711 end mid-sentence or on 'Oh,', and 204758 ends on a blurred radio wheel. Recuts did not clear the verdicts on 192250 or 205711. (4 clips)
+- [CUT] 4 clips show dead screens in the bottom half: map overlays (200919), dark blur before a scene jump (203805), radio wheel (204758), and about 25s of grey mission/map screen that replaces the payoff (205410). (4 clips)
+- [TITLE] 3 clips had text faults in at least one round: wrong place name and over 70 characters (201041), unmasked swear and unsupported 'speechless' claim (192250), and a radio claim not shown in the cut (204758). (3 clips)
+- [FACECAM] 191306 kept the stack with only 3 of 8 face frames, and 'recam' never switched it to full gameplay; this was its only failing vote. 205410 also lost the face from 9-20s. (2 clips)
+- [SELECT] Review process fault: JSON parse errors counted as FAIL votes on 200919 and 204758, and final reviews repeat the previous round word for word, so second-chance fixes appear ineffective or not re-reviewed. (2 clips)
+
+Applied:
+- rule PROPOSED (not active) [CUT] Open on the first word of a sentence and close after the final sentence and reaction finish; never start or end mid-word or on an unfinished phrase like 'but' or 'Oh,'.
+- rule PROPOSED (not active) [CUT] Cut before any radio wheel or blurred, darkened or grey overlay; never end on one, and drop the clip if such screens last over 2 seconds and cannot be trimmed.
+- rule PROPOSED (not active) [TITLE] Keep titles within 70 characters, mask swears in titles and banners, and name a place only when the on-screen location label inside the cut shows that exact name.
+
+Code fixes needed (owner / a coding session):
+- pipeline/moment.py: enforce tuning.json moment_min (6). Logs show 'score 2 < 4' and four score-5 clips rendered. Also check why 203805 and 205410 have no gate brief, and reject briefs that say the payoff is not visible (204758).
+- pipeline/review.py: on a reviewer JSON parse error, retry that reviewer (strict JSON, escaped quotes) and never count the error as a content FAIL.
+- Second chance: check that recut, recam and retitle actually change the output file and that the final review runs fresh on it, not on cached verdicts. Several final rounds are word-for-word copies of the previous one.
+- Renderer/facecam: automatically use the full-gameplay layout before first review when face frames are below 5 of 8; 'recam' on 191306 left the stack in place.
+- Cutter: snap in and out points to transcript sentence boundaries with about 1s of tail, including under the length cap (move the start later rather than truncate the end). Re-check this after every recut.
+- Pre-render check: sample the bottom half densely for map, grey, dark, blurred and radio-wheel frames, then trim or reject before review.
+- Text reviewer prompt: it demands game/topic-first titles, which conflicts with the owner's name-first title style (24 Nov). Align the prompt with titlestyle.py.

@@ -1,0 +1,8 @@
+YouTube search (27 Nov, logged-in DE account):
+"gta 6 breakfast run reaction": #1 = OUR Short (5K). Then: "Brett's face when the breakfast question drops" 32K (reaction-face short) | xQc reacts to Jason and Lucia stick up the breakfast place 634 | Kai Cenat Went for Breakfast in GTA 6 and Ended Up Robbing the Place 2.3K | DashieGames+Tmartn 116 | long VODs: ImDontai #2 295K (chapter "Breakfast Run"), ARUUU Day 3 70K
+"gta 6 breakfast run": long-form cutscene upload (Da Browny) 514K in 7 days; RAP PRO mission 4.3K; Aquish GTA mission playthrough 25K.
+   Shorts shelf order: OURS 5K first | "Masks on, guns out: Lucia empties the registers" 3 | Watson Bay 378 | ToriksLV 123 | "GTA 6's Breakfast Run Is a Full Crime Spree" 1.6K
+   Our thumbnail = streamer face (top) + "TRAILER" label + the diner shot from Trailer 1 (bottom). Only one in the shelf with a human face. Others are game-only frames with text.
+"gta 6 reaction" (Shorts): Kai's Reaction to This GTA 6 Ending 538K | Jynxzi Reacts to NickEh30 out of character 2.3M | Husband INSANE Reaction to GTA 6 46M | Kai Cenat Reacts To The GTA 6 Alternate Ending 101K | Streamers React To GTA 6 Ending 373K
+   -> Reaction to a KNOWN beat (ending, trailer scene, famous mission) is where the big numbers are.
+GLM (claudia): failed — z.ai API returned 401 "token expired or incorrect". Brief kept in glm_prompt.txt to rerun once key is renewed.

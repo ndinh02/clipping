@@ -1,0 +1,16 @@
+{
+  "title": "GTA 6 gameplay: scene reactions, gameplay problems, funny + relatable moments from many players",
+  "description": "Gameplay-first clips now that players own the game: how a player reacted to a mission he played (gameplay, never cutscenes or endings), where people get stuck or the game breaks, and funny/relatable moments. Footage from ANY English GTA 6 VOD (not only the streamer watchlist). On by default since 27 Nov (owner); LANES=... ./launch.sh still picks lanes per launch",
+  "default": true,
+  "services": {
+    "gameplay": {"script": "lanes/gta6-gameplay/gameplay.py", "args": ["watch"], "nice": 15}
+  },
+  "inputs": {
+    "twitch_category": "Grand Theft Auto VI",
+    "languages": ["en"],
+    "_blocked": "Owner preferences 25 Nov: no German streamers, no Trymacs.",
+    "blocked": ["trymacs"],
+    "extra_logins": []
+  },
+  "clip_logs": ["output/gameplay/clips.jsonl"]
+}

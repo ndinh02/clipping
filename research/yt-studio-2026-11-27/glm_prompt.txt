@@ -1,0 +1,10 @@
+You are a YouTube Shorts growth analyst. Read every .txt file in this folder (real YouTube Studio data for a GTA 6 streamer-clip Shorts channel, 10 days old, 15.9K views).
+The owner believes the winners are REACTION clips: a streamer (esp. JasonTheWeen, ohnePixel, Agent 00) reacting to a scene people already know from the GTA 6 trailers/missions, which triggers nostalgia, hype and "how did this creator react" curiosity, and that viewers search for relatable moments.
+Do an independent, skeptical analysis. Use only the numbers given. Answer:
+1. Which hypotheses the data SUPPORTS, which it CONTRADICTS, and which it cannot tell.
+2. Why the breakfast-run video got 30K search impressions and 8.6% CTR while others got ~0.
+3. What separates feed winners (65-72% stayed to watch) from feed losers (32-44%).
+4. Audience profile and what it implies for content.
+5. Ten concrete, testable rules for the next 30 uploads (titles, which moments, length, timing), each tied to a number above.
+6. Biggest risks/blind spots in this data (small sample, single outlier, etc.).
+Be concise, plain English, bullet points. Under 900 words.

@@ -1,0 +1,7 @@
+{
+  "_doc": "Merged over config/topic.json for this lane's processes only: GTA 6, nothing else.",
+  "focus": "GTA 6",
+  "match": "grand theft auto vi\\b|\\bgta ?(6|vi)\\b",
+  "tag": "gta6",
+  "only": true
+}

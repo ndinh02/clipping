@@ -1,0 +1,10 @@
+TRAFFIC SOURCE (lifetime): Shorts feed 10,250 (64.6%, AVD 0:27) | YouTube search 5,279 (33.3%, AVD 0:30) | Other YT features 278 | External 25 | Channel pages 23 | Browse 10 | Hashtag 2
+GEO (lifetime): US 4,731 (29.8%) | UK 1,064 | Canada 873 | Germany 802 | Indonesia 446 | Australia 402 | India 276 | Philippines 239 | NL 218 | Poland 160 | MY 139 | FR 131 | SE 128 | IE 100 ...
+   -> English-speaking (US+UK+CA+AU+IE) ≈ 45% of views.
+SEARCH TERMS (YouTube search, 5,279 views):
+gta 6 breakfast run 1311 | breakfast run gta 6 1022 | gta 6 breakfast run reaction 604 | breakfast run gta 6 reaction 409 |
+gta6 breakfast run 110 | gta vi breakfast run 98 | gta breakfast run 93 | gta vi breakfast run reaction 82 | breakfast run 77 |
+breakfast run gta6 53 | gta6 breakfast run reaction 40 | gta breakfast run reaction 33 | gta 6 breakfast run mission 32 | gta 6 breakfast 26 |
+... + misspellings (breakfest), "chapter 2 breakfast run", "song/music/cutscene", "diner robbery (reaction)", mamba gt 8+4, manifest stick 8,
+angryginge gta 6 5+4+3, ohnepixel gta 6 mandy 4, tfue rob run 4
+=> ~4,900 of 5,279 search views (≈93%) are "breakfast run" variants. ~1,250 explicitly contain "reaction" and have LONGER AVD (0:34–0:52) than plain (0:28–0:29).

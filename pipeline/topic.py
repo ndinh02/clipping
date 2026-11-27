@@ -36,11 +36,21 @@ ALIASES = {"grand theft auto vi": "GTA 6", "grand theft auto v": "GTA 5", "count
 
 
 def _load():
+    """config/topic.json, with the active lane's lanes/<CLIP_LANE>/topic.json keys on top (a lane can pin its game)."""
+    cfg = {}
     try:
         with open(CONFIG, encoding="utf-8") as fh:
-            return json.load(fh) or {}
+            cfg = json.load(fh) or {}
     except (OSError, ValueError):
-        return {}
+        pass
+    lane = os.environ.get("CLIP_LANE", "").strip()
+    if lane:
+        try:
+            with open(os.path.join(ROOT, "lanes", lane, "topic.json"), encoding="utf-8") as fh:
+                cfg.update({k: v for k, v in (json.load(fh) or {}).items() if not k.startswith("_")})
+        except (OSError, ValueError):
+            pass
+    return cfg
 
 
 CFG = _load()
