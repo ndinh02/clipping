@@ -93,11 +93,24 @@
     "jitter_min": 4
   },
   "instagram": {
-    "_doc": "publish_ig.py: also post every Reel as a Story (log output/instagram/stories.jsonl).",
-    "story": true
+    "_doc": "publish_ig.py. story = also post every Reel as a Story (log output/instagram/stories.jsonl). 27 Nov IG audit (median 127 views, 0 shares at ~40 reposts/day): daily_max reels per rolling 24 h, gap_min minutes apart, pick 'best' = highest priority first (review quality x10, + bonus.jank for gameplay-only *_jk clips, + bonus.search for a mission/ending name); min_priority = floor, below it nothing goes out. 'newest' = old behaviour. opener (27 Nov IG research: breakouts open on the game joke, not a streamer name) = caption line 1 is a streamer-free one-liner from igline.py (cached CLIP.igline.json); the 🎥 credit line keeps the name.",
+    "story": true,
+    "daily_max": 6,
+    "gap_min": 180,
+    "pick": "best",
+    "min_priority": 60,
+    "bonus": {"jank": 40, "search": 15},
+    "opener": true
   },
   "tiktok": {
     "_doc": "publish_tiktok.py (launch.sh service 'tiktok'). mode 'draft' = video to the TikTok inbox + caption pushed to the phone (ntfy topic: NTFY_TOPIC env or ntfy_topic here; keep it hard to guess). mode 'direct' = posts itself; until TikTok audits the app only privacy SELF_ONLY works, then PUBLIC_TO_EVERYONE. search_tags = fallback for the 2 trend tags (`publish_tiktok.py tags` overrides for 3 days).",
+    "_doc_pick": "27 Nov TikTok audit (research/tiktok-studio-2026-11-27/REPORT.md: first post 58 s, 6.6 s avg watch, lost at 0:02): daily_max sends per rolling 24 h, gap_min apart; pick 'best' = Instagram's priority (review x10 + bonus) minus length_penalty per 10 s over max_secs; min_priority = floor.",
+    "daily_max": 3,
+    "gap_min": 240,
+    "pick": "best",
+    "min_priority": 55,
+    "max_secs": 35,
+    "length_penalty": 6,
     "mode": "draft",
     "privacy": "SELF_ONLY",
     "search_tags": [],
