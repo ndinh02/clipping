@@ -186,9 +186,15 @@ def verify(findings, tech=None, grounding=None, cfg=None, legacy=False):
         elif c in HARD:
             f["severity"] = f["severity"] or BLOCKER
         elif c == "copyright_music" and f["severity"] in ("", BLOCKER, FIXABLE):
-            dur = float(tech.get("content_s") or tech.get("duration_s") or 0)
-            f["severity"] = BLOCKER if dur > MUSIC_BLOCK_S else FIXABLE
-            notes.append(f"clip {dur:.0f}s {'>' if dur > MUSIC_BLOCK_S else '<='} {MUSIC_BLOCK_S:.0f}s music limit")
+            if tech.get("tiktok_only"):
+                # This lane marks music-confirmed short clips before review. They never enter the YouTube queue,
+                # so a YouTube Content ID concern is not a defect in this TikTok-only delivery.
+                f["severity"] = PREFERENCE
+                notes.append("TikTok-only clip: music is allowed and excluded from YouTube")
+            else:
+                dur = float(tech.get("content_s") or tech.get("duration_s") or 0)
+                f["severity"] = BLOCKER if dur > MUSIC_BLOCK_S else FIXABLE
+                notes.append(f"clip {dur:.0f}s {'>' if dur > MUSIC_BLOCK_S else '<='} {MUSIC_BLOCK_S:.0f}s music limit")
         else:
             f["severity"] = FIXABLE if f["severity"] in ("", BLOCKER, FIXABLE) else f["severity"]
         # evidence rule (not for safety): no timestamp/field + nothing concrete = invalid

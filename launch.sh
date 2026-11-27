@@ -3,7 +3,7 @@
 #   Lanes (lanes/<name>/lane.json, see lanes/README.md): one shared engine (pipeline/) + one folder per type of clip.
 #   Only the lanes you turn on run; core services (review, posting, panel, cleanup, perf, repost) always run.
 #   LANES="gta6-gameplay" ./launch.sh              only the GTA 6 gameplay lane (+ core)
-#   LANES="streamer content-rewards" ./launch.sh   the default (lanes with "default": true)
+#   LANES="streamer content-rewards gta6-gameplay" ./launch.sh   the current default set (or choose any enabled lanes)
 #   ./launch.sh lanes                              list lanes and their services
 #
 #   preflight → live record/detect/score/render/translate/thumbnail (lanes/streamer/start-live.sh)

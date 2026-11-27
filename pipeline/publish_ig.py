@@ -174,6 +174,15 @@ def ig_posted():
     return out
 
 
+def tiktok_only(file):
+    """True for a clip deliberately cleared for TikTok but barred from every other publisher.
+
+    The sidecar is the durable routing decision.  The render logs are append-only and may
+    predate the decision or be rewritten during a recovery pass.
+    """
+    return bool(file and os.path.exists(os.path.splitext(file)[0] + ".tiktok_only"))
+
+
 def lang_of(acc):
     try:
         with open(os.path.join(YT, "accounts.json")) as fh:
@@ -336,7 +345,8 @@ def overflow(a, done, orig):
     yt_done = set(yt_posted(a.follow))
     now, out = time.time(), []
     for f in ok | passed:
-        if f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f):
+        if (f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f)
+                or tiktok_only(f)):
             continue
         if f.endswith("-phone.mp4") or re.search(r"\.[a-z]{2}\.mp4$", f):
             continue

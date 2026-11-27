@@ -292,6 +292,28 @@ def sidecar(f):
     return meta
 
 
+def tiktok_only(c):
+    """True when a rendered clip is deliberately excluded from YouTube.
+
+    Casual music moments are tagged both in their log row and with a tiny sidecar.
+    The sidecar is authoritative: a render log is append-only, while a review repair
+    can happen after the original row was written.
+    """
+    f = c.get("file") or ""
+    return bool(c.get("tiktok_only")) or bool(f and os.path.exists(os.path.splitext(f)[0] + ".tiktok_only"))
+
+
+def awaiting_lane_routing(c):
+    """A casual render is invisible to publishers until music/platform routing is durable.
+
+    vod.py writes its row before the casual lane can scan the final audio.  Holding
+    that tiny handoff in the shared queue also makes an interrupted casual worker
+    safe: its restart recovery completes the row before any platform can see it.
+    """
+    f = c.get("file") or ""
+    return "/output/casual/" in f and not c.get("casual_routed")
+
+
 def streamer_link(ch):
     """Full clickable link for clips rendered before .txt files had a LINK line (live.py logs yt:HANDLE for YouTube)."""
     if not ch or ch == "streamer":
@@ -548,6 +570,10 @@ def pending(a):
     except Exception:
         sched = {}
     for c in clips():
+        if awaiting_lane_routing(c):
+            continue
+        if tiktok_only(c):
+            continue  # music-cleared casual clips are intentionally TikTok-only
         if c["file"] in done:
             continue
         w = sched.get(c["file"])

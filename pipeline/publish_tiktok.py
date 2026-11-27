@@ -18,9 +18,9 @@ Two modes (config tiktok.mode):
          privacy SELF_ONLY (only you see it), so leave this off until the audit passes, then set tiktok.privacy
          to PUBLIC_TO_EVERYONE.
 
-What gets sent: same rule as Instagram — clips the YouTube account (--follow, default en) has already published
-PUBLIC, i.e. they passed approval / the 3-agent review gate. Newest first, max --max-age hours old, never twice,
-never a repost of a clip TikTok already has.
+What gets sent: clips the YouTube account (--follow, default en) has already published PUBLIC, plus review-approved
+TikTok-only casual clips. The latter are short music moments that must never go to YouTube. Newest first, max
+--max-age hours old, never twice, never a repost of a clip TikTok already has.
 Caption: CLIP.tiktok.txt from render_seam (CLIP.<lang>.tiktok.txt for a non-English --follow account) + up to 2 trend
 tags (the `tags` command, fresh for 3 days; else config tiktok.search_tags). Ad clips: the branded-content toggle is
 set (direct) or the reminder goes with the caption (draft).
@@ -288,6 +288,7 @@ def due(a):
         video = r.get("uploaded") or f
         if os.path.exists(video):
             rows.append({**r, "video": video})
+    rows += tiktok_only_rows(a, done, orig, now)
     import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
     rows.sort(key=lambda r: r["at"], reverse=True)
@@ -296,6 +297,37 @@ def due(a):
             r["prio"], r["why"] = priority(r)
         rows = [r for r in rows if r["prio"] >= a.min_priority]
         rows.sort(key=lambda r: (r["prio"], r["at"]), reverse=True)
+    return rows
+
+
+def tiktok_only_rows(a, done, orig, now=None):
+    """Review-approved casual clips that are intentionally excluded from YouTube.
+
+    ``review.py`` records the final 3-agent verdict in the shared review log.
+    That is the approval signal here; ``approved.txt`` is a YouTube queue and
+    deliberately does not contain these files.
+    """
+    import publish as P
+    now = time.time() if now is None else now
+    reviews = {r["file"]: r for r in P.read_jsonl(P.REVIEW_LOG) if r.get("file")}
+    rows = []
+    for c in P.clips():
+        f = c.get("file") or ""
+        if "/output/casual/" not in f or not P.tiktok_only(c) or not os.path.exists(f):
+            continue
+        prev = done.get(f) or done.get(orig.get(f))
+        if prev and not (prev.get("event") == "failed" and prev.get("retry")):
+            continue
+        rv = reviews.get(f) or {}
+        if not rv.get("passed"):
+            continue
+        at = float(rv.get("ts") or c.get("ready") or os.path.getmtime(f))
+        if a.max_age and now - at > a.max_age * 3600:
+            continue
+        if now - at < a.delay * 60:
+            continue
+        rows.append({**c, "file": f, "video": f, "at": at,
+                     "streamer": c.get("streamer") or P.streamer_of(c), "tiktok_only": True})
     return rows
 
 

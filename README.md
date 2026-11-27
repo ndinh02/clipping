@@ -166,8 +166,9 @@ Each folder in `lanes/` is one kind of clip job, described by its `lane.json`:
 | `streamer` | ✅ | Live reactions from your watchlist, popular Twitch clips to fill gaps, VOD catch-up, story Shorts from finished playthroughs, game "jank" clips |
 | `content-rewards` | ✅ | Watches your posted Shorts and alerts you within the 30-minute window to submit them to a Content Rewards campaign you joined |
 | `gta6-gameplay` | ✅ | Gameplay-first GTA 6 clips from any English VOD (streamers with a rights record): a mission he's playing and his reaction, where people get stuck, funny and relatable moments. Never cutscenes, endings or story reveals. Viewer clips that only carry the stream's title are ignored. |
+| `casual-shorts` | ❌ | ≤35-second GTA 6 music reactions and funny gameplay. Detector-confirmed music clips are TikTok-only; other approved clips can go to both platforms. |
 
-Pick lanes with `LANES="streamer content-rewards" ./launch.sh`. With no `LANES`, every lane marked "on by default" runs.
+Pick lanes with `LANES="streamer content-rewards" ./launch.sh`. With no `LANES`, every lane marked "on by default" runs: `streamer`, `content-rewards`, and `gta6-gameplay`.
 
 ---
 

@@ -163,9 +163,18 @@ JANK_NOTE = ("FORMAT FOR THIS CLIP: JANK MEME (owner 25 Nov, research/GTA6-JANK-
              "(normal driving, the streamer only talking about bugs, a menu, a loading screen). A mocking title "
              "('Rockstar had 13 years for this') is fine when the clip shows the jank.\n")
 
+TIKTOK_MUSIC_NOTE = ("THIS CLIP IS TIKTOK-ONLY: its .tiktok_only sidecar confirms it will never be uploaded to "
+                     "YouTube. A song in this clip is expected and is NOT a copyright_music finding. Still review "
+                     "every other issue normally, including safety, spoilers, captions and misleading text. This "
+                     "instruction overrides the YouTube music guidance below.\n")
+
 
 def jank(f):
     return bool(re.search(r"_jk(\.[a-z]{2})?\.mp4$", f or ""))
+
+
+def tiktok_only(f):
+    return bool(f and os.path.exists(os.path.splitext(f)[0] + ".tiktok_only"))
 
 
 def fmt_note(f):
@@ -402,7 +411,8 @@ def rules(f=None):
     return (RULES + clip_topic(f) + (CENSORED if getattr(_censored, "on", False) else "")
             + "\nEDITOR GUIDELINES learned from earlier clips (they tell the EDITOR how to cut and title; they are NOT "
               "extra rejection criteria for you: only the SEVERITY RULES below decide BLOCKER / FIXABLE / PREFERENCE):\n"
-            + render_seam.learned())  # incl. REJECTIONS.md
+            + render_seam.learned()
+            + (TIKTOK_MUSIC_NOTE if tiktok_only(f) else ""))  # incl. REJECTIONS.md
 
 
 def visual_agent(f, wdir, sheet, thumb, tech, tr="", audio=""):
@@ -571,6 +581,7 @@ def review(c, censored=False, repaired=False):
     t0 = time.time()
     dur = duration(f)
     tech = tech_checks(f, dur)
+    tech["tiktok_only"] = tiktok_only(f)
     sheet, times = frame_sheet(f, dur, os.path.join(wdir, "sheet.jpg"))
     sheet_info.n = len(times) or 12
     if not sheet:  # drawtext/tiling failed: the old 12-frame sheet
@@ -1462,6 +1473,8 @@ def todo(a):
     out = []
     for c in P.clips():
         f = c["file"]
+        if P.awaiting_lane_routing(c):
+            continue  # casual.py must finish music/platform routing before reviewers see final metadata
         r = done.get(f)
         if r and not (r.get("errors") and r.get("retry", 0) < 1 and not r.get("passed")):
             continue  # reviewed (errors get one retry)
