@@ -300,8 +300,11 @@ def moments(clips, buckets, c, vid=""):
         # 27 Nov: a searched mission named by any viewer clip of the moment -> its search_boost (Breakfast Run +15):
         # ratio +0.1 per point (~+1 score point each, vod.py), and it ranks ahead of equal-view moments
         ms = max((mission_of(y["title"]) for y in g["clips"]), key=lambda h: h.get("boost", 0) if h else -1, default={})
-        if not ms:   # 27 Nov: the OCR mission hunter (pipeline/missionscan.py) read the mission card on screen
-            ms = mission_at(vid, t)
+        # 27 Nov: the OCR mission hunter (pipeline/missionscan.py) read the mission card on screen. The card is the
+        # stronger evidence: it wins ties and any lower-boost title match (same rule as vodstory.search_boost)
+        card = mission_at(vid, t)
+        if card and (not ms or card.get("boost", 0) >= ms.get("boost", 0)):
+            ms = card
         boost = (ms or {}).get("boost", 0)
         m = {"t": round(t, 1), "type": "game", "bucket": buckets[top["id"]], "lane": LANE,
              # vod.py's score = chat points (from these) + audio. ratio 1.5 -> 0 pts, 6 -> 45 (top clip of the VOD)

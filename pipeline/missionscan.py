@@ -31,7 +31,6 @@ CATEGORY = "Grand Theft Auto VI"
 STORIES = os.path.join(ROOT, "output", "vod", "stories")
 FARM = os.path.join(STORIES, "farm.json")
 OUT = os.path.join(STORIES, "missionscan.json")
-SAME_GAP = 600      # the same card again within 10 min = a retry / checkpoint, still one span
 OPEN_MAX = 40 * 60  # a start with no end card and no next card: assume the mission lasts at most this long
 MAX_FAILS = 2       # download failures per VOD before it is skipped (expired / sub-only VODs)
 
@@ -137,16 +136,14 @@ def _cache(vid):
 def spans(evs, read=None):
     """[(second, kind, name)] of one VOD -> [{mission, start, end, end_kind}].
     A start runs until MISSION PASSED/FAILED ('passed'), the next different card ('next'), the first chunk nobody
-    read ('unread': we don't know what happened there) or OPEN_MAX ('open'); the same card again within SAME_GAP
-    (retry, checkpoint) extends the span instead of opening a new one."""
+    read ('unread': we don't know what happened there) or OPEN_MAX ('open'). The same card repeated while the span
+    is open is one span; after an end card or another mission's card, the same card again (replay, retry after
+    MISSION FAILED) opens a NEW span from that card: the time between end and replay is not inside the mission."""
     out = []
     for t, kind, name in sorted(evs):
         cur = out[-1] if out and out[-1]["end_kind"] == "open" else None
         if kind == "start" and name:
             if cur and cur["mission"] == name:
-                continue
-            if out and out[-1]["mission"] == name and t - out[-1]["end"] <= SAME_GAP:
-                out[-1].update(end_kind="open")      # failed, then restarted: same span
                 continue
             if cur:
                 cur.update(end=int(t), end_kind="next")
