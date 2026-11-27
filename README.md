@@ -180,12 +180,15 @@ The channel's best Short got **98% of its views from YouTube search**: people ty
 | Search names | Mission, place and side-character names people type into YouTube. A clip grounded in one gets the name in its title and description. | `config/search_terms.json`, `pipeline/searchname.py` |
 | Mission cards | Reads the pink mission title card off the stream or VOD (OCR), so a clip knows which mission it's in. | `pipeline/missionwatch.py` |
 | Search boost | A moment that just missed the score line is still made if it's inside a searched mission: Breakfast Run +15; Hidden Charges, Island Dreams, Heist Planning, Pool Boy, Run Away With Me +10; a tail +5. Edit `search_boost` to change it. | `config/search_terms.json`, `pipeline/vod.py` |
-| Mission hunter | Finds Twitch viewer clips whose title names a mission. Feeds the farm and gameplay-lane ranking. Rare in practice (3 of 66K cached clips). | `pipeline/missionhunt.py` |
+| Mission hunter (titles) | Finds Twitch viewer clips whose title names a mission. Feeds the farm and gameplay-lane ranking. Rare in practice (3 of 66K cached clips). | `pipeline/missionhunt.py` |
+| Mission hunter (OCR) | Service `missionscan`: reads the farm's VODs for mission title cards *before* moments are picked. For each of a VOD's 12 best clip contexts it reads the context plus up to 25 min before it, stopping at the first card. That gives mission spans (card → MISSION PASSED, next card or 40 min). A farm context or gameplay moment inside a searched mission gets its search boost. About 70 s per 5 VOD minutes, niced, best contexts first. Shares its cache with mission cards. | `pipeline/missionscan.py`, `output/vod/stories/missionscan.json` |
 | Upload packaging | Description adds "gta 6 \<mission\> reaction". Hashtags add `#gtavi #gta6clips`. Keyword tags carry the search phrases. | `pipeline/publish.py` |
 | Thumbnail | For split-layout clips, the clip's own frame (face on top, game below), with a 1–3 word label naming the moment: the mission, a quoted shout ("NEON!"), or words from the checked title. | `pipeline/thumbs.py` |
 
 ```bash
 .venv/bin/python pipeline/missionhunt.py --generic      # which cached viewer clips name a mission
+.venv/bin/python pipeline/missionscan.py plan           # OCR hunter: which contexts still need their mission read
+.venv/bin/python pipeline/missionscan.py scan --chunks 12   # one pass (~14 min); `spans` = report from cache only
 .venv/bin/python pipeline/searchname.py "BREAKFAST RUN"  # what a piece of on-screen text grounds
 .venv/bin/python pipeline/thumbs.py CLIP.mp4 --force     # rebuild one cover (--label "..." to override)
 ```

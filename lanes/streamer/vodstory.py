@@ -740,15 +740,26 @@ def search_boost(g):
     """27 Nov (Studio): our top Short got 98% of its views from people searching the mission name. Viewers often title
     their Twitch clips with it: a context whose viewer clips name a mission (pipeline/missionhunt.py, the searchname
     rules: generic names like 'Pool Boy' don't count from text) gets that mission's search_boost.
-    Measured 27 Nov on 140 cached VODs: 3 of 66,242 viewer clips qualify, so this rarely fires.
-    -> (points, mission) or (0, '')."""
+    Measured 27 Nov on 140 cached VODs: 3 of 66,242 viewer clips qualify, so this rarely fires. The OCR mission
+    hunter (pipeline/missionscan.py, service missionscan) reads the mission title card on screen instead; a context
+    inside a span it found gets that mission's boost too. -> (points, mission) or (0, '')."""
+    best = (0, "")
     try:
         import missionhunt
         hits = missionhunt.hunt(g.get("clips", []))
-        best = max(hits, key=lambda r: r["boost"], default=None)
-        return (best["boost"], best["term"]) if best and best["boost"] else (0, "")
+        top = max(hits, key=lambda r: r["boost"], default=None)
+        if top and top["boost"]:
+            best = (top["boost"], top["term"])
     except Exception:
-        return 0, ""
+        pass
+    try:
+        import missionscan
+        pts, term = missionscan.boost_at((g.get("v") or {}).get("id"), g["lo"], g["hi"])
+        if pts > best[0]:
+            best = (pts, term)
+    except Exception:
+        pass
+    return best
 
 
 def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
