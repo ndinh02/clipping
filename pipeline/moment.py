@@ -24,17 +24,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SKIPPED = os.path.join(ROOT, "output", "youtube", "skipped.jsonl")
 MODEL = os.environ.get("MOMENT_MODEL", "haiku")
-def _min_score():
-    """Env MOMENT_MIN, else the post-mortem's output/live/tuning.json moment_min (5-8), else 6."""
-    if os.environ.get("MOMENT_MIN"):
-        return float(os.environ["MOMENT_MIN"])
-    try:
-        return float(json.load(open(os.path.join(ROOT, "output", "live", "tuning.json"))).get("moment_min", 5))
-    except Exception:
-        return 5.0  # fix 2 (19 Nov): bar 7 let 2 of 145 moments through
-
-
-MIN_SCORE = _min_score()
 SKIP_EXIT = 3  # render_seam exit code for "understood, not worth a clip" (live/overflow/vod log it as a skip)
 
 FUNNY = (
@@ -116,11 +105,10 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
             "plus his words or chat clearly confirm it, count it as visible.\n" if sheet else
             "(no frames available: judge from transcript and chat only, and say visible=false unless the beat is said plainly)\n")
     prompt = (
-        "You are the senior editor of a livestream Shorts channel (any game, Just Chatting, IRL). Our last 56 clips were 55x rejected because we clipped "
-        "whatever chat spammed, without understanding the moment, and wrote titles about things that never happened. "
-        "Your job: UNDERSTAND this moment like a human before we spend anything on it. Be honest both ways: posting "
-        "trash hurts, but yesterday this gate skipped 143 of 145 moments and we posted 3 clips all day, so skipping a "
-        "real moment hurts just as much. Reviewers check the rendered clip after you.\n\n"
+        "You are the senior editor of a livestream Shorts channel (any game, Just Chatting, IRL). "
+        "Your job: UNDERSTAND this moment like a human before we spend anything on it, and judge it strictly on the "
+        "rubric below: posting trash hurts, and skipping a real moment hurts just as much. Reviewers check the "
+        "rendered clip after you.\n\n"
         + (f"Stream category: {category}.\n" if category else "") +
         f"Streamer: {streamer or '?'}. Window: 0-{length:.0f}s. The loudest beat is ~{moment:.0f}s, chat spiked at "
         f"{spike if spike is not None else moment:.0f}s (chat reacts 2-15 s late).\n"
@@ -206,7 +194,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
 SUBSCORES = ("payoff_pts", "stakes", "legible", "surprise")
 KINDS = ("crash_fail", "stunt", "weird_world", "rage", "scare", "roast_take", "story", "first_time", "action",
          "cutscene", "talk", "idle")
-CUTSCENE_CAP = 6.0  # 0-10 scale; still renders (hard_min 4), but ranks below real gameplay beats.
+CUTSCENE_CAP = 6.0  # 0-10 scale; still renders at hard_min 6 (config), but ranks below real gameplay beats.
 # 25 Nov compliance audit: the cap is ranking only. A cutscene beat he did not cause is also a MANUAL HOLD: the
 # decision record's gate.cutscene makes review.py hold it and every publisher refuse it until the owner clears it
 # (rights.py content_holds / clear). Rockstar targets isolated cutscenes, plot dialogue and endings (RULES.md §6).

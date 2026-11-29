@@ -392,7 +392,7 @@ def with_cover(video):
         return out
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-t", "1", "-i", thumb, "-filter_complex",
            "[1:v]scale=1080:1920,format=yuv420p[c];[0:v][c]overlay=enable='lt(n,1)'[v]", "-map", "[v]", "-map", "0:a?",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy",
+           "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy",
            "-movflags", "+faststart", out]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):

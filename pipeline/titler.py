@@ -271,7 +271,8 @@ def fallback_title(name, big, category=""):
     # name first, no '- Name' tail, no 'had him' (titlestyle.py, 24 Nov); the emoji rotates so fallbacks don't repeat
     import zlib
     e = ["😭", "💀", "🥀", "😳"][zlib.crc32(name.encode()) % 4]
-    return f"{name} Was Left Speechless in {lb} {e}" if lb else f"{name} Was Left Speechless {e}"
+    # 29 Nov: not 'Was Left Speechless' (reviewers fail it whenever the streamer is talking); this one is always true
+    return f"{name} Couldn't Believe This in {lb} {e}" if lb else f"{name} Couldn't Believe This {e}"
 
 
 def facts_block(name, category, source, dur, words):

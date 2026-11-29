@@ -304,17 +304,15 @@ def main():
             rec["file"] = keep
         else:
             cam = cam or find_cam(src, near=facecam.home(streamer))  # 24 Nov: owner cam over a co-streamer PIP
-            if not cam:
-                w, h = map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                                "stream=width,height", "-of", "csv=p=0", src],
-                                               capture_output=True, text=True).stdout.strip().split(","))
-                cam = (w // 4, h // 4, w // 2, h // 2)
+            # no facecam found: render gameplay-only (--cam none), never a centre gameplay crop posing as the face.
+            # cam stays None so the next event tries find_cam again.
+            cam_arg = ",".join(map(str, cam)) if cam else "none"
             cj = os.path.join(work, f"{tag}_chat.json")
             json.dump([[mm[0] - t0, mm[2], mm[3], mm[1]] for mm in OfflineChat(msgs).window_full(t0 - 30, ev["t"] + POST)],
                       open(cj, "w"))
             out = os.path.join(work, f"{tag}_s{sc['score']:02d}{a.suffix}.mp4")
             log(f"[{tag}] score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → rendering")
-            r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)),
+            r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", cam_arg,
                                 "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
                                 "--trigger", json.dumps({"t_vod": ev["t"], "vod": a.url, "source": "vod", "type": ev.get("type"),
                                                          "score": sc.get("score"), "z": ev.get("z"),

@@ -29,7 +29,7 @@ State: output/youtube/review.jsonl. Work files: output/review/<clip>/.
 Models: env REVIEW_VISUAL_MODEL (default sonnet, needs images -> Claude CLI), text + sense via llm.py
 (z.ai GLM first, Claude Haiku backup). Set REVIEW_ALL_CLAUDE=1 to run text + sense on Claude Sonnet too.
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, time, threading
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time, threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -313,11 +313,19 @@ def claude(prompt, model, cwd, timeout=240):
     return llm.claude_lean(prompt, model, cwd=cwd, timeout=timeout)  # lean claude -p (~8x cheaper, 18 Nov)
 
 
+def _parses(o):
+    """llm.ask ok-check: a malformed / truncated reply makes llm.ask retry or fall back instead of becoming a FAIL."""
+    try:
+        parse(o)
+        return True
+    except ValueError:
+        return False
+
+
 def ask_text(prompt, cwd):
     if os.environ.get("REVIEW_ALL_CLAUDE"):
         return claude(prompt, "sonnet", cwd), "claude-sonnet"
-    ok = lambda o: bool(re.search(r"\{.*\"verdict\".*\}", o or "", re.S))
-    return llm.ask(prompt, timeout=180, ok=ok)
+    return llm.ask(prompt, timeout=180, ok=_parses)
 
 
 RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestreams of any kind: games, Just "
@@ -748,6 +756,9 @@ def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
                policy={k: d[k] for k in ("reason", "score", "votes", "reviewers", "counts", "fixes", "split",
                                           "policy_approved")},
                findings=d["findings"])
+    sc = _SECOND.pop(f, None) if rec.get("repaired") else None
+    if sc is not None:  # second_chance's re-review: one log row carrying before/after (no duplicate verdict row)
+        rec["second_chance"] = {**sc, "after": d["votes"], "after_disposition": disp}
     save(rec)
     v = rec["verdicts"]
     line = " ".join(f"{k}:{v[k]['verdict']}" for k in ("visual", "text", "sense") if k in v)
@@ -962,6 +973,27 @@ def quoted_words(rec):
     return {w for w in out if w and w not in render_seam.STOP}
 
 
+_SECOND = {}  # file -> second_chance "before" info, attached by apply_policy to the re-review's single log row
+
+
+def _fingerprint(f):
+    """(mp4 mtime+size, title .txt hash, thumb mtime, language variants): equal before and after a repair = nothing
+    changed. Thumb + variants count too: a thumbnail fix only re-renders the cover, drop_langs only deletes variants."""
+    base = os.path.splitext(f)[0]
+
+    def mt(p, size=False):
+        try:
+            st = os.stat(p)
+            return (st.st_mtime, st.st_size) if size else st.st_mtime
+        except OSError:
+            return None
+    try:
+        h = hashlib.sha1(open(base + ".txt", "rb").read()).hexdigest()
+    except OSError:
+        h = None
+    return mt(f, True), h, mt(base + ".thumb.jpg"), tuple(sorted(glob.glob(glob.escape(base) + ".*.mp4")))
+
+
 def second_chance(c, rec, tr):
     f = c["file"]
     if kept(f):  # owner cancelled: no second-try audit, the owner fixes title/description by hand
@@ -976,6 +1008,7 @@ def second_chance(c, rec, tr):
     save({**rec, "ts": time.time(), "second_chance_pending": before["fixes"]})  # panel: amber, not a delete countdown
     log(f"   ♻️ second chance ({rec['votes']}/3): {', '.join(before['fixes'])}")
     base = os.path.splitext(f)[0]
+    fp0 = _fingerprint(f)
     try:
         done = rerender_fixes(f, rec, fixes)
         if "fallback window" in done:
@@ -990,9 +1023,14 @@ def second_chance(c, rec, tr):
     except Exception as e:
         log(f"   ♻️ second chance failed ({e})")
         return settle(c, {**rec, "second_chance": {**before, "error": str(e)[:200]}}, f"repair failed: {str(e)[:120]}")
-    new = review(c, repaired=True)
-    new = {**new, "second_chance": {**before, "after": new["votes"], "after_disposition": new.get("disposition")}}
-    save(new)
+    if _fingerprint(f) == fp0:  # e.g. recam kept the same box and never re-rendered: a re-review would be a no-op
+        log("   ♻️ second chance: repair produced no change, no re-review")
+        return settle(c, {**rec, "second_chance": {**before, "error": "no change"}}, "repair produced no change")
+    _SECOND[f] = before
+    try:
+        new = review(c, repaired=True)  # apply_policy saves the one row, with second_chance attached
+    finally:
+        _SECOND.pop(f, None)
     log(f"   ♻️ second chance result: {before['votes']}/3 → {new['votes']}/3 → {new.get('disposition', '?').upper()}")
     return new
 

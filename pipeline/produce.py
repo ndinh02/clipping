@@ -73,6 +73,9 @@ def index():
     """All moments, built from the viewer-clip files (rebuilt when any file changes)."""
     files = _sources()
     sig = tuple((p, os.path.getmtime(p)) for p in files)
+    msp = os.path.join(STORIES, "missionscan.json")
+    if os.path.exists(msp):  # new OCR mission spans show up in Produce search right away
+        sig += ((msp, os.path.getmtime(msp)),)
     if _IDX["sig"] == sig:
         return _IDX
     by_vod, vods = {}, {}
@@ -121,7 +124,20 @@ def index():
     return _IDX
 
 
-def rights_ok(streamer, cache={}):
+_RIGHTS = {"key": None, "map": {}}
+
+
+def rights_ok(streamer):
+    """(ok, reason) for YouTube. Cached per streamer, but the cache resets when config/rights.json changes (or the
+    day turns, records expire), so edits take effect without restarting panel.py."""
+    try:
+        import rights
+        key = (os.path.getmtime(rights.CONFIG), time.strftime("%Y-%m-%d"))
+    except Exception:
+        key = None
+    if key is None or _RIGHTS["key"] != key:
+        _RIGHTS.update(key=key, map={})
+    cache = _RIGHTS["map"]
     if streamer not in cache:
         try:
             import rights
