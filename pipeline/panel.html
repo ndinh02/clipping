@@ -754,6 +754,27 @@ table.t tbody tr:hover td{background:var(--surface-2)}
 .funnel{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
 .funnel div{flex:1;min-width:90px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 .funnel b{display:block;font-size:17px;font-family:var(--font-display)}
+.pr-stages{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.pr-stages div{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}
+.pr-stages b{display:block;font-size:12.5px;color:var(--ink);margin-bottom:2px}
+.pr-stages span{color:var(--muted)}
+@media (max-width:900px){.pr-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pr-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pr-form #pr-q{flex:1;min-width:220px}
+.pr-sugg{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.pr-sugg button{padding:3px 9px;font-size:12px;border-radius:99px}
+.pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pr-card{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.pr-card .img{aspect-ratio:16/9;background:#000 center/cover no-repeat;position:relative}
+.pr-card .img span{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.75);font:11px var(--font-mono);padding:1px 6px;border-radius:4px}
+.pr-card .b{padding:10px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.pr-card .t{font-weight:600;font-size:13.5px}
+.pr-card .alt{font-size:11.5px;color:var(--subtle)}
+.pr-card .acts{display:flex;gap:6px;padding:0 12px 12px}
+.job{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
+.job:first-child{border-top:0}
+.job .st{font-weight:600}
+.job .stg{color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -810,10 +831,40 @@ table.t tbody tr:hover td{background:var(--surface-2)}
   </section>
 
   <section id="v-requests" class="hidden">
-    <div class="panel soon">
-      <h2>Search &amp; Produce: coming in phase 3</h2>
-      <div class="muted">Search recent VODs and stream buffers by mission, topic or streamer, and queue a real cut that lands
-      in Review after the 3 reviewers and the rights check. Watcher comment requests join it in phase 4.</div>
+    <div class="panel" style="margin-bottom:14px">
+      <div class="sec-head" style="margin-top:0">
+        <h2>On-demand pipeline</h2>
+        <span class="mono muted" id="pr-worker" style="font-size:12px"></span>
+      </div>
+      <div class="pr-stages">
+        <div><b>1 · Find</b><span>Viewer clips + mission cards from known VODs</span></div>
+        <div><b>2 · Cut</b><span>vod.py downloads only those minutes</span></div>
+        <div><b>3 · Context gate</b><span>moment.py: is there a setup and a payoff?</span></div>
+        <div><b>4 · Render</b><span>render_seam.py: facecam, captions, title, cover</span></div>
+        <div><b>5 · 3 reviewers</b><span>review.py: visual, text, sense</span></div>
+        <div><b>6 · Rights + you</b><span>rights gate, then Review tab</span></div>
+      </div>
+      <div id="pr-jobs" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-head" style="margin-top:0"><h2>Search moments</h2><span class="mono muted" id="pr-meta" style="font-size:12px"></span></div>
+      <form id="pr-form" class="pr-form">
+        <input type="text" id="pr-q" placeholder="What happened? e.g. crash, heist, breakfast run, cops…" autocomplete="off">
+        <select id="pr-streamer" aria-label="Streamer" style="width:auto"><option value="">All streamers</option></select>
+        <div class="seg" id="pr-source">
+          <button type="button" data-src="all" class="active">All</button>
+          <button type="button" data-src="viewer">Viewer clips</button>
+          <button type="button" data-src="mission">Mission cards</button>
+        </div>
+        <button type="submit" class="primary">Search</button>
+      </form>
+      <div class="pr-sugg" id="pr-sugg"></div>
+      <label class="muted" style="font-size:12px;display:inline-flex;gap:6px;align-items:center;margin-top:6px">
+        <input type="checkbox" id="pr-all" style="width:auto"> Show streamers without a rights record (they can't be produced)</label>
+      <label class="muted" style="font-size:12px;display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px">
+        <input type="checkbox" id="pr-anygame" style="width:auto"> Any game (default: GTA 6 only)</label>
+      <div class="pr-grid" id="pr-results" style="margin-top:12px"></div>
     </div>
   </section>
 
@@ -941,6 +992,7 @@ function setView(v){
   ["review","requests","insights","channels"].forEach(k => $("#v-" + k).classList.toggle("hidden", k !== v));
   if (v === "channels") renderChannels();
   if (v === "insights") loadInsights(false);
+  if (v === "requests") loadProduce();
 }
 $$(".topnav button").forEach(b => b.onclick = () => setView(b.dataset.view));
 
@@ -1604,6 +1656,105 @@ function renderCost(){
     <div class="src">From analytics.py (${when(Date.parse(c.generated) / 1000)}). "Building/chat" is the Claude Code sessions that built the pipeline; "running" is what the pipeline itself spends.</div>
   </div>`;
 }
+
+
+/* ---------------- Produce (phase 3: search viewer clips + mission cards, render on demand) ---------------- */
+let PR = { src: "all", q: "", streamer: "", res: null, jobs: [], worker: false };
+
+async function loadProduce(){
+  await Promise.all([prSearch(), prJobs()]);
+}
+
+async function prSearch(){
+  const p = new URLSearchParams({ q: PR.q, streamer: PR.streamer, source: PR.src });
+  if ($("#pr-all").checked) p.set("all", "1");
+  if ($("#pr-anygame").checked) p.set("anygame", "1");
+  $("#pr-results").innerHTML = `<div class="empty" style="grid-column:1/-1">Searching…</div>`;
+  const d = await fetch("/api/produce/search?" + p).then(r => r.json()).catch(e => ({ error: String(e) }));
+  if (d.error) { $("#pr-results").innerHTML = `<div class="empty bad-txt" style="grid-column:1/-1">${esc(d.error)}</div>`; return; }
+  PR.res = d;
+  $("#pr-meta").textContent = `${fmtN(d.indexed)} moments in ${d.vods} VODs`;
+  const sel = $("#pr-streamer");
+  if (sel.options.length <= 1) sel.innerHTML = `<option value="">All streamers</option>` + d.streamers
+    .map(s => `<option value="${esc(s.name)}">${esc(disp(s.name))}${s.rights ? "" : " (no rights)"}</option>`).join("");
+  $("#pr-sugg").innerHTML = `<span class="muted" style="font-size:12px;align-self:center">Missions seen on screen:</span>` +
+    d.suggestions.map(x => `<button type="button" data-s="${esc(x)}">${esc(x)}</button>`).join("");
+  $$("#pr-sugg button").forEach(b => b.onclick = () => { $("#pr-q").value = PR.q = b.dataset.s; prSearch(); });
+  renderResults();
+}
+
+function renderResults(){
+  const rows = PR.res?.results || [];
+  if (!rows.length) {
+    $("#pr-results").innerHTML = `<div class="empty" style="grid-column:1/-1">No moments match${PR.q ? ` "${esc(PR.q)}"` : ""}. Try fewer words, another streamer, or "Mission cards".</div>`;
+    return;
+  }
+  const queued = new Set(PR.jobs.filter(j => ["queued", "running"].includes(j.status)).map(j => j.vod + "|" + Math.round(j.t / 60)));
+  $("#pr-results").innerHTML = rows.map((r, i) => {
+    const q = queued.has(r.vod + "|" + Math.round(r.t / 60));
+    const made = r.made ? { ok: "already rendered", low: "tried: score too low", gate: "tried: context gate said no", failed: "tried: render failed" }[r.made] || "tried: " + r.made : "";
+    return `<div class="pr-card">
+      <div class="img" style="${r.thumb ? `background-image:url('${esc(r.thumb)}')` : ""}"><span>${esc(r.at)}</span></div>
+      <div class="b">
+        <div class="t">${esc(r.title || "(untitled clip)")}</div>
+        ${r.titles?.length > 1 ? `<div class="alt">also: ${r.titles.slice(1, 4).map(esc).join(" · ")}</div>` : ""}
+        <div class="muted" style="font-size:12px">${esc(disp(r.streamer))} · ${r.kind === "mission" ? "mission card (OCR)" : `${fmtN(r.views)} views · ${r.n_clips} viewer clip${r.n_clips > 1 ? "s" : ""}`}${r.created ? " · " + new Date(r.created).toLocaleDateString([], { month: "short", day: "numeric" }) : ""}</div>
+        ${made ? `<div class="warn-txt" style="font-size:12px">${esc(made)}</div>` : ""}
+        ${!r.rights_ok ? `<div class="bad-txt" style="font-size:12px">${esc(r.rights)}</div>` : ""}
+        ${r.nsfw ? `<div class="bad-txt" style="font-size:12px">Title looks NSFW: the reviewers will likely reject it</div>` : ""}
+      </div>
+      <div class="acts">
+        <button type="button" class="primary" data-i="${i}" ${!r.rights_ok || q ? "disabled" : ""}>${q ? "Queued" : made ? "Produce again" : "Produce"}</button>
+        ${r.clip_url ? `<a href="${esc(r.clip_url)}" target="_blank" rel="noopener"><button type="button">Viewer clip ↗</button></a>` : ""}
+        <a href="${esc(r.vod_url)}?t=${esc(r.at)}" target="_blank" rel="noopener"><button type="button">VOD ↗</button></a>
+      </div>
+    </div>`;
+  }).join("");
+  $$("#pr-results button[data-i]").forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.i];
+    b.disabled = true; b.textContent = "Queuing…";
+    const res = await postJson("/api/produce/submit", { vod: r.vod, t: r.t, streamer: r.streamer, title: r.title });
+    if (res) toast("Queued: it shows up in Review once rendered and reviewed (a few minutes)");
+    await prJobs(); renderResults();
+  });
+}
+
+async function prJobs(){
+  const d = await fetch("/api/produce/jobs").then(r => r.json()).catch(() => null);
+  if (!d) return;
+  PR.jobs = d.jobs; PR.worker = d.worker;
+  const active = d.jobs.filter(j => ["queued", "running"].includes(j.status)).length;
+  $("#nav-requests").textContent = active ? `Produce (${active})` : "Produce";
+  $("#pr-worker").textContent = d.worker ? "worker running" : active ? "worker starting…" : "idle";
+  const col = { queued: "muted", running: "acc-txt", done: "ok-txt", failed: "bad-txt", cancelled: "subtle" };
+  const clip = f => S?.clips?.find(c => c.file === f);
+  $("#pr-jobs").innerHTML = d.jobs.length ? d.jobs.slice(0, 8).map(j => {
+    const last = (j.stages || []).slice(-1)[0];
+    const c = j.file && clip(j.file);
+    const rv = c ? statusMeta(stateOf(c)).label + (c.review?.status === "pending" ? " · AI review running" : "") : "";
+    return `<div class="job">
+      <div><div class="st ${col[j.status] || ""}">${esc(j.status)}</div><div class="subtle mono" style="font-size:11px">${ago(j.created)} ago</div></div>
+      <div><div>${esc(disp(j.streamer))} · ${esc(j.at)} · ${esc(j.title || "")}</div>
+        <div class="stg">${esc(j.error || last?.text || "")}${rv ? " · " + esc(rv) : ""}</div></div>
+      <div>${j.status === "queued" ? `<button type="button" data-cancel="${esc(j.id)}">Cancel</button>`
+        : j.file ? `<button type="button" data-open="${esc(j.file)}">Open in Review</button>` : ""}</div>
+    </div>`;
+  }).join("") : `<div class="muted" style="font-size:12.5px">No jobs yet: search below and press Produce.</div>`;
+  $$("#pr-jobs [data-cancel]").forEach(b => b.onclick = async () => { await postJson("/api/produce/cancel", { id: b.dataset.cancel }); prJobs(); });
+  $$("#pr-jobs [data-open]").forEach(b => b.onclick = () => {
+    selFile = b.dataset.open; filter = "all"; streamerFilter = "all"; searchQuery = ""; $("#clip-search").value = "";
+    setView("review"); renderFilterTabs(); renderQueueGrid(true); renderInspector(true);
+  });
+}
+
+$("#pr-form").onsubmit = e => { e.preventDefault(); PR.q = $("#pr-q").value.trim(); prSearch(); };
+$("#pr-streamer").onchange = e => { PR.streamer = e.target.value; prSearch(); };
+$("#pr-all").onchange = () => prSearch();
+$("#pr-anygame").onchange = () => prSearch();
+$$("#pr-source button").forEach(b => b.onclick = () => {
+  PR.src = b.dataset.src; $$("#pr-source button").forEach(x => x.classList.toggle("active", x === b)); prSearch();
+});
+setInterval(() => { if (view === "requests" || PR.jobs.some(j => ["queued", "running"].includes(j.status))) prJobs(); }, 5000);
 
 /* ---------------- Channels (read-only until phase 5) ---------------- */
 function renderChannels(){

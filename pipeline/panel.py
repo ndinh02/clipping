@@ -566,6 +566,18 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/insights":   # 29 Nov phase 2: Insights tab (perf stats + Studio export + cost)
                 import insights
                 return self.send(200, insights.build(analytics_data(), tuple(PANEL_ACCOUNTS)))
+            if u.path == "/api/produce/search":   # 29 Nov phase 3: moments from viewer clips + mission cards
+                import produce
+                rows = produce.search(q.get("q", [""])[0], q.get("streamer", [""])[0], q.get("source", ["all"])[0],
+                                      limit=60, include_unrighted=bool(q.get("all")), any_game=bool(q.get("anygame")))
+                idx = produce.index()
+                streamers = sorted({v["streamer"] for v in idx["vods"].values() if v["streamer"]})
+                return self.send(200, {"results": rows, "indexed": len(idx["moments"]), "vods": len(idx["vods"]),
+                                       "streamers": [{"name": n, "rights": produce.rights_ok(n)[0]} for n in streamers],
+                                       "suggestions": produce.suggestions()})
+            if u.path == "/api/produce/jobs":
+                import produce
+                return self.send(200, {"jobs": produce.jobs()[-40:][::-1], "worker": produce.worker_running()})
             if u.path == "/api/analytics.csv":
                 d = analytics_data()
                 t = q.get("t", ["clips"])[0]
@@ -672,6 +684,17 @@ class H(BaseHTTPRequestHandler):
                     subprocess.Popen(["/bin/sh", "-c", f'"{py}" pipeline/perf.py collect && "{py}" pipeline/perf.py analyze'],
                                      cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
                 return self.send(200, {"ok": True, "started": not busy})
+            elif path == "/api/produce/submit":
+                import produce
+                try:
+                    job = produce.submit(str(body.get("vod", "")), body.get("t"), str(body.get("streamer", "")),
+                                         str(body.get("title") or ""))
+                except (ValueError, TypeError) as ex:
+                    return self.send(400, {"error": str(ex)})
+                return self.send(200, {"ok": True, "job": job})
+            elif path == "/api/produce/cancel":
+                import produce
+                return self.send(200, {"ok": produce.cancel(str(body.get("id", "")))})
             elif path == "/api/reminder/done" and body.get("text"):
                 import clipcfg
                 clipcfg.reminder_done(str(body["text"]))
@@ -701,6 +724,13 @@ def main():
             with open(kf, "w") as fh:
                 fh.write(KEY)
     threading.Thread(target=analytics_loop, daemon=True).start()
+    try:   # a produce job left "running" by a worker that died goes back to the queue (once)
+        import produce
+        produce.recover()
+        if any(j["status"] == "queued" for j in produce.jobs()):
+            produce.start_worker()
+    except Exception as ex:
+        print("produce recover failed:", ex, flush=True)
     srv = ThreadingHTTPServer((host, a.port), H)
     print(f"clip panel → http://localhost:{a.port}" + (f"/?k={KEY}" if KEY else ""), flush=True)
     if a.lan:
