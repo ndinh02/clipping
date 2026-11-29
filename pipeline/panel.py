@@ -50,7 +50,16 @@ def accounts():
 
 
 # same defaults as `publish_ig.py watch` (launch.sh runs it without flags)
-IG_ARGS = argparse.Namespace(follow="en", gap=20, daily_max=20, max_age=12, delay=0, max_secs=42)
+def ig_args():
+    """Same settings `publish_ig.py watch` starts with (config instagram.* + its flag defaults). 29 Nov: the old
+    hard-coded copy (20/day, 20 min, no pick) made the panel show the wrong cap and 0 waiting."""
+    try:
+        c = IG.ig_cfg()
+    except Exception:
+        c = {}
+    return argparse.Namespace(follow="en", gap=float(c.get("gap_min", 180)), daily_max=int(c.get("daily_max", 6)),
+                              pick=c.get("pick", "best"), min_priority=float(c.get("min_priority", 0)), max_age=12,
+                              delay=0, max_secs=42, overflow=True, overflow_age=36, every=60, dry_run=True)
 
 
 def ig_state():
@@ -61,6 +70,7 @@ def ig_state():
         user = json.load(open(IG.SECRET)).get("username", "")  # only the handle; the token never leaves the file
     except (OSError, ValueError):
         user = ""
+    IG_ARGS = ig_args()
     done, yt = IG.ig_posted(), IG.yt_posted(IG_ARGS.follow)
     try:
         due = [r["file"] for r in IG.due(IG_ARGS)]
@@ -198,7 +208,7 @@ def platform_caps():
         ig, tt = clipcfg.get("instagram") or {}, clipcfg.get("tiktok") or {}
     except Exception:
         ig, tt = {}, {}
-    return {"youtube": 180.0, "instagram": float(ig.get("max_secs") or IG_ARGS.max_secs),
+    return {"youtube": 180.0, "instagram": float(ig.get("max_secs") or 42),
             "tiktok": float(tt.get("max_secs") or 35)}
 
 
@@ -570,7 +580,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, analytics_data(0 if q.get("fresh") else 20))
             if u.path == "/api/insights":   # 29 Nov phase 2: Insights tab (perf stats + Studio export + cost)
                 import insights
-                return self.send(200, insights.build(analytics_data(), tuple(PANEL_ACCOUNTS)))
+                import audience
+                threading.Thread(target=audience.refresh_if_stale, daemon=True).start()   # twice a day, if signed in
+                # cost comes from the analytics cache (analytics_loop keeps it warm); never wait ~30 s for a rebuild
+                return self.send(200, insights.build(_AN["d"], tuple(PANEL_ACCOUNTS)))
             if u.path == "/api/produce/search":   # 29 Nov phase 3: moments from viewer clips + mission cards
                 import produce
                 rows = produce.search(q.get("q", [""])[0], q.get("streamer", [""])[0], q.get("source", ["all"])[0],
@@ -590,6 +603,9 @@ class H(BaseHTTPRequestHandler):
                 rows = sorted(d["comments"].values(), key=lambda c: c.get("published") or "", reverse=True)
                 return self.send(200, {"comments": rows[:200], "synced": d.get("synced"), "errors": d.get("errors") or {},
                                        "demands": len(comments.demands())})
+            if u.path == "/api/channels":   # 29 Nov phase 5: editable posting settings
+                import channelcfg
+                return self.send(200, channelcfg.read_all())
             if u.path == "/api/analytics.csv":
                 d = analytics_data()
                 t = q.get("t", ["clips"])[0]
@@ -724,6 +740,25 @@ class H(BaseHTTPRequestHandler):
                 except (KeyError, ValueError, RuntimeError) as ex:
                     return self.send(400, {"error": str(ex).strip("'")})
                 return self.send(200, {"ok": True, "comment": rec})
+            elif path == "/api/channels/save":
+                import channelcfg
+                plat = body.get("platform")
+                try:
+                    if plat == "youtube":
+                        n = channelcfg.save_youtube(str(body.get("name", "")), body.get("gap"), body.get("cap"))
+                        return self.send(200, {"ok": True, "windows": n, "live": True})
+                    if plat in channelcfg.LIMITS and isinstance(body.get("values"), dict):
+                        changed = channelcfg.save_platform(plat, body["values"])
+                        return self.send(200, {"ok": True, "changed": changed, "live": False})
+                except (ValueError, KeyError) as ex:
+                    return self.send(400, {"error": str(ex).strip("'")})
+                return self.send(400, {"error": "bad request"})
+            elif path == "/api/channels/restart":
+                import channelcfg
+                try:
+                    return self.send(200, {"ok": True, **channelcfg.restart(str(body.get("platform", "")))})
+                except ValueError as ex:
+                    return self.send(400, {"error": str(ex)})
             elif path == "/api/reminder/done" and body.get("text"):
                 import clipcfg
                 clipcfg.reminder_done(str(body["text"]))

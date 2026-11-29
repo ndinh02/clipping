@@ -224,7 +224,18 @@ def build(analytics=None, accounts=("en",)):
                     for l in rep.get("lessons") or []],
         "perf_at": rep.get("at"),
         "cost": cost(analytics),
+        "audience": _audience(),
     }
+
+
+def _audience():
+    """YouTube Analytics (audience.py): last 28 days, or how to connect it."""
+    try:
+        import audience
+        return {"connected": audience.connected(), "data": audience.load(),
+                "connect_cmd": ".venv/bin/python pipeline/audience.py auth"}
+    except Exception as ex:
+        return {"connected": False, "data": None, "error": str(ex)[:200]}
 
 
 if __name__ == "__main__":

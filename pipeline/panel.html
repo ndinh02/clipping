@@ -911,7 +911,7 @@ table.t tbody tr:hover td{background:var(--surface-2)}
 
   <section id="v-channels" class="hidden">
     <div class="toolbar-bar">
-      <div class="toolbar-left muted">Live posting limits and windows the publishers are using right now. Editing comes in phase 5.</div>
+      <div class="toolbar-left muted">Posting limits, saved where each publisher reads them. Changes are checked before they are written.</div>
     </div>
     <div class="acc-grid" id="channels"></div>
   </section>
@@ -1526,7 +1526,36 @@ function renderInsights(){
       <div class="bar-track"><div class="bar-fill" style="width:${(100 * val(r) / Math.max(...rows.map(val))).toFixed(1)}%"></div></div>
     </div>`).join("") : `<div class="muted">No data.</div>`;
 
-  const audience = st && ps.includes("youtube") ? `<div class="panel">
+  const AU = IN.audience || {}, A = AU.data;
+  const TRAFFIC = { SHORTS: "Shorts feed", YT_SEARCH: "YouTube search", RELATED_VIDEO: "Suggested videos", YT_CHANNEL: "Channel pages",
+    EXT_URL: "External", NO_LINK_OTHER: "Direct / unknown", SUBSCRIBER: "Subscriptions", YT_OTHER_PAGE: "Other YouTube",
+    PLAYLIST: "Playlists", NOTIFICATION: "Notifications", HASHTAGS: "Hashtags", END_SCREEN: "End screens", ADVERTISING: "Ads" };
+  const connectNote = AU.connected ? (A?.errors && Object.keys(A.errors).length ? `Some YouTube Analytics reports failed: ${esc(Object.values(A.errors)[0])}` : "")
+    : `Age and gender: run <span class="mono">${esc(AU.connect_cmd || "")}</span> once in the project folder (YouTube Analytics sign-in).`;
+  let audience = "";
+  if (ps.includes("youtube") && A) {
+    const ages = ["age13-17", "age18-24", "age25-34", "age35-44", "age45-54", "age55-64", "age65-"];
+    const ag = {}; (A.age_gender || []).forEach(r => { ag[r.ageGroup] = ag[r.ageGroup] || {}; ag[r.ageGroup][r.gender] = r.viewerPercentage; });
+    const male = (A.age_gender || []).filter(r => r.gender === "male").reduce((a, r) => a + r.viewerPercentage, 0);
+    const female = (A.age_gender || []).filter(r => r.gender === "female").reduce((a, r) => a + r.viewerPercentage, 0);
+    const ageRows = ages.filter(a => ag[a]).map(a => ({ name: a.replace("age", "").replace("-", "–").replace(/–$/, "+"),
+      v: Object.values(ag[a]).reduce((x, y) => x + y, 0), m: ag[a].male || 0, f: ag[a].female || 0 }));
+    const totC = (A.countries || []).reduce((a, r) => a + r.views, 0) || 1;
+    const totT = (A.traffic || []).reduce((a, r) => a + r.views, 0) || 1;
+    audience = `<div class="panel">
+      <div class="sec-head" style="margin-top:0"><h2>Audience</h2><span class="mono muted" style="font-size:11.5px">YouTube Analytics · ${esc(A.start)} → ${esc(A.end)}</span></div>
+      <div class="three-col">
+        <div><div class="muted" style="font-size:12px;margin-bottom:6px">Age (male ${pct(male)} · female ${pct(female)})</div>
+          ${bars(ageRows, r => r.v, r => r.name, r => `${pct(r.v)} · ♂ ${pct(r.m)} ♀ ${pct(r.f)}`)}</div>
+        <div><div class="muted" style="font-size:12px;margin-bottom:6px">Top countries</div>
+          ${bars((A.countries || []).slice(0, 8), r => r.views, r => r.country, r => `${fmtN(r.views)} · ${pct(100 * r.views / totC)}`)}</div>
+        <div><div class="muted" style="font-size:12px;margin-bottom:6px">Traffic sources</div>
+          ${bars((A.traffic || []).slice(0, 7), r => r.views, r => TRAFFIC[r.insightTrafficSourceType] || r.insightTrafficSourceType, r => `${fmtN(r.views)} · ${pct(100 * r.views / totT)}`)}</div>
+      </div>
+      ${connectNote ? `<div class="src">${connectNote}</div>` : ""}
+    </div>`;
+  } else if (st && ps.includes("youtube")) {
+    audience = `<div class="panel">
     <div class="sec-head" style="margin-top:0"><h2>Audience &amp; discovery</h2><span class="mono muted" style="font-size:11.5px">YouTube Studio export · ${esc(st.date)}</span></div>
     <div class="two-col">
       <div><div class="muted" style="font-size:12px;margin-bottom:6px">Top countries (lifetime)</div>
@@ -1534,12 +1563,15 @@ function renderInsights(){
       <div><div class="muted" style="font-size:12px;margin-bottom:6px">Traffic sources</div>
         ${bars(st.traffic.slice(0, 6), r => r.views, r => r.name, r => `${fmtN(r.views)}${r.pct != null ? " · " + pct(r.pct) : ""}${r.avd ? " · AVD " + r.avd : ""}`)}</div>
     </div>
-    <div class="src">Age and gender need the YouTube Analytics permission: that arrives with phase 5. Source: ${esc(st.source)}</div>
-  </div>` : "";
+    <div class="src">${connectNote || ""} Source: ${esc(st.source)}</div>
+  </div>`;
+  }
 
-  const search_terms = st && ps.includes("youtube") ? `<div class="panel">
-    <div class="sec-head" style="margin-top:0"><h2>Top search queries</h2><span class="mono muted" style="font-size:11.5px">Studio export · ${esc(st.date)}</span></div>
-    ${bars(st.search_terms.slice(0, 10), r => r.views, r => r.name, r => fmtN(r.views) + " views")}
+  const liveTerms = A?.search_terms?.length ? A.search_terms.map(r => ({ name: r.insightTrafficSourceDetail, views: r.views })) : null;
+  const termRows = liveTerms || st?.search_terms || [];
+  const search_terms = termRows.length && ps.includes("youtube") ? `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Top search queries</h2><span class="mono muted" style="font-size:11.5px">${liveTerms ? `YouTube Analytics · last 28 days` : `Studio export · ${esc(st.date)}`}</span></div>
+    ${bars(termRows.slice(0, 10), r => r.views, r => r.name, r => fmtN(r.views) + " views")}
   </div>` : "";
 
   const learn = (IN.alerts?.length || IN.lessons?.length) && inSub !== "instagram" ? `<div class="panel">
@@ -1554,7 +1586,7 @@ function renderInsights(){
   </div>` : "";
 
   $("#in-body").innerHTML = `<div class="in-stack">${kpis}<div class="two-col">${lines}${engBox}</div>
-    ${topTable(ps)}<div class="two-col">${search_terms}${audience}</div>${learn}</div>`;
+    ${topTable(ps)}${search_terms}${audience}${learn}</div>`;
 
   lineChart($("#ch-views"), IN.series, ps);
   engChart($("#ch-eng"), ps.filter(p => P[p]?.connected));
@@ -1881,35 +1913,87 @@ function renderDemandBanner(){
 
 /* ---------------- Channels (read-only until phase 5) ---------------- */
 function renderChannels(){
-  if (!S) return;
-  const cards = [];
-  for (const [name, a] of Object.entries(S.accounts || {})) {
-    cards.push(`<div class="acc-card">
-      <div class="acc-head"><div><div class="sub-title">YouTube ${esc(name.toUpperCase())}</div>
-        <div class="mono muted" style="font-size:12px">${esc(a.channel)} · ${esc(a.window || "")}</div></div>
-        <span class="${a.auto ? "ok-txt" : "warn-txt"}" style="font-weight:600;font-size:12px">${a.auto ? "AUTO" : "MANUAL"}</span></div>
-      <div class="acc-stat">
-        <div><span class="muted">Posted today</span><b>${a.used}/${a.cap}</b></div>
-        <div><span class="muted">Gap</span><b>${a.gap} min</b></div>
-        <div><span class="muted">Next slot</span><b>${a.next > 0 ? mins(a.next) : "now"}</b></div>
+  loadChannelCfg();
+}
+
+/* ---------------- Channels (phase 5: editable, validated, saved where the publishers read it) ---------------- */
+let CH = null;
+async function loadChannelCfg(){
+  const d = await fetch("/api/channels").then(r => r.json()).catch(() => null);
+  if (!d || d.error) { $("#channels").innerHTML = `<div class="empty bad-txt">Could not read settings${d?.error ? ": " + esc(d.error) : ""}</div>`; return; }
+  CH = d;
+  const busy = document.activeElement && $("#channels").contains(document.activeElement) && document.activeElement.matches("input");
+  if (!busy) drawChannels();
+}
+
+function numIn(name, val, lim){
+  return `<label>${esc(lim.label)}<input type="number" name="${name}" value="${val ?? ""}" min="${lim.min}" max="${lim.max}" step="1"></label>`;
+}
+
+function drawChannels(){
+  const d = CH, en = S?.accounts?.en, ig = S?.ig;
+  const yt = d.youtube;
+  const ytCard = `<div class="acc-card" style="grid-column:1/-1">
+    <div class="acc-head"><div><div class="sub-title">YouTube EN ${en ? `· <span class="mono muted" style="font-size:12px">${esc(en.channel)}</span>` : ""}</div>
+      <div class="muted" style="font-size:12px">Daily plan (Berlin time). Cap = uploads per YouTube quota day, counted from 09:00. Saved changes apply on the next loop, no restart.</div></div>
+      ${en ? `<span class="${en.auto ? "ok-txt" : "warn-txt"}" style="font-weight:600;font-size:12px">${en.auto ? "AUTO" : "MANUAL"} · ${en.used}/${en.cap} today${en.next > 0 ? " · next in " + mins(en.next) : ""}</span>` : ""}</div>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>Window</th><th>Time</th><th class="n">Gap (min)</th><th class="n">Cap</th><th></th></tr></thead>
+      <tbody>${yt.windows.map(w => `<tr data-yt="${esc(w.name)}">
+        <td>${esc(w.name)}${w.current ? ` <span class="pill ok-txt">now</span>` : ""}${w.mixed ? ` <span class="pill warn-txt" title="some days differ">mixed</span>` : ""}</td>
+        <td class="mono">${esc(w.from)}–${esc(w.to)}</td>
+        <td class="n"><input type="number" name="gap" value="${w.gap}" min="5" max="240" style="width:80px"></td>
+        <td class="n"><input type="number" name="cap" value="${w.cap}" min="0" max="50" style="width:70px"></td>
+        <td><button type="button" data-save-yt>Save</button></td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <div class="src">Applies to every remaining day of the plan (until ${esc(yt.until || "–")}). Sleep mode still enforces its own minimum gap and score.</div>
+  </div>`;
+
+  const platCard = (p, title, live) => {
+    const c = d[p], stale = c.running && c.started && c.started < d.cfg_mtime - 1;
+    return `<div class="acc-card" data-plat="${p}">
+      <div class="acc-head"><div><div class="sub-title">${title}</div><div class="muted" style="font-size:12px">${live}</div></div>
+        <span class="${c.running ? "ok-txt" : "bad-txt"}" style="font-weight:600;font-size:12px">${c.running ? "RUNNING" : "STOPPED"}</span></div>
+      <form class="acc-fields">
+        ${Object.entries(c.limits).filter(([, l]) => l.type === "int").map(([k, l]) => numIn(k, c.values[k], l)).join("")}
+      </form>
+      <div class="acc-checks">${Object.entries(c.limits).filter(([, l]) => l.type === "bool").map(([k, l]) =>
+        `<label><input type="checkbox" name="${k}" ${c.values[k] ? "checked" : ""}> ${esc(l.label)}</label>`).join("")}
+        ${p === "tiktok" ? `<span class="muted">mode <b>${esc(c.mode)}</b> · privacy <b>${esc(c.privacy || "–")}</b> (not editable here)</span>` : ""}</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="primary" data-save-plat>Save</button>
+        ${stale ? `<span class="warn-txt" style="font-size:12px">Running with older settings.</span><button type="button" data-restart>Restart publisher to apply</button>` : ""}
       </div>
-      <div class="muted" style="font-size:12px">Min score ${a.min_score ?? "–"} · streak ${esc((a.streak || []).join(" × "))}</div>
-    </div>`);
-  }
-  if (S.ig) {
-    const g = S.ig;
-    cards.push(`<div class="acc-card">
-      <div class="acc-head"><div><div class="sub-title">Instagram Reels</div>
-        <div class="mono muted" style="font-size:12px">@${esc(g.user)}</div></div>
-        <span class="${g.running ? "ok-txt" : "bad-txt"}" style="font-weight:600;font-size:12px">${g.running ? "RUNNING" : "STOPPED"}</span></div>
-      <div class="acc-stat">
-        <div><span class="muted">Last 24 h</span><b>${g.used}/${g.cap}</b></div>
-        <div><span class="muted">Waiting</span><b>${g.waiting}</b></div>
-        <div><span class="muted">Next slot</span><b>${g.next == null ? "cap hit" : g.next > 0 ? mins(g.next) : "now"}</b></div>
-      </div>
-    </div>`);
-  }
-  $("#channels").innerHTML = cards.join("") || `<div class="empty">No signed-in channels.</div>`;
+    </div>`;
+  };
+  const igLive = ig ? `@${esc(ig.user)} · ${ig.used}/${ig.cap} in 24 h · ${ig.waiting} waiting${ig.next == null ? " · cap reached" : ig.next > 0 ? " · next in " + mins(ig.next) : ""}` : "not signed in";
+  $("#channels").innerHTML = ytCard + platCard("instagram", "Instagram Reels", igLive) +
+    platCard("tiktok", "TikTok (inbox drafts)", "Drafts land in your TikTok inbox; you post them from the app.");
+
+  $$("#channels [data-save-yt]").forEach(b => b.onclick = async () => {
+    const tr = b.closest("tr");
+    const r = await postJson("/api/channels/save", { platform: "youtube", name: tr.dataset.yt,
+      gap: tr.querySelector("[name=gap]").value, cap: tr.querySelector("[name=cap]").value });
+    if (r) { toast(`Saved: ${r.windows} upcoming windows updated (live)`); loadChannelCfg(); refreshState(); }
+  });
+  $$("#channels [data-save-plat]").forEach(b => b.onclick = async () => {
+    const card = b.closest("[data-plat]"), p = card.dataset.plat, values = {};
+    card.querySelectorAll("input[type=number]").forEach(i => values[i.name] = i.value);
+    card.querySelectorAll("input[type=checkbox]").forEach(i => values[i.name] = i.checked);
+    const r = await postJson("/api/channels/save", { platform: p, values });
+    if (!r) return;
+    const n = Object.keys(r.changed || {}).length;
+    toast(n ? `Saved ${n} setting${n > 1 ? "s" : ""}: restart the publisher to apply` : "Nothing changed");
+    loadChannelCfg();
+  });
+  $$("#channels [data-restart]").forEach(b => b.onclick = async () => {
+    const p = b.closest("[data-plat]").dataset.plat;
+    b.disabled = true; b.textContent = "Restarting…";
+    const r = await postJson("/api/channels/restart", { platform: p });
+    if (r) toast(r.restarted ? "Restarted: back up in about 5 s with the new settings" : "Not restarted: " + r.why);
+    setTimeout(loadChannelCfg, 7000);
+  });
 }
 
 /* ---------------- Keyboard ---------------- */
@@ -1933,13 +2017,16 @@ async function refreshState(force){
     $("#ws-summary").innerHTML = `<span class="bad-txt">Panel server unreachable</span>`;
     return;
   }
+  if (!refreshState.once) {   // first data: draw a Channels tab that opened before it arrived
+    refreshState.once = true;
+    if (view === "channels") renderChannels();
+  }
   renderWorkspaceBar();
   renderDemandBanner();
   renderLiveDrawer();
   renderFilterTabs();
   renderQueueGrid(!!force);
   renderInspector(!!force);
-  if (view === "channels") renderChannels();
 }
 
 setView(view);
