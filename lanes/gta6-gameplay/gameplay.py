@@ -47,7 +47,8 @@ BUCKET_RX = {
         r"\b(stuck|bug(ged|gy)?|glitch(ed|y)?|soft ?lock|broke(n)?|crash(ed)?|how (do|to|did)|where (do|is|are)|wrong "
         r"(way|car|turn)|lost\b|can'?t (find|get|beat)|skill issue|again|retr(y|ies)|restart|checkpoint|fail(ed|s)?|"
         r"mission failed|wasted|attempt|tries|hard(est)?|impossible|rage|tutorial|hint|missed)\b", re.I),
-    # 27 Nov (owner): mission GAMEPLAY + his reaction only. Cutscene / story / ending words moved to SPOILER (skip):
+    # 27 Nov (owner): mission GAMEPLAY + his reaction only. Cutscene / story / ending words moved to SPOILER (skip);
+    # 29 Nov: trailer-recognition titles come back via TRAILER/nostalgia_title (cutscene_reactions, manual hold).
     # Rockstar takes down endings, isolated cinematics and story reveals (RULES.md section 6), owner keeps them blocked.
     "scene_reaction": re.compile(
         r"\b(mission|heist|robbery|lucia|jason|cal\b|boobie|brian|raul|chills|goosebumps|emotional|shock(ed)?|"
@@ -60,10 +61,22 @@ BUCKET_RX = {
         r"chaos|wtf|bruh|cooked|crazy|insane|funniest|hilarious|ridiculous|flew|flying|yeet", re.I),
 }
 NSFW = re.compile(r"\b(strip(per|club| club)?|nude|naked|boobs|tits|sex|porn|hooker|onlyfans|thirst)\b", re.I)
-# Same idea as the streamer farm's SPOILER (lanes/streamer/vodstory.py) + cutscene/story words: never cut these.
+# Same idea as the streamer farm's SPOILER (lanes/streamer/vodstory.py): endings, deaths, reveals are never cut.
 SPOILER = re.compile(r"\b(end(ing|ings|ed)?|final(e| mission| boss)|credits|last mission|beat(s|ing)? (the )?(game|gta)|"
-                     r"dies|death of|betray(s|ed|al)?|plot|twist|reveal(ed|s)?|spoilers?|cutscenes?|cinematics?|"
-                     r"cinema|story)\b", re.I)
+                     r"dies|death of|betray(s|ed|al)?|plot|twist|reveal(ed|s)?|spoilers?)\b", re.I)
+# Cutscene words: skipped, unless the viewer title says he recognized a trailer scene (nostalgia) and the owner's
+# cutscene_reactions switch is on (29 Nov). Those land in scene_reaction; moment.py + rights.py keep them on hold.
+CUTSCENE = re.compile(r"\b(cutscenes?|cinematics?|cinema|story)\b", re.I)
+TRAILER = re.compile(r"\b(trailer( ?[12])?|nostalgi\w*|chills|goosebumps|been waiting|years for this|childhood|"
+                     r"tommy vercetti|the og|recreat\w*)\b", re.I)
+
+
+def cutscene_reactions_on():
+    return bool((clipcfg.get("cutscene_reactions") or {}).get("enabled", False))
+
+
+def nostalgia_title(t):
+    return bool(t and TRAILER.search(t) and not SPOILER.search(t) and not NSFW.search(t) and cutscene_reactions_on())
 
 
 def log(*a):
@@ -201,7 +214,10 @@ def classify(clips, use_llm=True):
         if seen[(c.get("video_id"), " ".join(t.lower().split()))] >= 3:
             out[c["id"]] = "skip"
             continue
-        if NSFW.search(t) or SPOILER.search(t):
+        if nostalgia_title(t):  # 29 Nov: trailer-scene recognition = scene_reaction, even inside a cutscene
+            out[c["id"]] = "scene_reaction"
+            continue
+        if NSFW.search(t) or SPOILER.search(t) or CUTSCENE.search(t):
             out[c["id"]] = "skip"
             continue
         if mission_of(t):   # a searched GTA 6 mission named by the viewer (pipeline/missionhunt.py rules)
@@ -320,13 +336,19 @@ def moments(clips, buckets, c, vid=""):
         # moment adds its bounded boost (max_boost, default 10 -> ratio +1) on top; ranking only, gates unchanged
         tr = max((radar_of(y["title"]) for y in g["clips"]), key=lambda h: h.get("boost", 0) if h else -1, default={})
         boost += (tr or {}).get("boost", 0)
+        # 29 Nov (owner): a viewer said he recognized a trailer scene (nostalgia reaction) -> cutscene_reactions.boost
+        nost = any(nostalgia_title(y["title"]) for y in g["clips"])
+        if nost:
+            boost += float((clipcfg.get("cutscene_reactions") or {}).get("boost", 10))
         m = {"t": round(t, 1), "type": "game", "bucket": buckets[top["id"]], "lane": LANE,
              # vod.py's score = chat points (from these) + audio. ratio 1.5 -> 0 pts, 6 -> 45 (top clip of the VOD)
-             "ratio": round(1.5 + 4.5 * rel + boost / 10, 2), "msgs": 10, "react": 5 if regex_hit or ms or tr else 2,
+             "ratio": round(1.5 + 4.5 * rel + boost / 10, 2), "msgs": 10, "react": 5 if regex_hit or ms or tr or nost else 2,
              "z": round(rel * 10, 1), "chat_pts": 0, "views": views, "n_clips": len(g["clips"]),
              "clip_id": top["id"], "clip_title": top["title"]}
-        if ms or tr:
+        if ms or tr or nost:
             m.update(search_boost=boost)
+        if nost:
+            m.update(nostalgia=True)
         if ms:
             m.update(mission=ms["term"])
         if tr:

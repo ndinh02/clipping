@@ -26,6 +26,8 @@ DEFAULTS = {
                     "clean_end": 1.5, "dead_air": 0.8, "length": 1.0, "story": 1.0},
     },
     "moment": {"hard_min": 4.0},
+    # 29 Nov (PERFORMANCE.md: type=talk and trigger=audio both 0% hit): skipped before rendering
+    "formats": {"skip_talk_clips": True, "skip_audio_only_triggers": True},
     "tease": {"enabled": True, "len": 1.5, "lead": 0.3, "min_len": 0.8, "min_payoff_s": 8.0,
               "skip_types": ["talk"], "skip_kinds": ["talk", "idle", "story", "roast_take"]},
     "posting": {"window": "", "slots": [], "slot_min": 240, "jitter_min": 4},
@@ -108,6 +110,21 @@ if __name__ == "__main__":
 
 # --- owner reminders (24 Nov): config "reminders" -> panel chip + macOS notification every 6 h while due ---
 REMIND_STATE = os.path.join(ROOT, "output", "reminders.json")
+
+
+def pronoun_note(streamer):
+    """29 Nov: a prompt line for streamers listed in config streamer_pronouns ({"she": [...], "they": [...]}).
+    Our prompts were written for male streamers ('he', 'bro'); women streamers must never get those. '' = none."""
+    s = (streamer or "").lower().lstrip("@")
+    for p, logins in (get("streamer_pronouns") or {}).items():
+        if p.startswith("_") or not isinstance(logins, list):
+            continue
+        if s and s in {x.lower() for x in logins}:
+            obj = {"she": "she/her", "they": "they/them", "he": "he/him"}.get(p, p)
+            return (f"PRONOUNS: {streamer} uses {obj}. Write every title, banner, caption and pin with {obj}; never "
+                    f"'he', 'him', 'his', 'bro' or 'man' for her (the examples in this prompt say 'he' only by habit).\n"
+                    if p == "she" else f"PRONOUNS: {streamer} uses {obj}; never 'he/his/bro' unless that is {obj}.\n")
+    return ""
 
 
 def due_reminders():

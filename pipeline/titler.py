@@ -31,7 +31,19 @@ DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseO
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
            "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
            "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
-           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69"}  # folder name -> how a title writes it
+           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69",
+           # 29 Nov: the women streamers (titles used the raw logins 'brookeab', 'sweet_anita')
+           "tenderlybae": "TenderlyBae", "lilypichu": "LilyPichu", "ironmouse": "Ironmouse", "vanillamace": "Vanillamace",
+           "sweet_anita": "Sweet Anita", "loserfruit": "Loserfruit", "cinna": "Cinna", "emiru": "Emiru", "fuslie": "Fuslie",
+           "valkyrae": "Valkyrae", "extraemily": "ExtraEmily", "brookeab": "BrookeAB"}  # folder name -> how a title writes it
+
+
+def display_names(text, streamer):
+    """Swap a raw Twitch login for its display name ('sweet_anita' -> 'Sweet Anita'), whole word, any case."""
+    who = DISPLAY.get((streamer or "").lower())
+    if not who or not text:
+        return text
+    return re.sub(r"(?<![\w@])" + re.escape(streamer) + r"(?![\w])", who, text, flags=re.I)
 
 
 def duration(f):
@@ -278,7 +290,8 @@ def fallback_title(name, big, category=""):
 def facts_block(name, category, source, dur, words):
     """FACTS YOU MAY CLAIM (20 Nov audit): who/what/where is fixed metadata, the rest must come from the final cut."""
     import topic
-    lines = [f"- streamer: {name}", f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
+    import clipcfg
+    lines = [f"- streamer: {name}" + (f" ({clipcfg.pronoun_note(name).strip()})" if clipcfg.pronoun_note(name) else ""), f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
     if source:
         lines.append(f"- source: {source}")
     lines.append(f"- clip length: {dur:.0f}s; everything below is on the FINAL clip's clock")
@@ -428,6 +441,11 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
     who_ = DISPLAY.get((streamer or "").lower(), streamer or "")
     if who_ and out.get("title"):
         out["title"] = re.sub(r"^(the )?streamer\b", who_, out["title"], flags=re.I)
+    # 29 Nov: the draft (render_seam) and model copy the raw login ('brookeab', 'sweet_anita'): write the display name
+    if who_ and streamer and who_ != streamer:
+        for k in ("title", "banner", "caption", "pin"):
+            if out.get(k):
+                out[k] = display_names(out[k], streamer)
     gl = _game(category)
     if gl and out.get("title") and gl.lower() not in out["title"].lower():
         m = re.match(r"^(.*?)(\s*[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]*)$", out["title"])

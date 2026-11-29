@@ -11,7 +11,10 @@ Every check result is written to CLIP.decision.json ("rights" section) so each p
   .venv/bin/python pipeline/rights.py status                    # records, what is valid today, what has expired
   .venv/bin/python pipeline/rights.py check kaicenat youtube --game "GTA 6"
   .venv/bin/python pipeline/rights.py clip CLIP.mp4             # rights per platform + content hold for one clip
+  .venv/bin/python pipeline/rights.py holds                     # clips waiting for the owner (cutscene/spoiler)
   .venv/bin/python pipeline/rights.py clear CLIP.mp4 --by NAME  # owner clears a content hold (cutscene/spoiler)
+  29 Nov: clear allows at most cutscene_reactions.max_clears_per_7d (config/clipping.json) so a Rockstar takedown
+  wave can never stack 3 strikes in 90 days; spoiler holds (ending/reveal) are refused. --force overrides both.
 
 Record fields (config/rights.json "records"): id, streamer, basis (licence | campaign | accepted_risk), campaign_id,
 evidence (URL or file), valid_from, valid_until (YYYY-MM-DD, inclusive), platforms, territories ("*" = any),
@@ -37,6 +40,7 @@ AD_TAGS = ("#ad", "#Werbung")
 SPOILER_RX = re.compile(r"\b(ending|endings|final mission|last mission|plot twist|twist ending|story reveal|"
                         r"post[- ]credits?|credits scene|full movie|all cutscenes|spoilers?)\b", re.I)
 _cache = {}
+CLEARS = os.path.join(ROOT, "output", "rights", "content_clears.jsonl")  # one line per owner clear (weekly cap)
 
 
 def load(path=None):
@@ -184,9 +188,27 @@ def content_cleared(f):
     return bool(h.get("cleared_by") and h.get("cleared_at"))
 
 
+def check_clip(f, platform, streamer, game=None):
+    """check() for one clip. A compilation (CLIP.decision.json compilation.streamers, ranking.py) needs a valid record
+    for EVERY credited streamer: the first failing one decides, else the first record stands for all (29 Nov)."""
+    game = clip_game(f) if game is None else game
+    who = []
+    try:
+        who = (decision.read(f).get("compilation") or {}).get("streamers") or [] if f else []
+    except Exception:
+        who = []
+    if not who:
+        return check(streamer, platform, game)
+    res = [check(w, platform, game) for w in who]
+    bad = next((r for r in res if not r.get("ok")), None)
+    if bad:
+        return {**bad, "reason": f"compilation: {bad.get('reason', '')}"}
+    return {**res[0], "compilation": {w: r.get("record") for w, r in zip(who, res)}}
+
+
 def gate(f, platform, streamer, record=True):
     """The publisher's check for one clip on one platform: rights record + content hold. Writes the audit trail."""
-    res = check(streamer, platform, clip_game(f))
+    res = check_clip(f, platform, streamer)
     holds = content_holds(f)
     if holds and not content_cleared(f):
         res = {**res, "ok": False, "content_hold": holds,
@@ -255,12 +277,96 @@ def cmd_clip(a):
         print(f"{'✅' if r['ok'] else '⛔'} {p:16} {r['reason']}")
 
 
+def cutscene_cfg():
+    try:
+        import clipcfg
+        return clipcfg.get("cutscene_reactions") or {}
+    except Exception:
+        return {}
+
+
+def recent_clears(days=7, now=None):
+    now = now or time.time()
+    out = []
+    try:
+        for line in open(CLEARS, encoding="utf-8"):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if now - float(r.get("ts") or 0) < days * 86400:
+                out.append(r)
+    except OSError:
+        pass
+    return out
+
+
+def clear_allowed(holds, now=None):
+    """(ok, why). Spoilers are never cleared; cutscene clears are capped per 7 days."""
+    if any(h.startswith(("suspected story spoiler", "spoiler finding")) for h in holds):
+        return False, "story spoiler (ending / reveal): owner decision 29 Nov = never posted"
+    cap = int(cutscene_cfg().get("max_clears_per_7d", 1))
+    n = len(recent_clears(7, now))
+    if n >= cap:
+        return False, f"{n} content hold(s) already cleared in the last 7 days (cap {cap}, config cutscene_reactions)"
+    return True, ""
+
+
+def held_clips(root=None):
+    """Every rendered clip with an uncleared content hold, newest first."""
+    rows, posted = [], set()
+    try:  # already uploaded anywhere (perf.py stats) = nothing left to decide
+        posted = {v.get("file") for v in json.load(open(os.path.join(ROOT, "output", "perf", "stats.json"))).values()}
+    except (OSError, ValueError, AttributeError):
+        pass
+    for dp, _, fs in os.walk(root or os.path.join(ROOT, "output")):
+        if "/dropped" in dp or "/low" in dp:
+            continue
+        for n in fs:
+            if not n.endswith(".decision.json"):
+                continue
+            f = os.path.join(dp, n[:-len(".decision.json")] + ".mp4")
+            if not os.path.exists(f) or f in posted or content_cleared(f):
+                continue
+            holds = content_holds(f)
+            if holds:
+                rec = decision.read(f)
+                rows.append({"file": f, "holds": holds, "mtime": os.path.getmtime(f),
+                             "nostalgia": bool((rec.get("gate") or {}).get("nostalgia")),
+                             "score": (rec.get("review") or {}).get("score"),
+                             "title": (rec.get("metadata") or {}).get("title", "")})
+    return sorted(rows, key=lambda r: -r["mtime"])
+
+
+def cmd_holds(a):
+    rows = held_clips()
+    cap = int(cutscene_cfg().get("max_clears_per_7d", 1))
+    left = max(0, cap - len(recent_clears()))
+    print(f"{len(rows)} held clip(s); clears left this week: {left}/{cap}"
+          f" (cutscene_reactions.enabled={bool(cutscene_cfg().get('enabled'))})")
+    for r in rows[:a.n]:
+        tag = "🎬 trailer" if r["nostalgia"] else "  "
+        print(f"{tag} q={r['score'] if r['score'] is not None else '-'}  {os.path.relpath(r['file'], ROOT)}\n"
+              f"      {r['title'][:90]}\n      hold: {r['holds'][0][:110]}")
+
+
 def cmd_clear(a):
     f = os.path.abspath(a.clip)
+    if not os.path.exists(f):
+        print(f"⛔ no such clip: {a.clip} (copy a path from `rights.py holds`)")
+        sys.exit(2)
     holds = content_holds(f)
     if not holds:
         print("no content hold on this clip")
         return
+    ok, why = clear_allowed(holds)
+    if not ok and not a.force:
+        print(f"⛔ not cleared: {why}. Use --force only if you accept the strike risk.")
+        sys.exit(2)
+    os.makedirs(os.path.dirname(CLEARS), exist_ok=True)
+    with open(CLEARS, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ts": time.time(), "file": f, "by": a.by, "holds": holds, "forced": bool(a.force and not ok)},
+                            ensure_ascii=False) + "\n")
     decision.update(f, {"content_hold": {"reasons": holds, "cleared_by": a.by, "cleared_at": time.time(),
                                          "note": a.note or ""}})
     print(f"cleared by {a.by}: {'; '.join(holds)} (the rights record is still required)")
@@ -282,7 +388,11 @@ def main():
     c.add_argument("clip")
     c.add_argument("--by", required=True, help="who takes the decision (logged)")
     c.add_argument("--note")
+    c.add_argument("--force", action="store_true", help="override the weekly cap / spoiler refusal (logged)")
     c.set_defaults(fn=cmd_clear)
+    c = sp.add_parser("holds")
+    c.add_argument("-n", type=int, default=30)
+    c.set_defaults(fn=cmd_holds)
     a = ap.parse_args()
     a.fn(a)
 

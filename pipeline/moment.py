@@ -112,6 +112,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         + (f"Stream category: {category}.\n" if category else "") +
         f"Streamer: {streamer or '?'}. Window: 0-{length:.0f}s. The loudest beat is ~{moment:.0f}s, chat spiked at "
         f"{spike if spike is not None else moment:.0f}s (chat reacts 2-15 s late).\n"
+        + _pronouns(streamer)
         + (f"Extra context: {context}\n" if context else "")
         + look +
         f"Streamer transcript (speech-to-text, rough):\n\"{tr}\"\n\nLive chat:\n\"{ch or '(none)'}\"\n\n" + FUNNY
@@ -137,6 +138,10 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         "talk, idle\n"
         "- cutscene: true if the beat happens inside a scripted story cutscene/dialogue; streamer_caused: true if HE "
         "caused the chaos (his input, his mistake, him shooting mid-scene)\n"
+        "- trailer_callback: true if he RECOGNIZES a scene/place/line from the GTA 6 trailers or an older GTA and "
+        "reacts to that (nostalgia, 'it's the trailer!', chills, hype); his face/voice reaction is the content\n"
+        "- spoiler: true if the window shows or names the game's ENDING / credits / final mission, a main character "
+        "dying or a major story reveal/twist\n"
         "- start/end: the best cut in window seconds: start where the setup begins (never mid-sentence), end after "
         "the payoff AND the full reaction on a finished sentence (if a second payoff or a replay follows, include it); "
         "20-120 s, longer is fine when the story needs it\n"
@@ -144,7 +149,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         "Reply with ONLY this JSON:\n"
         '{"setup": "...", "beat": "...", "why": "...", "chat_about": "...", "visible": true, "menus": false, '
         '"nsfw": false, "score": 0, "beat_at": 0, "payoff_pts": 0, "stakes": 0, "legible": 0, "surprise": 0, '
-        '"kind": "...", "cutscene": false, "streamer_caused": false, "start": 0, "end": 0, "verdict": "CLIP|SKIP", '
+        '"kind": "...", "cutscene": false, "streamer_caused": false, "trailer_callback": false, "spoiler": false, "start": 0, "end": 0, "verdict": "CLIP|SKIP", '
         '"reason": "..."}')
     t0 = time.time()
     try:
@@ -212,6 +217,25 @@ def hard_min():
         return 4.0
 
 
+def _pronouns(streamer):
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return clipcfg.pronoun_note(streamer)
+    except Exception:
+        return ""
+
+
+def cutscene_reactions_on():
+    """config cutscene_reactions.enabled (owner, 29 Nov). Turn it off the moment a Rockstar notice arrives."""
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return bool((clipcfg.get("cutscene_reactions") or {}).get("enabled", False))
+    except Exception:
+        return False
+
+
 def judge(d):
     """RANKING + BOUNDARY HINT, not a binary gate (20 Nov audit). Sets d["skip"] only for HARD reasons: visible
     nudity, a window that is mostly menus/loading, or 'nothing happens' (score below moment.hard_min). Everything the
@@ -225,7 +249,19 @@ def judge(d):
     floor = hard_min()
     # Borrowed from Clippy judge v2 (its owner's review of 79 clips, 21 Nov: 7/35 cutscenes vs 19/31 gameplay
     # approved): a scripted cutscene strangers can't follow ranks at most CUTSCENE_CAP unless he caused the chaos.
-    if d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP:
+    # 29 Nov (owner): mid-story cutscenes that he recognizes from the trailers (nostalgia reactions, the Breakfast
+    # Run kind) are farmed: no rank cap, they still go to the manual hold below (rights.py clear, max 1 per 7 days).
+    # Endings / big story reveals are never rendered (Rockstar's first takedown example, RULES.md section 6).
+    if d.get("spoiler") is True:
+        d["skip"] = "story spoiler (ending / death / big reveal): never posted"
+        d["soft"] = []
+        return d
+    nostalgia = (d.get("cutscene") is True and d.get("trailer_callback") is True and cutscene_reactions_on())
+    if nostalgia:
+        d["nostalgia"] = True
+        d.setdefault("notes", []).append("trailer-callback cutscene reaction: not capped, manual hold")
+    if (d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP
+            and not nostalgia):
         d["score_raw"], d["score"] = d["score"], CUTSCENE_CAP
         d.setdefault("notes", []).append(f"cutscene capped at {CUTSCENE_CAP:g}")
     if d.get("cutscene") is True and d.get("streamer_caused") is not True:

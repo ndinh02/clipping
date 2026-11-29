@@ -358,13 +358,23 @@ def sheet(src, length, out, every=None, big=False):
     return one(0.0, length, every, "8x6", out)
 
 
-def pick(words, clips, peaks, length, who, lang, img=None, jank=False, hint=None):
+def pick(words, clips, peaks, length, who, lang, img=None, jank=False, hint=None, talk=None):
     from llm import ask, claude_lean
     tr = "\n".join(f"{a:6.1f}-{b:6.1f}: {t}" for a, b, t in lines(words))
     cl = "\n".join(f"{c['_t']:6.1f}s  {c['view_count']:>6} views  {c['title']!r}" for c in clips)
     p = (JANK_PROMPT if jank else PROMPT).format(
         L=length, who=who, lang=lang, clips=cl or "(none)", peaks=peaks, tr=tr[:14000] or "(no speech)",
         smin=JANK_MIN if jank else STORY_MIN, smax=JANK_MAX if jank else STORY_MAX)
+    try:
+        import clipcfg
+        p = clipcfg.pronoun_note(who) + p
+    except Exception:
+        pass
+    if not jank and talk:
+        p = p.replace("Reply with ONLY JSON:", f"HINT: around {talk[0]}s {who} says '{talk[1]}', maybe recognizing a GTA 6 "
+                      "trailer scene. If a cutscene there matches a trailer shot, centre the cut on that recognition (the "
+                      "reaction is the content). Never an ending, a death or a big story reveal. Skip the hint if it "
+                      "is not that.\n\nReply with ONLY JSON:")
     if jank and hint not in (None, "", "null"):
         p = p.replace("Reply with ONLY JSON:", f"HINT: another editor saw the game do something weird around {hint}s. "
                       "Check it on the frames; skip if it isn't really there.\n\nReply with ONLY JSON:")
@@ -549,7 +559,10 @@ def edit(ctx, lane, hint=None, avoid=None, why=""):
     except Exception as e:
         log(f"contact sheet failed: {e}")
         img = None
-    d = pick(words, g["clips"], ctx["peaks"], length, v["user_name"], ctx["lang"], img, jank=jk, hint=hint)
+    talk = None if jk else trailer_talk(words)
+    if talk:
+        log(f"[{login}] 🎬 trailer talk at {talk[0]}s: '{talk[1]}'")
+    d = pick(words, g["clips"], ctx["peaks"], length, v["user_name"], ctx["lang"], img, jank=jk, hint=hint, talk=talk)
     if not d.get("skip") and nsfw(f"{d.get('story', '')} {d.get('title', '')}"):
         d["skip"] = f"NSFW context: {d.get('story', '')[:160]}"
     if d.get("skip"):
@@ -665,6 +678,47 @@ def run_vod(h, v, a):
 # Story-ending stretches are skipped up front: review.py FAILs big story spoilers anyway (wasted download+LLM).
 SPOILER = re.compile(r"\bend(ing|ed)?\b|final(e| mission| boss)|credits|last mission|beat(s|ing)? (the )?(game|gta)|"
                      r"\bdies\b|\bdeath of\b|betray|plot twist|spoiler", re.I)
+
+
+# 29 Nov (owner, config cutscene_reactions): viewer clips saying he recognized a GTA 6 trailer scene (the Breakfast
+# Run kind of nostalgia reaction). Ranking only: moment.py still holds cutscene-led renders for the owner.
+TRAILER = re.compile(r"\b(trailer( ?[12])?|nostalgi\w*|chills|goosebumps|been waiting|years for this|childhood|"
+                     r"tommy vercetti|the og|recreat\w*)\b", re.I)
+
+
+# 29 Nov: viewer-clip titles almost never say it (3 of ~11k for the 12 women streamers), so also listen to the
+# streamer: words she says when a cutscene matches a trailer shot. Hint only: the editor and moment.py still decide.
+TRAILER_TALK = re.compile(r"\b(the trailer|from the trailer|in the trailer|trailer (one|two|1|2)|chills|goosebumps|"
+                          r"nostalgi\w*|(been|was) waiting (for this|years)|years for this|childhood|"
+                          r"i remember (this|that)|this is (it|the scene)|it'?s the scene)\b", re.I)
+
+
+def trailer_talk(words):
+    """(seconds, phrase) of the first trailer-recognition line in the context transcript, or None."""
+    if not _cutscene_cfg().get("enabled"):
+        return None
+    for i, w in enumerate(words):
+        line = " ".join(x["w"] for x in words[i:i + 6])
+        m = TRAILER_TALK.match(line)
+        if m:
+            return round(float(w["s"]), 1), m.group(0)
+    return None
+
+
+def _cutscene_cfg():
+    try:
+        import clipcfg
+        return clipcfg.get("cutscene_reactions") or {}
+    except Exception:
+        return {}
+
+
+def nostalgia_boost():
+    return float(_cutscene_cfg().get("boost", 10))
+
+
+def nostalgia(g):
+    return bool(_cutscene_cfg().get("enabled")) and any(TRAILER.search(c.get("title") or "") for c in g.get("clips", []))
 
 
 FARM_CFG = os.path.join(OUT, "farm.json")  # edit live: add streamers the day after they finish the story
@@ -789,6 +843,8 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
                 pts, term = search_boost(g)
                 if pts:   # 27 Nov: a mission people search for ranks this stretch up (Breakfast Run +15 -> x2.5)
                     g["score"], g["search"] = g["score"] * (1 + pts / 10), term
+                if nostalgia(g):  # 29 Nov (owner): he recognizes a trailer scene -> x(1 + boost/10), manual hold later
+                    g["score"], g["nostalgia"] = g["score"] * (1 + nostalgia_boost() / 10), True
                 gs.append(g)
         gs.sort(key=lambda g: -g["score"])
         per[l] = gs

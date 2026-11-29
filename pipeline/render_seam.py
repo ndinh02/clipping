@@ -288,6 +288,25 @@ def learned(limit=2500):
     return out
 
 
+
+def _display(streamer):
+    """'sweet_anita' -> 'Sweet Anita' (titler.DISPLAY), so the draft title never starts from the raw login."""
+    try:
+        import titler
+        return titler.DISPLAY.get((streamer or "").lower(), streamer)
+    except Exception:
+        return streamer
+
+
+def _pronoun_note(streamer):
+    """29 Nov: she/they streamers (config streamer_pronouns) -> one prompt line; '' otherwise."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import clipcfg
+        return clipcfg.pronoun_note(streamer)
+    except Exception:
+        return ""
+
 def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad=False, brief=None, category=""):
     """One small-model call (z.ai GLM via `claudia`, Claude Haiku as backup; see llm.py): type, banner, caption.
     brief: the context gate's understanding of the moment (moment.py), which saw the frames; it is ground truth."""
@@ -312,8 +331,8 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
     prompt = (
         "You edit viral livestream clips (TikTok/Reels/Shorts) in Gen Z / Gen Alpha voice.\n"
         f"Stream: {topic.what(category)}" + (f" (Twitch category: {category})" if category else "") + ".\n"
-        f"Streamer: {streamer}. Something happened around {moment:.0f}s; chat exploded at {spike or moment:.0f}s.\n"
-        + bt +
+        f"Streamer: {_display(streamer)}. Something happened around {moment:.0f}s; chat exploded at {spike or moment:.0f}s.\n"
+        + _pronoun_note(streamer) + bt +
         f"Streamer transcript with times: \"{tr}\"\nLive chat with times: \"{ch}\"\n\n"
         "1) TYPE: 'game' if the moment is caused by what is on screen: the game (bug, lag, glitch, jump scare, chaos, "
         "fail, clutch, crazy NPC or story dialogue) or, on IRL / Just Chatting streams, something that happens (a "
@@ -873,6 +892,36 @@ def caption_groups(words, max_words=4, max_chars=20):
 
 # ---------------------------------------------------------------- captions
 
+def _formats():
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import clipcfg
+        return clipcfg.get("formats")
+    except Exception:
+        return {}
+
+
+def _skip_talk(a, tmp, brief, why):
+    """29 Nov (PERFORMANCE.md: type=talk 0% hit): config formats.skip_talk_clips skips a talk moment before the render.
+    Only fresh renders (--type auto, gate on); re-renders and an explicit --type talk still render. Exit 3 = skip."""
+    import moment as mg
+    b = {"skip": "talk", "reason": f"formats.skip_talk_clips ({why})", "score": (brief or {}).get("score")}
+    mg.log_skip(a.out, a.streamer, b)
+    print(f"SKIP: talk | {b['reason']}", flush=True)
+    print("skipped: talk clip (formats.skip_talk_clips)", file=sys.stderr, flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    sys.exit(mg.SKIP_EXIT)
+
+
+JANK_RE = re.compile(r"_jk(\.[a-z]{2})?\.mp4$")
+
+
+def is_jank(kit=None, path=""):
+    """29 Nov: a JANK meme clip (kit meme flag OR a *_jk.mp4 / *_jk.<lang>.mp4 name). These never get speech captions,
+    whatever path renders them (first render, translation, second-chance captions / recut / fallback re-render)."""
+    return bool((kit or {}).get("meme")) or bool(JANK_RE.search(os.path.basename(path or (kit or {}).get("out") or "")))
+
+
 def meme_lines(banner):
     """'setup / punchline' -> ['setup', 'punchline'] (2-line meme template); a plain line -> [line]."""
     return [p.strip() for p in re.split(r"\s+/\s+|\s*\\N\s*", banner or "") if p.strip()][:2]
@@ -1207,10 +1256,10 @@ def render_lang(kit, cut, lang, out):
     tmp = tempfile.mkdtemp(prefix=f"tr_{lang}_", dir=os.path.dirname(os.path.abspath(out)))
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(kit["words"], kit["chat"], kit["shots"], kit["dur"],
-                                   "" if kit.get("style") == "kailive" and not kit.get("meme") else meta["banner"], kit["streamer"],
+                                   "" if kit.get("style") == "kailive" and not is_jank(kit, out) else meta["banner"], kit["streamer"],
                                    kit["end_len"], kit["link"], lang=lang, subs=subs, emph=emph,
                                    kai=kit.get("style") == "kaispeed", live=kit.get("style") == "kailive",
-                                   flashes=kit.get("flashes", ()), meme=bool(kit.get("meme")), meme_at=kit.get("meme_at")))
+                                   flashes=kit.get("flashes", ()), meme=is_jank(kit, out), meme_at=kit.get("meme_at")))
     lo = lang_out(out, lang)
     final_render(cut, kit, ass, lo)
     write_sidecar(os.path.splitext(lo)[0] + ".txt", meta, kit["streamer"], kit.get("sidecar_link", ""), kit.get("ad"))
@@ -1258,6 +1307,8 @@ def rerender_window(kdir, window, out=None):
         cmd += ["--spike", str(a["spike"])]
     if a.get("ad"):
         cmd.append("--ad")
+    if is_jank(kit, out):  # 29 Nov: without this a fallback repair re-rendered a jank clip WITH speech captions
+        cmd.append("--meme")
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if r.returncode:
         shutil.rmtree(kdir + ".new", ignore_errors=True)
@@ -1322,7 +1373,9 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
         kit["shots"] = strip_cam(kit["shots"], bool(kit["chat"]))
     live, kai = kit.get("style") == "kailive", kit.get("style") == "kaispeed"
     acts = []  # no chat-guessed *LAUGHS* in the translated versions either (owner, 18 Nov 23:20)
-    meme = bool(kit.get("meme"))
+    meme = is_jank(kit, out)
+    if meme:  # a jank clip stays a jank clip through every repair: meme line only, no speech captions
+        kit["meme"] = True
     banner = "" if live and not meme else kit["meta"].get("banner", "")
     txt = os.path.splitext(out)[0] + ".txt"
     if (not live or meme) and os.path.exists(txt):  # a retitle may have written a new BANNER
@@ -1564,6 +1617,8 @@ def main():
     a = ap.parse_args()
     if a.end_len is None:
         a.end_len = 2.0 if a.ad else 0.0
+    if a.out and JANK_RE.search(os.path.basename(a.out)):
+        a.meme = True  # 29 Nov: a *_jk.mp4 output is always rendered as a jank meme clip (no speech captions)
     if a.meme:
         a.game_only = True
     if a.game_only:
@@ -1667,6 +1722,9 @@ def main():
         except Exception as e:  # the gate must never crash a render; the review gate is still fail-closed
             print(f"context gate failed ({e}); rendering without a brief", flush=True)
             brief = None
+    talk_gate = a.type == "auto" and not a.no_gate and _formats().get("skip_talk_clips", True)
+    if talk_gate and brief and not brief.get("error") and brief.get("kind") == "talk":  # before the meta call
+        _skip_talk(a, tmp, brief, "context gate kind talk")
     meta = claude_meta(words, chat, a.spike, moment, a.hint if a.type == "auto" else a.type, a.streamer,
                        os.path.splitext(a.out)[0] + ".txt",
                        link=a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), ad=a.ad, brief=brief,
@@ -1681,6 +1739,8 @@ def main():
     kind = meta["type"] if a.type == "auto" else a.type
     banner = meta["banner"] if a.banner == "auto" else a.banner
     print(f"type: {kind}\nbanner: {banner}\nmoment: {moment:.1f}s spike: {a.spike}", flush=True)
+    if talk_gate and kind == "talk":
+        _skip_talk(a, tmp, brief, "type talk")
 
     # story window: short build-up, the moment, the reaction. The LLM picks the edges; fixed windows are the fallback.
     kai, live = a.style == "kaispeed", a.style == "kailive"
@@ -1879,7 +1939,7 @@ def main():
     if a.kit:
         kit["args"] = {"cam": a.cam, "start": start, "len": length, "type": a.type, "hint": a.hint, "spike": a.spike,
                        "streamer": a.streamer, "category": a.category, "link": a.link, "style": a.style, "ad": a.ad,
-                       "chat": chat_src, "fallback": (sel or {}).get("fallback"), "selected": (sel or {}).get("window")}
+                       "meme": a.meme, "chat": chat_src, "fallback": (sel or {}).get("fallback"), "selected": (sel or {}).get("window")}
         save_kit(a.kit, cut, kit, src=a.src if not a.keep_cut and not kai else None)
     for l in langs:
         try:

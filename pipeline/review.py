@@ -38,6 +38,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (clip list, accounts, sidecars)
 import llm  # noqa: E402
+import dsshadow  # noqa: E402  (log-only DeepSeek side-by-side of text + sense; never decides)
 import topic  # noqa: E402
 import learn  # noqa: E402  (BLOCKER/FIXABLE rejections -> evidence log + rule PROPOSALS, see learn.py)
 import policy  # noqa: E402  (severity-tagged findings -> approve / repair / hold / reject)
@@ -338,10 +339,13 @@ def _parses(o):
         return False
 
 
-def ask_text(prompt, cwd):
+def ask_text(prompt, cwd, kind="text"):
     if os.environ.get("REVIEW_ALL_CLAUDE"):
-        return claude(prompt, "sonnet", cwd), "claude-sonnet"
-    return llm.ask(prompt, timeout=180, ok=_parses)
+        out, backend = claude(prompt, "sonnet", cwd), "claude-sonnet"
+    else:
+        out, backend = llm.ask(prompt, timeout=180, ok=_parses)
+    dsshadow.shadow(prompt, out, backend, kind, os.path.basename(cwd or ""))  # log-only DeepSeek A/B (29 Nov)
+    return out, backend
 
 
 RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestreams of any kind: games, Just "
@@ -585,7 +589,7 @@ def sense_agent(f, wdir, tr, chat, side, row, seen):
               "clear moment, it is INCOHERENT.\n" + STRICT +
               reply(', "why": "funny|rage bait|big moment|chat hype|story|none", '
                     '"joke": "one sentence: the setup and why a stranger reacts, or none"'))
-    d, backend = ask_text(prompt, wdir)
+    d, backend = ask_text(prompt, wdir, "sense")
     return parse(d), backend
 
 
@@ -814,7 +818,7 @@ def rights_hold(c, f, d):
     records go into CLIP.decision.json either way. Publishers re-check at posting time, manual approvals included."""
     try:
         who = P.streamer_of(c)
-        per = {p: rights.check(who, p, rights.clip_game(f)) for p in rights.PLATFORMS}
+        per = {p: rights.check_clip(f, p, who) for p in rights.PLATFORMS}  # a compilation: every credited streamer
         holds = rights.content_holds(f)
         decision.update(f, {"rights": per, "content_hold": {"reasons": holds} if holds else {}})
     except Exception as e:  # a broken check must never let a clip through
@@ -862,6 +866,17 @@ def kit_of(f):
     return k if os.path.exists(os.path.join(k, "kit.json")) and os.path.exists(os.path.join(k, "cut.mp4")) else None
 
 
+def is_jank(f):
+    """*_jk.mp4 (or *_jk.<lang>.mp4), or its kit says meme: a jank meme clip without speech captions."""
+    if re.search(r"_jk(\.[a-z]{2})?\.mp4$", os.path.basename(f or "")):
+        return True
+    k = kit_of(f)
+    try:
+        return bool(k and json.load(open(os.path.join(k, "kit.json"))).get("meme"))
+    except Exception:
+        return False
+
+
 def plan_fixes(rec, f):
     """The policy's repair list made feasible for this clip, or (None, why). fallback (the boundary decision's longer
     candidate, re-rendered from the kit's source) falls back to a recut of the kept cut when the source is gone."""
@@ -884,6 +899,9 @@ def plan_fixes(rec, f):
         fixes -= {"no_cam", "recam", "captions", "recut"}
     if "thumbnail" in fixes:
         fixes.discard("thumbnail")
+    if "captions" in fixes and is_jank(f):  # 29 Nov: a jank clip has no speech captions; its only text is the meme line
+        fixes.discard("captions")
+        fixes.add("retitle")
     return (fixes or None), ("" if fixes else "no kit to re-render from")
 
 
@@ -1057,6 +1075,8 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
     strict: a recut the planner refuses raises (second chance); otherwise it is skipped and the other fixes still run.
     Returns a short summary of what was done ('' = nothing)."""
     fixes = set(fixes) & {"no_cam", "recam", "captions", "recut", "fallback"}
+    if is_jank(f):
+        fixes.discard("captions")  # never a captions re-render for a jank clip (render_seam keeps it caption-free too)
     if not fixes or not kit_of(f):
         return ""
     if "no_cam" in fixes:

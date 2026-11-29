@@ -429,6 +429,282 @@
    "games_allowed": "",
    "approver": "owner (ndinh02)",
    "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-tenderlybae-2026-11",
+   "streamer": "tenderlybae",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-lilypichu-2026-11",
+   "streamer": "lilypichu",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-ironmouse-2026-11",
+   "streamer": "ironmouse",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-vanillamace-2026-11",
+   "streamer": "vanillamace",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-sweet_anita-2026-11",
+   "streamer": "sweet_anita",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-loserfruit-2026-11",
+   "streamer": "loserfruit",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-cinna-2026-11",
+   "streamer": "cinna",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-emiru-2026-11",
+   "streamer": "emiru",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-fuslie-2026-11",
+   "streamer": "fuslie",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-valkyrae-2026-11",
+   "streamer": "valkyrae",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-extraemily-2026-11",
+   "streamer": "extraemily",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "risk-brookeab-2026-11",
+   "streamer": "brookeab",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner chose on 29 Nov 2026 to post on own YouTube + Instagram and accept claim/takedown risk (RULES.md §8); added with the women-streamer expansion. 29 Nov 2026: owner extended the same accepted risk to own TikTok.",
+   "valid_from": "2026-11-29",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-11-29"
   }
  ]
 }

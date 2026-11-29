@@ -46,6 +46,21 @@
     "_doc": "Context gate (moment.py) is a ranking + boundary hint now. Only hard reasons (nudity, mostly menus, nothing happens) skip a render.",
     "hard_min": 6.0
   },
+  "formats": {
+    "_doc": "29 Nov (research/PERFORMANCE.md: type=talk 0% hit, trigger=audio 0% hit): skip_talk_clips = render_seam.py skips a moment the gate or meta calls 'talk' before rendering (fresh renders only; re-renders and an explicit --type talk still run). skip_audio_only_triggers = live.py drops audio-triggered moments (streamer reaction, no chat spike) before cutting.",
+    "skip_talk_clips": true,
+    "skip_audio_only_triggers": true
+  },
+  "cutscene_reactions": {
+    "_doc": "29 Nov owner decision (research/yt-studio-2026-11-27/RISK-ENDINGS-CUTSCENES.md option 3): farm facecam reactions to MID-STORY cutscenes he recognizes from the trailers (nostalgia, the Breakfast Run kind). moment.py stops capping them, they still wait for the owner (rights.py holds / clear), and clear allows at most max_clears_per_7d. boost = ranking points a viewer-clip 'trailer/chills/nostalgia' title adds in the gameplay lane. Endings, deaths and story reveals are never rendered. Set enabled false the day a Rockstar notice arrives.",
+    "enabled": true,
+    "max_clears_per_7d": 1,
+    "boost": 10
+  },
+  "streamer_pronouns": {
+    "_doc": "29 Nov: prompts (moment.py, render_seam.py meta, vodstory.py, titler.py) get a PRONOUNS line for these logins (clipcfg.pronoun_note), so women streamers never get 'he'/'bro' titles. Add new logins here when they join the watchlist/farm.",
+    "she": ["tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]
+  },
   "review": {
     "_doc": "Severity policy (pipeline/policy.py). BLOCKER rejects after verification/repair; FIXABLE gets one repair, unresolved -> hold for the owner; PREFERENCE never vetoes.",
     "approve_min_score": 6.0,
@@ -90,7 +105,12 @@
     "window": "",
     "slots": [],
     "slot_min": 240,
-    "jitter_min": 4
+    "jitter_min": 4,
+    "_doc_gameplay": "28 Nov (owner): gameplay-lane clips are scored from viewer-clip views (35-65), not chat spikes, so the auto/sleep min_score (75) never let one out. gameplay_min_score = their auto floor instead (the 3-agent review gate and rights gate stay mandatory). gameplay_after_live = when the last upload was a live/overflow clip, the next slot goes to a ready gameplay clip (live, gameplay, live, ...).",
+    "gameplay_min_score": 35,
+    "gameplay_after_live": true,
+    "_doc_probation": "29 Nov (owner): newly added streamers (the 12 women) posted at gate 5-6 / review 4-6.7 and got 0-1 views. A probation streamer's clip auto-posts only when its 3-agent review score is at least min_review_q (manual approve still works). Remove a login once their clips earn views.",
+    "probation": {"min_review_q": 6.0, "streamers": ["tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]}
   },
   "instagram": {
     "_doc": "publish_ig.py. story = also post every Reel as a Story (log output/instagram/stories.jsonl). 27 Nov IG audit (median 127 views, 0 shares at ~40 reposts/day): daily_max reels per rolling 24 h, gap_min minutes apart, pick 'best' = highest priority first (review quality x10, + bonus.jank for gameplay-only *_jk clips, + bonus.search for a mission/ending name); min_priority = floor, below it nothing goes out. 'newest' = old behaviour. opener (27 Nov IG research: breakouts open on the game joke, not a streamer name) = caption line 1 is a streamer-free one-liner from igline.py (cached CLIP.igline.json); the 🎥 credit line keeps the name.",
