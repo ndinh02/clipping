@@ -1533,7 +1533,7 @@ function renderInsights(){
   const connectNote = AU.connected ? (A?.errors && Object.keys(A.errors).length ? `Some YouTube Analytics reports failed: ${esc(Object.values(A.errors)[0])}` : "")
     : `Age and gender: run <span class="mono">${esc(AU.connect_cmd || "")}</span> once in the project folder (YouTube Analytics sign-in).`;
   let audience = "";
-  if (ps.includes("youtube") && A) {
+  if (ps.includes("youtube") && A && (A.age_gender?.length || A.countries?.length)) {
     const ages = ["age13-17", "age18-24", "age25-34", "age35-44", "age45-54", "age55-64", "age65-"];
     const ag = {}; (A.age_gender || []).forEach(r => { ag[r.ageGroup] = ag[r.ageGroup] || {}; ag[r.ageGroup][r.gender] = r.viewerPercentage; });
     const male = (A.age_gender || []).filter(r => r.gender === "male").reduce((a, r) => a + r.viewerPercentage, 0);

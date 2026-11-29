@@ -85,7 +85,7 @@ def fetch():
         try:
             out[key] = _rows(yta, **span, **kw)
         except Exception as ex:   # one failing report must not hide the others
-            out[key], out["errors"][key] = [], str(ex)[:200]
+            out[key], out["errors"][key] = [], (getattr(ex, "reason", None) or str(ex))[:300]
 
     q("age_gender", metrics="viewerPercentage", dimensions="ageGroup,gender", sort="gender,ageGroup")
     q("countries", metrics="views,estimatedMinutesWatched", dimensions="country", sort="-views", maxResults=10)
@@ -114,7 +114,8 @@ def refresh_if_stale():
         return
     try:
         d = load()
-        if not d or time.time() - d.get("fetched", 0) > STALE_S:
+        age = time.time() - (d or {}).get("fetched", 0)
+        if not d or age > STALE_S or (d.get("errors") and age > 15 * 60):   # failed fetch: retry after 15 min
             fetch()
     except Exception as ex:
         log(f"audience refresh failed: {ex}")
