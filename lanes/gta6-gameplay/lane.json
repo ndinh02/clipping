@@ -3,7 +3,8 @@
   "description": "Gameplay-first clips now that players own the game: how a player reacted to a mission he played (gameplay, never cutscenes or endings), where people get stuck or the game breaks, and funny/relatable moments. Footage from ANY English GTA 6 VOD (not only the streamer watchlist). On by default since 27 Nov (owner); LANES=... ./launch.sh still picks lanes per launch",
   "default": true,
   "services": {
-    "gameplay": {"script": "lanes/gta6-gameplay/gameplay.py", "args": ["watch"], "nice": 15}
+    "gameplay": {"script": "lanes/gta6-gameplay/gameplay.py", "args": ["watch"], "nice": 15},
+    "radar":    {"script": "pipeline/topicradar.py", "args": ["watch"], "nice": 15}
   },
   "inputs": {
     "twitch_category": "Grand Theft Auto VI",

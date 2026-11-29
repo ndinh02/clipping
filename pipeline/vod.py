@@ -281,7 +281,7 @@ def main():
             continue
         sc = moment_score(ev, src, 0, None, spike=ev["t"] - t0)
         rec = {"vod": a.url, "channel": streamer if m else f"yt:{streamer}", "at": tag, **sc, "z": ev["z"], "ratio": ev["ratio"], "type": ev["type"],
-               **{k: ev[k] for k in ("bucket", "lane") if k in ev}}
+               **{k: ev[k] for k in ("bucket", "lane", "topic_radar") if k in ev}}
         if 0 < a.min_score - sc["score"] <= boost_cap and lookups_left > 0:
             lookups_left -= 1
             pts, mission = search_boost(a.url, ev["t"], a.category, a.min_score - sc["score"])
@@ -319,7 +319,7 @@ def main():
                                 "--trigger", json.dumps({"t_vod": ev["t"], "vod": a.url, "source": "vod", "type": ev.get("type"),
                                                          "score": sc.get("score"), "z": ev.get("z"),
                                                          "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db"),
-                                                         **{k: ev[k] for k in ("bucket", "lane") if k in ev}}),
+                                                         **{k: ev[k] for k in ("bucket", "lane", "topic_radar") if k in ev}}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
                                + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)

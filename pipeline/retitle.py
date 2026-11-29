@@ -74,6 +74,40 @@ def retitle(f, dry):
     return "ok"
 
 
+def set_text(f, fields):
+    """Owner's hand edit from the panel (29 Nov): write TITLE / CAPTION as given, rebuild the cover and the IG / TikTok
+    caption files. Same file layout as retitle(); the old text is kept as CLIP.txt.before-edit. Returns what changed."""
+    base = os.path.splitext(f)[0]
+    if not os.path.exists(base + ".txt"):
+        raise ValueError(f"no {os.path.basename(base)}.txt")
+    txt = open(base + ".txt", encoding="utf-8").read()
+    out, changed = txt, []
+    for k in ("title", "caption"):
+        val = " ".join(str(fields.get(k) or "").split()) if k == "title" else str(fields.get(k) or "").strip()
+        if k not in fields or not val or val == field(txt, k.upper()):
+            continue
+        if PROFANE.search(val):
+            raise ValueError(f"profanity in {k}")
+        out, n = re.subn(rf"^{k.upper()}:.*?(?=^[A-Z]+:|^LINK:|^🎥|\Z)", lambda m: f"{k.upper()}: {val}\n", out,
+                         count=1, flags=re.M | re.S)
+        if not n:
+            out += f"\n{k.upper()}: {val}\n"
+        changed.append(k)
+    if not changed:
+        return []
+    shutil.copy(base + ".txt", base + ".txt.before-edit")
+    open(base + ".txt", "w", encoding="utf-8").write(out)
+    if "title" in changed and os.path.exists(base + ".thumb.jpg"):
+        subprocess.run([sys.executable, os.path.join(HERE, "thumbs.py"), f, "--force"], capture_output=True, timeout=300)
+    import render_seam
+    streamer = (re.search(r"^🎥 @(.+)$", out, re.M) or [None, ""])[1].strip()
+    ad = os.path.exists(base + ".ig.txt") and "Paid partnership" in open(base + ".ig.txt").read()
+    link = (re.search(r"^LINK:\s*(.+)$", out, re.M) or [None, ""])[1].strip()
+    meta = {"title": field(out, "TITLE"), "caption": field(out, "CAPTION"), "tags": field(out, "TAGS")}
+    render_seam.write_social(base + ".txt", meta, f"@{streamer}" if streamer else "", link, ad)
+    return changed
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("clips", nargs="*")

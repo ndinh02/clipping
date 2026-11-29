@@ -1,0 +1,22 @@
+{
+  "_doc": "Topic Radar is an offline, review-first topic learner. It reads local Studio exports, approved autocomplete exports, viewer-clip titles and saved chat only; it never scrapes or publishes. New candidates are proposals until `topicradar.py approve` activates one. Performance changes are proposals until `topicradar.py apply`.",
+  "enabled": true,
+  "every_h": 24,
+  "max_candidates": 80,
+  "max_boost": 10,
+  "min_evidence_sources": 2,
+  "performance": {
+    "min_posts": 2,
+    "settle_h": 24,
+    "winner_lift": 1.5,
+    "weak_lift": 0.65,
+    "step": 2
+  },
+  "sources": {
+    "studio_search": "research/yt-studio-2026-11-27/02-traffic-geo-search.txt",
+    "outliers": "research/yt-studio-2026-11-27/06-research-outliers.txt",
+    "autocomplete": "research/yt-studio-2026-11-27/suggest/raw.json",
+    "viewer_clips_glob": "output/gameplay/*/viewer_clips.json",
+    "chat_glob": "output/gameplay/*/*_chat.json"
+  }
+}

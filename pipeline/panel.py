@@ -50,7 +50,16 @@ def accounts():
 
 
 # same defaults as `publish_ig.py watch` (launch.sh runs it without flags)
-IG_ARGS = argparse.Namespace(follow="en", gap=20, daily_max=20, max_age=12, delay=0, max_secs=42)
+def ig_args():
+    """Same settings `publish_ig.py watch` starts with (config instagram.* + its flag defaults). 29 Nov: the old
+    hard-coded copy (20/day, 20 min, no pick) made the panel show the wrong cap and 0 waiting."""
+    try:
+        c = IG.ig_cfg()
+    except Exception:
+        c = {}
+    return argparse.Namespace(follow="en", gap=float(c.get("gap_min", 180)), daily_max=int(c.get("daily_max", 6)),
+                              pick=c.get("pick", "best"), min_priority=float(c.get("min_priority", 0)), max_age=12,
+                              delay=0, max_secs=42, overflow=True, overflow_age=36, every=60, dry_run=True)
 
 
 def ig_state():
@@ -61,6 +70,7 @@ def ig_state():
         user = json.load(open(IG.SECRET)).get("username", "")  # only the handle; the token never leaves the file
     except (OSError, ValueError):
         user = ""
+    IG_ARGS = ig_args()
     done, yt = IG.ig_posted(), IG.yt_posted(IG_ARGS.follow)
     try:
         due = [r["file"] for r in IG.due(IG_ARGS)]
@@ -121,7 +131,90 @@ def live_status():
     return {"running": running, "channels": chans, "render_queue": queue, "at": when, "log": tail}
 
 
+_DUR = {}
+
+
+def duration_secs(f):
+    """Clip length, cached by mtime (ffprobe once per file version)."""
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return None
+    hit = _DUR.get(f)
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        d = round(float(IG.video_secs(f)), 1)
+    except Exception:
+        d = None
+    _DUR[f] = (mt, d)
+    return d
+
+
+_TERMS = {"mtime": None, "terms": []}
+
+
+def search_terms():
+    """Searched names (missions, places, endings...) from config/search_terms.json, longest first."""
+    p = os.path.join(ROOT, "config", "search_terms.json")
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return []
+    if _TERMS["mtime"] != mt:
+        out = set()
+
+        def walk(x, key=""):
+            if isinstance(x, str):
+                if not key.startswith("_") and len(x) > 3:
+                    out.add(x)
+            elif isinstance(x, list):
+                for y in x:
+                    walk(y, key)
+            elif isinstance(x, dict):
+                if "term" in x:
+                    walk(x["term"], key)
+                else:
+                    for k, v in x.items():
+                        if k in ("generic", "places_too_common") or k.startswith("_") or isinstance(v, (int, float)):
+                            continue
+                        walk(v, k)
+        try:
+            walk(json.load(open(p, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        out = {x for x in out if not re.match(r"(?i)gta\b|grand theft", x)}  # the game name is not a search hit
+        _TERMS.update(mtime=mt, terms=sorted(out, key=len, reverse=True))
+    return _TERMS["terms"]
+
+
+def search_term_of(title):
+    t = f" {(title or '').lower()} "
+    return next((x for x in search_terms() if f" {x.lower()} " in t or f" {x.lower()}" in t), None)
+
+
+def social_title(base, ext):
+    """First line of CLIP.ig.txt / CLIP.tiktok.txt (what that platform shows as the caption opener)."""
+    try:
+        with open(base + ext, encoding="utf-8") as fh:
+            return next((ln.strip() for ln in fh if ln.strip()), "")
+    except OSError:
+        return ""
+
+
+def platform_caps():
+    try:
+        import clipcfg
+        ig, tt = clipcfg.get("instagram") or {}, clipcfg.get("tiktok") or {}
+    except Exception:
+        ig, tt = {}, {}
+    return {"youtube": 180.0, "instagram": float(ig.get("max_secs") or 42),
+            "tiktok": float(tt.get("max_secs") or 35)}
+
+
 def state():
+    import ownergate
+    caps = platform_caps()
     accs = accounts()
     hidden = read_lines(HIDDEN)
     kept = read_lines(KEEP)
@@ -215,6 +308,29 @@ def state():
         if ig is not None:
             r["ig"] = ig_per.get(f, {"state": "waiting"})  # waiting = not public on YouTube yet
         r["decision"] = os.path.exists(base + ".decision.json")
+        dur = duration_secs(f)
+        r["duration_secs"] = dur
+        r["search_term"] = search_term_of(r["title"])
+        own = ownergate.entry(f)
+        r["owner"] = {k: own[k] for k in ("hold", "reject") if own.get(k)}
+        r["targets"] = ownergate.targets(f)
+        ig_t, tt_t = social_title(base, ".ig.txt"), social_title(base, ".tiktok.txt")
+        r["platform_variants"] = {
+            "youtube": {"label": "YouTube Shorts", "title": r["title"], "durationSecs": dur,
+                        "note": "posts as rendered"},
+            "instagram": {"label": f"Instagram Reel (≤{caps['instagram']:g}s)", "title": ig_t or r["title"],
+                          "durationSecs": dur,
+                          "note": (f"too long: skipped (>{caps['instagram']:g}s)"
+                                   if dur and dur > caps["instagram"] else "fits")},
+            "tiktok": {"label": f"TikTok (prefers ≤{caps['tiktok']:g}s)", "title": (tt_t or r["title"]).split(" #")[0],
+                       "durationSecs": dur,
+                       "note": (f"longer than {caps['tiktok']:g}s: ranked lower" if dur and dur > caps["tiktok"] else "fits")},
+        }
+        if rv:
+            vs = rv.get("verdicts") or {}
+            r["verdicts"] = [{"reviewer": k, "pass": bool(v.get("pass")), "quality": v.get("quality"),
+                              "reason": str(v.get("reason") or "")[:240], "model": v.get("model")}
+                             for k, v in vs.items() if v and not v.get("skipped")]
         rows.append(r)
     for s in per.values():
         for k in ("approved", "posted", "good"):
@@ -224,8 +340,13 @@ def state():
         rem = clipcfg.due_reminders()
     except Exception:
         rem = []
+    try:
+        import comments
+        dem = [{k: c.get(k) for k in ("id", "author", "text", "request", "likes", "video_title")} for c in comments.demands()]
+    except Exception:
+        dem = []
     return {"now": time.time(), "mode": mode, "accounts": per, "ig": ig, "live": live_status(), "clips": rows,
-            "reminders": rem}
+            "reminders": rem, "pendingDemands": dem}
 
 
 # ---------- actions ----------
@@ -301,6 +422,21 @@ def frame(ch):
                    capture_output=True, timeout=15)
     with open(stamp, "w") as fh:
         fh.write(src)
+    return out if os.path.exists(out) else None
+
+
+def cover(f):
+    """A card picture for a clip: its cover (CLIP.thumb.jpg) or, without one, a frame at 40% of the clip
+    (cached in the temp dir per file version)."""
+    base = os.path.splitext(f)[0]
+    if os.path.exists(base + ".thumb.jpg"):
+        return base + ".thumb.jpg"
+    import hashlib
+    out = os.path.join(FRAMES, "cover-" + hashlib.md5(f"{f}|{os.path.getmtime(f)}".encode()).hexdigest()[:16] + ".jpg")
+    if not os.path.exists(out):
+        at = max(0.5, (duration_secs(f) or 10) * 0.4)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.1f}", "-i", f, "-frames:v", "1", "-vf", "scale=360:-2",
+                        "-q:v", "5", out], capture_output=True, timeout=20)
     return out if os.path.exists(out) else None
 
 
@@ -430,9 +566,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
-            if u.path == "/":
+            if u.path in ("/", "/classic"):   # 29 Nov: new auditor panel; the old one stays at /classic
                 extra = {"Set-Cookie": f"panelkey={KEY}; Path=/; SameSite=Strict"} if KEY else None
-                return self.send(200, open(os.path.join(HERE, "panel.html"), encoding="utf-8").read(),
+                page = "panel.html" if u.path == "/" else "panel-classic.html"
+                return self.send(200, open(os.path.join(HERE, page), encoding="utf-8").read(),
                                  "text/html; charset=utf-8", extra)
             if u.path == "/api/state":
                 return self.send(200, state())
@@ -441,6 +578,34 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, perf.jload(perf.REPORT, {}))
             if u.path == "/api/analytics":
                 return self.send(200, analytics_data(0 if q.get("fresh") else 20))
+            if u.path == "/api/insights":   # 29 Nov phase 2: Insights tab (perf stats + Studio export + cost)
+                import insights
+                import audience
+                threading.Thread(target=audience.refresh_if_stale, daemon=True).start()   # twice a day, if signed in
+                # cost comes from the analytics cache (analytics_loop keeps it warm); never wait ~30 s for a rebuild
+                return self.send(200, insights.build(_AN["d"], tuple(PANEL_ACCOUNTS)))
+            if u.path == "/api/produce/search":   # 29 Nov phase 3: moments from viewer clips + mission cards
+                import produce
+                rows = produce.search(q.get("q", [""])[0], q.get("streamer", [""])[0], q.get("source", ["all"])[0],
+                                      limit=60, include_unrighted=bool(q.get("all")), any_game=bool(q.get("anygame")))
+                idx = produce.index()
+                streamers = sorted({v["streamer"] for v in idx["vods"].values() if v["streamer"]})
+                return self.send(200, {"results": rows, "indexed": len(idx["moments"]), "vods": len(idx["vods"]),
+                                       "streamers": [{"name": n, "rights": produce.rights_ok(n)[0]} for n in streamers],
+                                       "suggestions": produce.suggestions()})
+            if u.path == "/api/produce/jobs":
+                import produce
+                return self.send(200, {"jobs": produce.jobs()[-40:][::-1], "worker": produce.worker_running()})
+            if u.path == "/api/comments":   # 29 Nov phase 4: watcher comments (synced every 30 min in the background)
+                import comments
+                threading.Thread(target=comments.sync, daemon=True).start()   # no-op while the last sync is fresh
+                d = comments.load()
+                rows = sorted(d["comments"].values(), key=lambda c: c.get("published") or "", reverse=True)
+                return self.send(200, {"comments": rows[:200], "synced": d.get("synced"), "errors": d.get("errors") or {},
+                                       "demands": len(comments.demands())})
+            if u.path == "/api/channels":   # 29 Nov phase 5: editable posting settings
+                import channelcfg
+                return self.send(200, channelcfg.read_all())
             if u.path == "/api/analytics.csv":
                 d = analytics_data()
                 t = q.get("t", ["clips"])[0]
@@ -463,6 +628,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, decision.read(f) or {"error": "no decision record for this clip"})
             if u.path == "/media":
                 return self.file(q.get("f", [""])[0])
+            if u.path == "/cover":
+                f = os.path.realpath(q.get("f", [""])[0])
+                if not f.startswith(OUTPUT + os.sep) or not os.path.exists(f):
+                    return self.send(404, {"error": "no clip"})
+                pic = cover(f)
+                return self.file(pic) if pic else self.send(404, {"error": "no frame"})
             if u.path == "/frame":
                 ch = re.sub(r"[^\w:.-]", "", q.get("ch", [""])[0]).replace(":", "_")
                 f = frame(ch)
@@ -488,6 +659,38 @@ class H(BaseHTTPRequestHandler):
                 if body.get("account") not in accounts():
                     return self.send(400, {"error": "unknown account"})
                 approve(f, body["account"], path == "/api/approve")
+            elif path == "/api/hold" and f:
+                import ownergate
+                ownergate.set_hold(f, bool(body.get("on", True)), body.get("reason") or "")
+            elif path in ("/api/reject", "/api/restore") and f:
+                import ownergate
+                on = path == "/api/reject"
+                ownergate.set_reject(f, on, body.get("reason") or "")
+                if on:
+                    for name in accounts():
+                        approve(f, name, False)   # a rejected clip leaves the approved list too
+                hide(f, on)
+            elif path == "/api/publish" and f:
+                # "Publish now" = approve for the panel's accounts; the watchers still apply pacing, review and rights
+                import ownergate
+                if ownergate.entry(f).get("hold") or ownergate.entry(f).get("reject"):
+                    return self.send(400, {"error": "clip is on hold or rejected: resume / restore it first"})
+                if isinstance(body.get("targets"), dict):
+                    ownergate.set_targets(f, body["targets"])
+                for name in accounts():
+                    if ownergate.targets(f).get("youtube"):
+                        approve(f, name, True)
+            elif path == "/api/clip/update" and f:
+                import ownergate
+                import retitle
+                if isinstance(body.get("targets"), dict):
+                    ownergate.set_targets(f, body["targets"])
+                fields = {k: body[k] for k in ("title", "caption") if isinstance(body.get(k), str)}
+                try:
+                    changed = retitle.set_text(f, fields) if fields else []
+                except ValueError as ex:
+                    return self.send(400, {"error": str(ex)})
+                return self.send(200, {"ok": True, "changed": changed})
             elif path in ("/api/hide", "/api/unhide"):
                 hide(f, path == "/api/hide")
             elif path in ("/api/keep", "/api/unkeep"):
@@ -500,6 +703,61 @@ class H(BaseHTTPRequestHandler):
                 try:
                     perf.set_status(str(body.get("id", "")), "enabled" if path.endswith("enable") else "disabled")
                 except SystemExit as ex:
+                    return self.send(400, {"error": str(ex)})
+            elif path == "/api/insights/refresh":   # pull fresh numbers now (perf.py collect + analyze, background)
+                busy = subprocess.run(["pgrep", "-f", "pipeline/perf.py (collect|analyze)"], capture_output=True).returncode == 0
+                if not busy:
+                    py = os.path.join(ROOT, ".venv", "bin", "python")
+                    log = open(os.path.join(LOGDIR, "perf-panel.log"), "a")
+                    subprocess.Popen(["/bin/sh", "-c", f'"{py}" pipeline/perf.py collect && "{py}" pipeline/perf.py analyze'],
+                                     cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
+                return self.send(200, {"ok": True, "started": not busy})
+            elif path == "/api/produce/submit":
+                import produce
+                try:
+                    job = produce.submit(str(body.get("vod", "")), body.get("t"), str(body.get("streamer", "")),
+                                         str(body.get("title") or ""))
+                except (ValueError, TypeError) as ex:
+                    return self.send(400, {"error": str(ex)})
+                return self.send(200, {"ok": True, "job": job})
+            elif path == "/api/produce/cancel":
+                import produce
+                return self.send(200, {"ok": produce.cancel(str(body.get("id", "")))})
+            elif path == "/api/comments/sync":
+                import comments
+                new, tot, errs = comments.sync(force=True)
+                return self.send(200, {"ok": True, "new": new, "total": tot, "errors": errs})
+            elif path in ("/api/comments/draft", "/api/comments/reply", "/api/comments/status"):
+                import comments
+                cid = str(body.get("id", ""))
+                try:
+                    if path.endswith("draft"):
+                        rec = comments.draft(cid)
+                    elif path.endswith("reply"):   # the owner pressed Send on exactly this text
+                        rec = comments.reply(cid, body.get("text"))
+                    else:
+                        rec = comments.set_status(cid, str(body.get("status", "")))
+                except (KeyError, ValueError, RuntimeError) as ex:
+                    return self.send(400, {"error": str(ex).strip("'")})
+                return self.send(200, {"ok": True, "comment": rec})
+            elif path == "/api/channels/save":
+                import channelcfg
+                plat = body.get("platform")
+                try:
+                    if plat == "youtube":
+                        n = channelcfg.save_youtube(str(body.get("name", "")), body.get("gap"), body.get("cap"))
+                        return self.send(200, {"ok": True, "windows": n, "live": True})
+                    if plat in channelcfg.LIMITS and isinstance(body.get("values"), dict):
+                        changed = channelcfg.save_platform(plat, body["values"])
+                        return self.send(200, {"ok": True, "changed": changed, "live": False})
+                except (ValueError, KeyError) as ex:
+                    return self.send(400, {"error": str(ex).strip("'")})
+                return self.send(400, {"error": "bad request"})
+            elif path == "/api/channels/restart":
+                import channelcfg
+                try:
+                    return self.send(200, {"ok": True, **channelcfg.restart(str(body.get("platform", "")))})
+                except ValueError as ex:
                     return self.send(400, {"error": str(ex)})
             elif path == "/api/reminder/done" and body.get("text"):
                 import clipcfg
@@ -530,6 +788,13 @@ def main():
             with open(kf, "w") as fh:
                 fh.write(KEY)
     threading.Thread(target=analytics_loop, daemon=True).start()
+    try:   # a produce job left "running" by a worker that died goes back to the queue (once)
+        import produce
+        produce.recover()
+        if any(j["status"] == "queued" for j in produce.jobs()):
+            produce.start_worker()
+    except Exception as ex:
+        print("produce recover failed:", ex, flush=True)
     srv = ThreadingHTTPServer((host, a.port), H)
     print(f"clip panel → http://localhost:{a.port}" + (f"/?k={KEY}" if KEY else ""), flush=True)
     if a.lan:

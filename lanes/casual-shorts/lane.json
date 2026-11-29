@@ -1,0 +1,15 @@
+{
+  "title": "Casual GTA 6 Shorts: music reactions and funny gameplay",
+  "description": "Short, casual GTA 6 clips for YouTube and TikTok. Music-confirmed clips are TikTok-only; every other approved clip can go to both platforms.",
+  "default": false,
+  "services": {
+    "casual-shorts": {"script": "lanes/casual-shorts/casual.py", "args": ["watch"], "nice": 15}
+  },
+  "inputs": {
+    "twitch_category": "Grand Theft Auto VI",
+    "languages": ["en"],
+    "blocked": ["trymacs"],
+    "extra_logins": []
+  },
+  "clip_logs": ["output/casual/clips.jsonl"]
+}

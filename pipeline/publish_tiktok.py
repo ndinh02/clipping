@@ -18,14 +18,16 @@ Two modes (config tiktok.mode):
          privacy SELF_ONLY (only you see it), so leave this off until the audit passes, then set tiktok.privacy
          to PUBLIC_TO_EVERYONE.
 
-What gets sent: same rule as Instagram — clips the YouTube account (--follow, default en) has already published
-PUBLIC, i.e. they passed approval / the 3-agent review gate. Newest first, max --max-age hours old, never twice,
-never a repost of a clip TikTok already has.
+What gets sent: clips the YouTube account (--follow, default en) has already published PUBLIC, plus review-approved
+TikTok-only casual clips. The latter are short music moments that must never go to YouTube. Newest first, max
+--max-age hours old, never twice, never a repost of a clip TikTok already has.
 Caption: CLIP.tiktok.txt from render_seam (CLIP.<lang>.tiktok.txt for a non-English --follow account) + up to 2 trend
 tags (the `tags` command, fresh for 3 days; else config tiktok.search_tags). Ad clips: the branded-content toggle is
 set (direct) or the reminder goes with the caption (draft).
-Pacing: --gap minutes between sends (default 45) and --daily-max per rolling 24 h (default 6). TikTok reach drops
-when an account dumps many near-identical clips a day; Clippy settled on 3-5/day.
+Pacing: --gap minutes between sends and --daily-max per rolling 24 h, from config tiktok.gap_min / daily_max (240 / 3).
+TikTok reach drops when an account dumps many near-identical clips a day; Clippy settled on 3-5/day.
+Order (27 Nov audit): --pick best = Instagram's priority (review x10 + jank/search bonus) minus a length penalty over
+tiktok.max_secs; nothing below tiktok.min_priority goes out. --pick newest = the old order.
 Secrets: .secrets/tiktok.json (chmod 600, never printed; access token lasts 2 h and is refreshed with the 180-day
 refresh token, which TikTok rotates on every refresh). State: output/tiktok/posted.jsonl.
 """
@@ -286,9 +288,64 @@ def due(a):
         video = r.get("uploaded") or f
         if os.path.exists(video):
             rows.append({**r, "video": video})
+    rows += tiktok_only_rows(a, done, orig, now)
     import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
-    return sorted(rows, key=lambda r: r["at"], reverse=True)
+    import ownergate  # panel: owner hold / reject / TikTok switched off for this clip
+    rows = [r for r in rows if ownergate.allowed(r["file"], "tiktok")]
+    rows.sort(key=lambda r: r["at"], reverse=True)
+    if a.pick == "best":   # best first (newest breaks ties); below --min-priority never goes out
+        for r in rows:
+            r["prio"], r["why"] = priority(r)
+        rows = [r for r in rows if r["prio"] >= a.min_priority]
+        rows.sort(key=lambda r: (r["prio"], r["at"]), reverse=True)
+    return rows
+
+
+def tiktok_only_rows(a, done, orig, now=None):
+    """Review-approved casual clips that are intentionally excluded from YouTube.
+
+    ``review.py`` records the final 3-agent verdict in the shared review log.
+    That is the approval signal here; ``approved.txt`` is a YouTube queue and
+    deliberately does not contain these files.
+    """
+    import publish as P
+    now = time.time() if now is None else now
+    reviews = {r["file"]: r for r in P.read_jsonl(P.REVIEW_LOG) if r.get("file")}
+    rows = []
+    for c in P.clips():
+        f = c.get("file") or ""
+        if "/output/casual/" not in f or not P.tiktok_only(c) or not os.path.exists(f):
+            continue
+        prev = done.get(f) or done.get(orig.get(f))
+        if prev and not (prev.get("event") == "failed" and prev.get("retry")):
+            continue
+        rv = reviews.get(f) or {}
+        if not rv.get("passed"):
+            continue
+        at = float(rv.get("ts") or c.get("ready") or os.path.getmtime(f))
+        if a.max_age and now - at > a.max_age * 3600:
+            continue
+        if now - at < a.delay * 60:
+            continue
+        rows.append({**c, "file": f, "video": f, "at": at,
+                     "streamer": c.get("streamer") or P.streamer_of(c), "tiktok_only": True})
+    return rows
+
+
+def priority(r):
+    """27 Nov TikTok audit (research/tiktok-studio-2026-11-27): the first post was 58 s long, review 4.67, and lost
+    nearly everyone at 0:02 (6.6 s average watch, 0.3% finished). Same ranking as Instagram (publish_ig.priority:
+    review x10 + jank/search bonus), minus length_penalty points per 10 s over tiktok.max_secs."""
+    pts, why = IG.priority(r)
+    c = cfg()
+    limit, per10 = c.get("max_secs", 35), c.get("length_penalty", 6)
+    secs = IG.video_secs(r["video"])
+    if limit and secs > limit:
+        cut = round((secs - limit) / 10 * per10, 1)
+        pts -= cut
+        why += f", {secs:.0f}s -{cut:g}"
+    return round(pts, 1), why
 
 
 def recent_posts(hours=24):
@@ -442,8 +499,9 @@ def cmd_queue(a):
     print(f"sent in last 24 h: {len(recent_posts())}/{a.daily_max} · waiting: {len(rows)} · "
           f"mode {cfg().get('mode', 'draft')} · trend tags {' '.join(trend_tags()) or '—'}")
     for r in rows[:15]:
-        print(f"  {time.strftime('%H:%M', time.localtime(r['at']))}  {r.get('streamer', '?'):<16} "
-              f"{os.path.relpath(r['video'], ROOT)}")
+        pr = f"{r['prio']:>5.1f} " if "prio" in r else ""
+        print(f"  {pr}{time.strftime('%H:%M', time.localtime(r['at']))}  {r.get('streamer', '?'):<16} "
+              f"{os.path.relpath(r['video'], ROOT)}" + (f"  ({r['why']})" if r.get("why") else ""))
     for r in tt_posted().values():
         if r.get("event") == "uploading":
             print(f"  ⚠️  unconfirmed send (check the TikTok inbox): {os.path.relpath(r['video'], ROOT)}")
@@ -564,8 +622,15 @@ def main():
     ap.add_argument("tags", nargs="*", help="tags: up to 2 trend tags (none = clear)")
     ap.add_argument("--source", default="", help="tags: where they came from (kept in the file)")
     ap.add_argument("--follow", default="en", help="YouTube account whose public posts are mirrored (default en)")
-    ap.add_argument("--gap", type=float, default=45, help="minutes between TikTok sends (default 45)")
-    ap.add_argument("--daily-max", type=int, default=6, help="max sends per rolling 24 h (default 6)")
+    c = cfg()   # 27 Nov: defaults live in config tiktok.* (few, short, best clips a day); flags override
+    ap.add_argument("--gap", type=float, default=c.get("gap_min", 240),
+                    help="minutes between TikTok sends (config tiktok.gap_min, default 240)")
+    ap.add_argument("--daily-max", type=int, default=c.get("daily_max", 3),
+                    help="max sends per rolling 24 h (config tiktok.daily_max, default 3)")
+    ap.add_argument("--pick", choices=["best", "newest"], default=c.get("pick", "best"),
+                    help="which waiting clip goes next: best = review quality + jank/search bonus - length penalty")
+    ap.add_argument("--min-priority", type=float, default=c.get("min_priority", 0),
+                    help="best mode: never send clips below this priority (config tiktok.min_priority)")
     ap.add_argument("--max-age", type=float, default=12, help="only clips YouTube posted in the last N hours (0 = any)")
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before TikTok")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")

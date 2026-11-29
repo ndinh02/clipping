@@ -134,7 +134,8 @@ def collect():
                 if r.get("event") != "done" or not mid:
                     continue
                 ins = {}
-                for metric in ("views", "reach", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time"):
+                for metric in ("views", "reach", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time",
+                               "reels_skip_rate"):   # 27 Nov: skip rate = % who swiped away in the first 3 s
                     try:
                         d = IG.api("GET", f"{mid}/insights", tok, metric=metric).get("data", [])
                         if d:
@@ -153,11 +154,15 @@ def collect():
                        "views": int(ins.get("views", 0)), "likes": int(m.get("like_count", 0)),
                        "comments": int(m.get("comments_count", 0)), "reach": ins.get("reach"),
                        "saves": ins.get("saved"), "shares": ins.get("shares"),
-                       "avg_watch_s": round((ins.get("ig_reels_avg_watch_time") or 0) / 1000, 1), "at": now}
+                       "avg_watch_s": round((ins.get("ig_reels_avg_watch_time") or 0) / 1000, 1),
+                       "skip_rate": ins.get("reels_skip_rate"),
+                       "shares_per_1k_reach": round(1000 * (ins.get("shares") or 0) / ins["reach"], 2)
+                       if ins.get("reach") else None, "at": now}
                 stats[f"ig:{mid}"] = rec
                 snaps.append({"t": now, "k": f"ig:{mid}", "age_h": round((now - pub) / 3600, 1), "views": rec["views"],
                               "likes": rec["likes"]})
             log(f"instagram: {sum(1 for k in stats if k.startswith('ig:'))} reels")
+            ig_account(s, IG)
     except Exception as ex:
         log(f"instagram skipped: {str(ex)[:150]}")
     try:   # TikTok (24 Nov): needs the video.list scope; drafts are matched to their clip by caption
@@ -205,6 +210,40 @@ def sidecar(f):
 
 
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF☀-➿]")
+
+
+IG_ACCOUNT = os.path.join(ROOT, "output", "perf", "ig_account.jsonl")
+
+
+def ig_account(s, IG):
+    """27 Nov (IG audit): Instagram only splits follower vs non-follower at ACCOUNT level (per-Reel it is not in the
+    API). One line per day: reach + views split by follow_type, follower count. Non-follower share = whether clips
+    travel past the people who already follow; follows per reach = whether the profile converts them."""
+    day = datetime.now(ET).strftime("%Y-%m-%d")
+    seen = {json.loads(ln).get("day") for ln in open(IG_ACCOUNT)} if os.path.exists(IG_ACCOUNT) else set()
+    if day in seen:
+        return
+    rec = {"day": day, "t": time.time()}
+    try:
+        rec["followers"] = IG.api("GET", s["ig_user_id"], s["token"], fields="followers_count").get("followers_count")
+    except Exception:
+        pass
+    for metric in ("reach", "views"):
+        try:
+            d = IG.api("GET", f"{s['ig_user_id']}/insights", s["token"], metric=metric, period="day",
+                       metric_type="total_value", breakdown="follow_type")["data"][0]["total_value"]
+            split = {x["dimension_values"][0].lower(): x["value"]
+                     for b in d.get("breakdowns", []) for x in b.get("results", [])}
+            rec[metric] = d.get("value")
+            rec[f"{metric}_non_follower"] = split.get("non_follower", 0)
+            rec[f"{metric}_non_follower_pct"] = round(100 * split.get("non_follower", 0) / d["value"], 1) if d.get("value") else None
+        except Exception as ex:
+            rec[f"{metric}_error"] = str(ex)[:120]
+    os.makedirs(os.path.dirname(IG_ACCOUNT), exist_ok=True)
+    with open(IG_ACCOUNT, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
+    log(f"instagram account: reach {rec.get('reach')} ({rec.get('reach_non_follower_pct')}% non-follower), "
+        f"followers {rec.get('followers')}")
 
 
 def features(r, clip, crowd):

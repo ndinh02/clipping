@@ -15,9 +15,27 @@ lanes/<name>/*.py         the lane's own entry points
 |---|---|---|---|
 | `streamer` | yes | live, overflow, stories, farm, vod, missions | live reaction clips from the watchlist, overflow, story Shorts, VOD catch-up, jank |
 | `content-rewards` | yes | crsubmit | 30-min submit alerts for posted Shorts in a joined campaign |
-| `gta6-gameplay` | no | gameplay | GTA 6 scene reactions, gameplay problems, funny + relatable moments from any English VOD (viewer clips = signal, see `gameplay.py`) |
+| `gta6-gameplay` | yes | gameplay, radar | GTA 6 scene reactions, gameplay problems, funny + relatable moments from any English VOD (viewer clips = signal, see `gameplay.py`); `radar` = Topic Radar, below |
+| `casual-shorts` | no | casual-shorts | ≤35-second GTA 6 music reactions and funny gameplay; music-confirmed clips are TikTok-only |
 
 Core services run whatever lanes are on: review, panel, cleanup, perf, repost, publish-&lt;account&gt;, instagram, tiktok.
+
+## Topic Radar (gameplay lane, 27 Nov)
+
+`pipeline/topicradar.py` (config `config/topic_radar.json`) reads local exports only: Studio search terms, research
+outliers, saved autocomplete, viewer-clip titles. It writes a daily snapshot plus `output/topic-radar/daily-report.md`.
+Nothing is boosted until you approve it:
+
+```
+.venv/bin/python pipeline/topicradar.py snapshot --force     # rebuild now (service does it every 24 h)
+.venv/bin/python pipeline/topicradar.py approve <id>          # needs 2+ evidence sources, else --force
+.venv/bin/python pipeline/topicradar.py learn / apply <id>    # real views -> raise/lower proposals, applied by hand
+```
+
+An approved topic gives gameplay moments whose viewer-clip titles hold 2+ of its words a capped boost (max 10 ->
+ratio +1). Ranking only: context gate, review and rights gate are unchanged. Spoiler/ending/cutscene topics are
+blocked. Mission names are `covered` (the mission hunter already boosts them). Leaks, price, hardware and mods
+topics are dropped.
 
 ## Turn lanes on
 
@@ -25,7 +43,7 @@ Core services run whatever lanes are on: review, panel, cleanup, perf, repost, p
 ./launch.sh lanes                                   # list lanes + services
 LANES="gta6-gameplay" ./launch.sh                   # only the gameplay lane (+ core)
 LANES="streamer gta6-gameplay" ./launch.sh          # two lanes
-./launch.sh                                         # default lanes (streamer + content-rewards)
+./launch.sh                                         # default lanes (streamer + content-rewards + gta6-gameplay)
 ./launch.sh start gameplay                          # add one lane service to a running launch
 ```
 

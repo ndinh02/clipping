@@ -1,0 +1,27 @@
+{
+  "_doc": "Casual Shorts stays off by default. The boundary cap is 35 seconds including no end card; tease is off so it cannot extend a clip past that limit.",
+  "boundary": {
+    "target_len": 28.0,
+    "final_max": 35.0,
+    "final_max_extended": 35.0
+  },
+  "tease": {"enabled": false},
+  "casual": {
+    "period": "week",
+    "min_views": 500,
+    "per_pass": 20,
+    "every_h": 6,
+    "rights_only": true,
+    "per_vod": 4,
+    "min_score": 35,
+    "buffer": 8,
+    "cluster_s": 45,
+    "min_clip_views": 20,
+    "llm_classify": false,
+    "music_ratio": 0.3,
+    "buckets": {
+      "music": {"weight": 0.55, "what": "a song/radio moment and an on-stream reaction; music detector decides whether it becomes TikTok-only"},
+      "funny": {"weight": 0.45, "what": "funny, janky GTA 6 gameplay; shared with YouTube and TikTok unless music is detected"}
+    }
+  }
+}

@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clip Panel</title>
+<style>
+:root{
+  --bg:#0f0d12; --panel:#18151d; --panel2:#211d28; --line:#2e2937; --ink:#f1edf5; --muted:#9a91a6;
+  --rec:#ff4d5e; --ok:#3ddc97; --warn:#ffc04d; --blue:#6fa8ff; --accent:#c38bff;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 10px}
+button:hover{border-color:#4a4256}
+button:disabled{opacity:.4;cursor:default}
+a{color:var(--blue)}
+.wrap{max-width:1400px;margin:0 auto;padding:12px 16px 80px}
+
+/* top bar */
+header{position:sticky;top:0;z-index:5;background:rgba(15,13,18,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:1400px;margin:0 auto;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.02em}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--rec);box-shadow:0 0 0 0 rgba(255,77,94,.6);animation:pulse 1.6s infinite}
+.dot.ok{background:var(--ok)}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(255,77,94,0)}100%{box-shadow:0 0 0 0 rgba(255,77,94,0)}}
+.acct{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:12px;color:var(--muted)}
+.acct b{color:var(--ink)}
+.spacer{flex:1}
+.mode button.active{background:var(--accent);color:#16091f;border-color:var(--accent);font-weight:700}
+.stale{color:var(--warn)}
+
+/* live strip */
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:18px 0 8px;font-weight:600;display:flex;gap:10px;align-items:center}
+.live{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.cam{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+.cam img,.cam video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+.cam .lbl{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;font-size:12px}
+.cam .lbl button{padding:3px 8px;font-size:12px}
+.off{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.off span{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+details.log{margin-top:10px}
+details.log summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.log pre{font:11px/1.45 var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto;white-space:pre-wrap}
+
+/* clips */
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border-radius:999px;font-size:12px;padding:4px 11px}
+.tabs button.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card.sel{outline:2px solid var(--accent);outline-offset:1px}
+.card.new{border-color:var(--rec)}
+/* review gate verdicts (review.py): green = 3/3 approved, red = rejected (deleted 3 min later), amber = reviewing */
+.card.rv-approved{border:3px solid var(--ok)}
+.card.rv-rejected{border:3px solid var(--rec)}
+.card.rv-pending{border:3px dashed var(--warn)}
+.badge.rv-approved{background:var(--ok);color:#06180f;border:0}
+.badge.rv-rejected{background:var(--rec);color:#fff;border:0}
+.badge.rv-pending{background:var(--warn);color:#211600;border:0}
+.card.rv-kept{border:3px solid #3b82f6}
+/* 20 Nov audit: HOLD = no blocker, the owner decides; decision record viewer */
+.card.rv-hold{border:3px solid #a78bfa}
+.badge.rv-hold{background:#a78bfa;color:#160b2e;border:0}
+.why.hold{color:#a78bfa}
+.acts .dec{background:transparent;color:inherit;border:1px solid var(--line)}
+.decbox{margin-top:8px;font-size:12px;line-height:1.4;border-top:1px solid var(--line);padding-top:6px;max-height:320px;overflow:auto}
+.decbox .w{font-weight:600}.decbox .lost{opacity:.7}.decbox .sev-BLOCKER{color:var(--rec)}.decbox .sev-FIXABLE{color:var(--warn)}.decbox .sev-PREFERENCE{opacity:.7}
+.note{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.note textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid #3b82f6;background:transparent;color:inherit;resize:vertical}
+.note .nsend{align-self:flex-end;background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:5px 14px;font-weight:600;cursor:pointer}
+.nstat{font-size:12px;opacity:.9}.nstat.ns-working,.nstat.ns-queued{color:var(--warn)}.nstat.ns-failed{color:var(--rec)}
+.badge.rv-kept{background:#3b82f6;color:#fff;border:0}
+.acts .keep{background:#3b82f6;color:#fff;border:0;font-weight:600}
+.acts .keep.undo{background:transparent;color:inherit;border:1px solid #3b82f6}
+.why{font-size:12px;color:var(--rec)}
+.vid{position:relative;aspect-ratio:9/16;background:#000;max-height:460px}
+.vid img,.vid video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.vid .play{position:absolute;inset:0;border:0;background:transparent;display:grid;place-items:center;font-size:44px;color:#fff;text-shadow:0 2px 12px #000;border-radius:0}
+.badges{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.15)}
+.badge.hi{background:var(--ok);color:#06180f;border:0}
+.badge.mid{background:var(--warn);color:#211600;border:0}
+.langs{position:absolute;bottom:8px;right:8px;display:flex;gap:4px}
+.langs button{padding:2px 7px;font-size:11px;background:rgba(0,0,0,.7)}
+.langs button.active{background:var(--ink);color:var(--bg)}
+.body{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.title{font-weight:700;font-size:14px}
+.meta{font-size:12px;color:var(--muted)}
+.cap{font-size:12px;color:#cfc6da}
+.acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 12px}
+.acts .ap{flex:1;min-width:110px;font-weight:700}
+/* Instagram (24 Nov): read-only status, Instagram mirrors the EN channel's public posts */
+.acct.ig b{background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af);-webkit-background-clip:text;background-clip:text;color:transparent}
+.acts .ig{flex:1;min-width:110px;font-weight:700;cursor:default;border-style:dashed}
+.acts .ig.ig-posted{cursor:pointer;border-style:solid;border-color:#dd2a7b;color:#f58fbf;background:rgba(221,42,123,.12)}
+.acts .ig.ig-next{border-color:var(--warn);color:var(--warn)}
+.acts .ig.ig-unconfirmed{border-color:var(--bad,#ff6b6b);color:var(--bad,#ff6b6b)}
+.st-review{}
+.st-approved{background:rgba(61,220,151,.14);border-color:var(--ok);color:var(--ok)}
+.st-posted{background:rgba(111,168,255,.14);border-color:var(--blue);color:var(--blue)}
+.st-auto{border-color:var(--warn);color:var(--warn)}
+.st-blocked{opacity:.45}
+.empty{color:var(--muted);padding:30px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+.keys{font-size:11px;color:var(--muted)}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:var(--panel)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* view switch + analytics */
+.views{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.views button{border:0;background:transparent;padding:4px 12px;border-radius:7px;font-size:13px}
+.views button.active{background:var(--ink);color:var(--bg);font-weight:700}
+.hidden{display:none!important}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.kpi .v{font-size:24px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:2px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+table.t{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+table.t th{color:var(--muted);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+table.t th.n,table.t td.n{text-align:right}
+table.t td{padding:6px 8px;border-bottom:1px solid rgba(46,41,55,.6);vertical-align:top}
+table.t tr:hover td{background:var(--panel2)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
+.pill.remove{color:#ff8a8a;border-color:#d03b3b;background:rgba(208,59,59,.12)}
+.pill.watch{color:#fab219;border-color:#fab219;background:rgba(250,178,25,.10)}
+.pf-plat{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.pf-plat>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px}
+.pf-row{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.pf-row .t{flex:1}.pf-row .why{color:var(--muted);font-size:12px;margin-top:2px}
+.pf-row button{white-space:nowrap}
+.pill.enabled{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
+.pill.proposed{color:#fab219;border-color:#fab219}.pill.stale,.pill.disabled{color:var(--muted)}
+.pill.keep{color:#3ddc97;border-color:#0ca30c;background:rgba(12,163,12,.12)}
+.pill.pass{color:#3ddc97;border-color:#0ca30c}.pill.fail{color:#ff8a8a;border-color:#d03b3b}
+.adv{display:grid;gap:8px}
+.adv div{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.adv b{white-space:nowrap}
+.sharebar{height:6px;border-radius:3px;background:#3987e5;min-width:2px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 9px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .1s;z-index:3}
+.exp{display:flex;gap:6px;flex-wrap:wrap}
+.exp a{text-transform:none;letter-spacing:0;font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--panel2);color:var(--ink)}
+.note{font-size:12px;color:var(--muted)}
+@media (max-width:900px){ .two{grid-template-columns:1fr} }
+@media (max-width:600px){ .live{grid-template-columns:1fr 1fr} .grid{grid-template-columns:1fr} .vid{max-height:70vh} }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <span class="brand"><span class="dot" id="livedot"></span>Clip Panel</span>
+  <span class="views"><button data-view="clips">Clips</button><button data-view="an">📊 Analytics</button></span>
+  <span id="accts" style="display:flex;gap:8px;flex-wrap:wrap"></span>
+  <span class="spacer"></span>
+  <span class="mode" title="sleep = auto-post clips scoring 75+ at a slower pace">
+    <button data-mode="awake">☀️ Awake</button>
+    <button data-mode="sleep">🌙 Sleep</button>
+  </span>
+</div></header>
+
+<div class="wrap" id="v-clips">
+  <h2>Live <span id="liveinfo" style="text-transform:none;letter-spacing:0"></span></h2>
+  <div class="live" id="live"></div>
+  <div class="off" id="offline"></div>
+  <details class="log"><summary>Pipeline log</summary><pre id="log"></pre></details>
+
+  <h2 style="justify-content:space-between">
+    <span>Clips</span>
+    <span class="keys"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>space</kbd> play · <kbd>1</kbd>/<kbd>2</kbd> approve account · <kbd>x</kbd> hide</span>
+  </h2>
+  <div class="tabs" id="tabs"></div>
+  <div style="height:10px"></div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="wrap hidden" id="v-an">
+  <h2 style="justify-content:space-between"><span>Whole project · <span id="an-range" style="text-transform:none;letter-spacing:0"></span></span>
+    <span class="exp">
+      <a href="/api/analytics/report">⬇ Report (.md)</a><a href="/api/analytics.csv?t=clips">clips.csv</a><a href="/api/analytics.csv?t=streams">streams.csv</a>
+      <a href="/api/analytics.csv?t=agents">agents.csv</a><a href="/api/analytics.csv?t=sessions">sessions.csv</a><a href="/api/analytics.csv?t=hours">hours.csv</a><a href="/api/analytics" target="_blank">all (JSON)</a>
+    </span></h2>
+  <div class="kpis" id="an-kpis"></div>
+
+  <h2>📈 What works — real views (perf.py, every 6 h)</h2>
+  <div class="box" id="pf"><div class="note">Loading…</div></div>
+  <div style="height:10px"></div>
+
+  <h2>Agents — who works, which model, who can go</h2>
+  <div class="box adv" id="an-advice"></div>
+  <div style="height:10px"></div>
+  <div class="box"><div id="an-agents"></div></div>
+
+  <div class="two" style="margin-top:12px">
+    <div class="box"><h2 style="margin-top:0">Money per hour</h2><div class="chart" id="an-cost"></div></div>
+    <div class="box"><h2 style="margin-top:0">Money by model</h2><div id="an-models"></div></div>
+  </div>
+  <div class="box" style="margin-top:12px"><h2 style="margin-top:0">Pipeline activity per hour</h2><div class="chart" id="an-act"></div>
+    <div class="note">Streams being recorded, chat spikes, clips rendered, clips that passed the 3-agent gate, and posts.</div></div>
+
+  <h2>Streams — how good was each stream</h2>
+  <div class="box"><div id="an-streams"></div></div>
+
+  <h2>Does the stream affect clip quality?</h2>
+  <div class="two">
+    <div class="box"><div class="note">By stream viewers</div><div id="an-q-viewers"></div></div>
+    <div class="box"><div class="note">By pipeline score</div><div id="an-q-score"></div></div>
+    <div class="box"><div class="note">By clip type</div><div id="an-q-type"></div></div>
+    <div class="box"><div class="note">By source (live recording / overflow Twitch clips / VOD)</div><div id="an-q-src"></div></div>
+  </div>
+  <div class="box" style="margin-top:12px"><div class="note">Why the review gate failed clips (per reviewer)</div><div id="an-reasons"></div></div>
+
+  <h2>Every clip</h2>
+  <div class="box"><div id="an-clips"></div></div>
+
+  <h2>Chat sessions (building the project)</h2>
+  <div class="box"><div id="an-sessions"></div></div>
+  <p class="note" id="an-foot"></p>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let S = null, filter = "review", sel = 0, seen = new Set(), firstLoad = true;
+const LANG = {en:"EN", de:"DE"};
+const viewLang = {};   // file -> lang being previewed
+try { filter = localStorage.getItem("panel.filter") || "review"; } catch(e) {}
+
+const media = p => "/media?f=" + encodeURIComponent(p);
+const ago = t => { const s = Math.max(0, Date.now()/1000 - t); return s < 90 ? Math.round(s)+"s" : s < 5400 ? Math.round(s/60)+"m" : Math.round(s/3600)+"h"; };
+function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove("show"),1600); }
+async function post(path, body){
+  const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok){ toast("❌ "+((await r.json().catch(()=>({}))).error||r.status)); return false; }
+  return true;
+}
+
+function accNames(){ return Object.keys(S.accounts); }
+function stateOf(c){  // overall state for filtering
+  const v = Object.values(c.acc).map(a=>a.state);
+  if (c.hidden) return "hidden";
+  if (v.includes("review")) return "review";
+  if (v.includes("approved") || v.includes("auto")) return "approved";
+  if (v.includes("posted")) return "posted";
+  return "blocked";
+}
+function visible(){
+  return S.clips.filter(c => {
+    const st = stateOf(c);
+    if (filter === "all") return !c.hidden;
+    return st === filter;
+  });
+}
+
+function renderTop(){
+  const L = S.live;
+  $("#livedot").className = "dot " + (L.running ? "on" : "");
+  const stale = L.at && (()=>{ const [h,m,s]=L.at.split(":").map(Number); const d=new Date(); d.setHours(h,m,s,0); return (Date.now()-d)/1000 > 180; })();
+  $("#liveinfo").innerHTML = L.running
+    ? `live.py running · render queue ${L.render_queue ?? "–"} · status <span class="${stale?"stale":""}">${L.at||"–"}</span>`
+    : `<span class="stale">live.py is NOT running</span>`;
+  $("#accts").innerHTML = accNames().map((n,i) => {
+    const a = S.accounts[n];
+    const nxt = a.next > 0 ? `next in ${Math.ceil(a.next/60)}m` : "can post now";
+    return `<span class="acct" title="${a.window}"><b>${i+1} · ${n.toUpperCase()}</b> ${a.channel} · ${a.used}/${a.cap} today · ${nxt}${a.auto?` · <span style="color:var(--warn)">AUTO ≥${a.min_score}</span>`:""}</span>`;
+  }).join("") + (S.reminders||[]).map(r =>
+    `<span class="acct" style="background:var(--bad,#c0392b);color:#fff" title="due ${esc(r.due)}">⏰ ${esc(r.text)} <button onclick="remDone(this)" data-t="${esc(r.text)}">done</button></span>`).join("") + (S.ig ? (() => { const g = S.ig;
+    const nxt = !g.running ? `<span class="stale">watcher off</span>` : g.next == null ? "24 h cap reached" : g.next > 0 ? `next in ${Math.ceil(g.next/60)}m` : "can post now";
+    return `<span class="acct ig" title="Instagram posts every clip the EN channel made public (max 42 s, last 12 h), one per 20 min"><b>IG</b> @${esc(g.user)} · ${g.used}/${g.cap} in 24 h · ${g.waiting} waiting · ${nxt}</span>`; })() : "");
+  document.querySelectorAll(".mode button").forEach(b => b.classList.toggle("active", b.dataset.mode === S.mode));
+  $("#log").textContent = L.log.join("\n");
+}
+
+async function remDone(b){ await post("/api/reminder/done", {text: b.dataset.t}); b.parentNode.remove(); }
+
+const camState = {};  // channel -> "frame" | "peek"
+function renderLive(){
+  const ch = S.live.channels, rec = Object.keys(ch).filter(k => ch[k] === "REC");
+  const box = $("#live");
+  // keep existing cams (and playing peeks) in place; add/remove only what changed
+  [...box.children].forEach(el => { if (!rec.includes(el.dataset.ch)) el.remove(); });
+  rec.forEach(c => {
+    let el = box.querySelector(`[data-ch="${CSS.escape(c)}"]`);
+    if (!el) {
+      el = document.createElement("div"); el.className = "cam"; el.dataset.ch = c;
+      el.innerHTML = `<img alt=""><div class="lbl"><span><span class="dot on"></span>${c.replace(/^yt:/,"▶ ")}</span><button>▶ last 30s</button></div>`;
+      el.querySelector("button").onclick = () => togglePeek(el, c);
+      box.appendChild(el);
+    }
+    if (camState[c] !== "peek") el.querySelector("img").src = "/frame?ch=" + encodeURIComponent(c) + "&t=" + Date.now();
+  });
+  if (!rec.length) box.innerHTML = `<div class="empty" style="grid-column:1/-1">No stream is recording right now.</div>`;
+  const off = Object.keys(ch).filter(k => ch[k] !== "REC");
+  $("#offline").innerHTML = off.length ? off.map(k => `<span>${k} · ${ch[k]}</span>`).join("") : "";
+}
+function togglePeek(el, c){
+  const b = el.querySelector("button");
+  if (camState[c] === "peek") {
+    camState[c] = "frame"; el.querySelector("video")?.remove();
+    const img = document.createElement("img"); el.prepend(img); img.src = "/frame?ch="+encodeURIComponent(c)+"&t="+Date.now();
+    b.textContent = "▶ last 30s"; return;
+  }
+  camState[c] = "peek"; b.textContent = "■ back to live";
+  el.querySelector("img")?.remove();
+  const v = document.createElement("video");
+  v.controls = true; v.autoplay = true; v.playsInline = true;
+  v.src = "/peek?ch=" + encodeURIComponent(c) + "&t=" + Date.now();
+  el.prepend(v);
+}
+
+function renderTabs(){
+  const counts = {review:0, approved:0, posted:0, blocked:0, hidden:0, all:0};
+  S.clips.forEach(c => { counts[stateOf(c)]++; if(!c.hidden) counts.all++; });
+  const names = {review:"To review", approved:"Approved / queued", posted:"Posted", all:"All", hidden:"Hidden", blocked:"Blocked"};
+  $("#tabs").innerHTML = Object.keys(names).filter(k => k!=="blocked" || counts.blocked)
+    .map(k => `<button data-f="${k}" class="${k===filter?"active":""}">${names[k]} ${counts[k]}</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
+    filter = b.dataset.f; sel = 0; try{localStorage.setItem("panel.filter",filter)}catch(e){}; renderTabs(); renderGrid(true);
+  });
+}
+
+function cardHTML(c, i){
+  const lang = viewLang[c.file] || "en";
+  const v = lang === "en" ? {file:c.file, thumb:c.thumb, title:c.title} : c.variants[lang];
+  const sc = c.score ?? "–", cls = c.score >= 70 ? "hi" : c.score >= 45 ? "mid" : "";
+  const isNew = !firstLoad && !seen.has(c.file);
+  const rv = c.review || {status:"none"};
+  const left = rv.delete_at ? Math.max(0, rv.delete_at - Date.now()/1000) : null;
+  const hl = rv.delete_at ? Math.max(0, rv.delete_at - Date.now()/1000) : null;
+  const rvBadge = {approved: (rv.second ? "✓ approved · 2nd chance" : "✓ approved") + (rv.score != null ? ` · q${rv.score}` : ""),
+    hold: (rv.policy_ok ? "⏸ policy OK · your call" : "⏸ held · your call") + (hl != null ? ` · ${Math.floor(hl/3600)}h left` : ""),
+    pending: rv.second ? "♻️ 2nd chance: fixing + re-reviewing" : "⏳ reviewing",
+    rejected: left == null ? "✗ rejected" : left > 0 ? `✗ rejected · deletes in ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,"0")}` : "✗ rejected · deleting",
+    kept: "🛟 kept · fix title/description, then approve"}[rv.status];
+  // owner 20 Nov: Cancel = genuine clip, stop the delete + the second-try audit; the owner fixes the text by hand
+  const cancelBtn = (rv.status === "rejected" || (rv.status === "pending" && rv.second))
+    ? `<button class="keep" title="cancel delete + second try: keep this clip">🛟 Cancel delete</button>`
+    : rv.status === "kept" ? `<button class="keep undo" title="let the review delete it again">↩ un-keep</button>` : "";
+  const langs = Object.keys(c.variants).length
+    ? `<div class="langs">${["en", ...Object.keys(c.variants)].map(l => `<button data-lang="${l}" class="${l===lang?"active":""}">${LANG[l]}</button>`).join("")}</div>` : "";
+  const acts = accNames().map((n,k) => {
+    const a = c.acc[n] || {state:"blocked"};
+    const label = {review:`✓ Approve ${n.toUpperCase()}`, approved:`✓ ${n.toUpperCase()} queued · undo`,
+      posted:`↗ ${n.toUpperCase()} posted`, auto:`⚡ ${n.toUpperCase()} auto`, blocked:`${n.toUpperCase()} – on other channel`}[a.state];
+    return `<button class="ap st-${a.state}" data-acc="${n}" data-st="${a.state}" ${a.state==="blocked"?"disabled":""}>${label}</button>`;
+  }).join("");
+  const g = c.ig, igBtn = !g ? "" : `<button class="ig ig-${g.state}" ${g.url?`data-url="${esc(g.url)}"`:""} title="Instagram follows the EN YouTube post automatically">${
+    {posted:"↗ IG posted", next:"⏭ IG next", queued:`⏳ IG queued #${g.pos}`, unconfirmed:"⚠️ IG unconfirmed · check app",
+     skipped:`IG – skipped (${g.why})`, waiting:"IG – after EN post"}[g.state] || "IG"}</button>`;
+  return `<div class="card ${i===sel?"sel":""} ${isNew?"new":""} rv-${rv.status}" data-i="${i}" data-file="${encodeURIComponent(c.file)}">
+    <div class="vid">
+      ${v.thumb ? `<img src="${media(v.thumb)}" loading="lazy" alt="">` : ""}
+      <button class="play" title="play">▶</button>
+      <div class="badges">${rvBadge?`<span class="badge rv-${rv.status}">${rvBadge}</span>`:""}<span class="badge ${cls}">score ${sc}</span><span class="badge">${c.streamer}</span><span class="badge">${ago(c.ready)} ago</span>${c.type?`<span class="badge">${c.type}</span>`:""}</div>
+      ${langs}
+    </div>
+    <div class="body">
+      <div class="title">${esc(v.title || c.title || c.banner)}</div>
+      ${(rv.status==="rejected" || rv.status==="kept") && rv.reason ? `<div class="why">✗ ${esc(rv.reason)}</div>` : ""}
+      ${rv.status==="hold" && rv.reason ? `<div class="why hold">⏸ ${esc(rv.reason)}</div>` : ""}
+      <div class="decbox" hidden></div>
+      ${c.banner ? `<div class="meta">banner: ${esc(c.banner)}</div>` : ""}
+      ${c.caption ? `<div class="cap">${esc(c.caption)}</div>` : ""}
+      ${rv.status==="kept" || c.note ? `<div class="note">
+        ${c.note ? `<div class="nstat ns-${c.note.status}">💬 “${esc(c.note.note)}” — ${{queued:"⏳ queued", working:"✍️ "+(c.note.stage||"working")+"…", done:"", failed:"⚠️ failed: "}[c.note.status]||""}${esc(c.note.result||"")}</div>` : ""}
+        ${rv.status==="kept" ? `<textarea class="ncomment" rows="2" placeholder="what's wrong? title/description AND the video: e.g. cut the end after the crash, too dark at the start, no facecam, the car is purple"></textarea>
+        <button class="nsend">Send ➤</button>` : ""}
+      </div>` : ""}
+      <div class="meta" style="font-family:var(--mono);font-size:11px">${esc(c.rel)}</div>
+    </div>
+    <div class="acts">${cancelBtn}${acts}${igBtn}${c.decision ? `<button class="dec" title="why this cut, title and verdict">ⓘ why</button>` : ""}<button class="hide" title="hide from review (x)">${c.hidden?"↩ unhide":"✕"}</button></div>
+  </div>`;
+}
+function decisionHTML(d){  // compact view of CLIP.decision.json (pipeline/decision.py)
+  if (!d || d.error) return `<div>${esc(d && d.error || "no record")}</div>`;
+  const t = d.trigger || {}, b = d.boundary || {}, fin = d.final || {}, m = d.metadata || {}, rv = d.review || {};
+  const f1 = x => x == null ? "–" : (+x).toFixed(1);
+  let h = `<div class="w">Trigger</div><div>${esc(t.source||"chat")} spike @${f1(t.spike_s)}s · score ${t.score??"–"} · chat ${t.ratio??"–"}x z ${t.z??"–"}${t.jump_db!=null?` · +${t.jump_db} dB`:""}</div>`;
+  if (b.candidates) {
+    h += `<div class="w">Cut: ${esc(b.rationale||"")}</div>`;
+    h += b.candidates.map(x => `<div class="${x.verdict==="won"?"":"lost"}">${x.verdict==="won"?"★":"·"} ${esc(x.name)} ${f1(x.window[0])}–${f1(x.window[1])}s · ${x.score} ${x.verdict==="won"?"":"— "+esc(x.verdict)}</div>`).join("");
+    if (b.fallback) h += `<div>fallback: ${esc(b.fallback.name)} ${f1(b.fallback.window[0])}–${f1(b.fallback.window[1])}s</div>`;
+  }
+  if (d.boundary_repair) h += `<div class="w">Repair: ${esc(d.boundary_repair.rationale||"")}</div>`;
+  h += `<div class="w">Final</div><div>${f1(fin.duration)}s · moment at ${f1(fin.moment_in_clip)}s · ${f1(fin.ends_after_payoff_s)}s after it</div>`;
+  const g = m.grounding || {};
+  h += `<div class="w">Text evidence ${g.coverage!=null?`(${Math.round(g.coverage*100)}% of claim words found in the cut)`:""}</div>`;
+  h += (g.violations||[]).map(v => `<div class="sev-BLOCKER">✗ ${esc(v.field)} ${esc(v.kind)}: ${esc(v.detail)}</div>`).join("");
+  h += (g.claims||[]).filter(c => c.ok).slice(0,8).map(c => `<div>✓ ${esc(c.field)} “${esc(c.claim)}” ← ${(c.evidence||[]).map(e => `${esc(e.src)}${e.t!=null?" @"+e.t+"s":""}`).join(", ")}</div>`).join("");
+  if (rv.disposition) {
+    h += `<div class="w">Review: ${esc(rv.disposition)} — ${esc(rv.reason||"")}</div>`;
+    h += (rv.findings||[]).map(x => `<div class="sev-${x.severity}">[${x.severity}${x.valid===false?" · invalid":""}] ${esc(x.reviewer)} ${esc(x.category)} @${esc(x.at||"?")}: ${esc(x.issue||x.evidence||"")}${x.note?` <i>(${esc(x.note)})</i>`:""}</div>`).join("");
+  }
+  return h;
+}
+function esc(s){ return String(s||"").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m])); }
+
+let lastSig = "";
+const drafts = {};  // unsent comment text survives the 5 s re-render
+function renderGrid(force){
+  const list = visible();
+  // don't rebuild while a clip is playing unless something about the list changed
+  const sig = filter + "|" + list.map(c => c.file + Object.values(c.acc).map(a=>a.state).join("") + (c.ig ? c.ig.state : "") + c.hidden + (viewLang[c.file]||"")
+    + (c.review ? c.review.status + (c.review.delete_at ? Math.floor((c.review.delete_at - Date.now()/1000)/15) : "") : "")
+    + (c.note ? c.note.status + c.note.ts + (c.note.result||"") : "")).join(",");
+  if (!force && sig === lastSig) return;
+  // don't rebuild under the owner's fingers while they type a comment (the 5 s refresh would steal focus)
+  if (!force && document.activeElement && document.activeElement.classList.contains("ncomment")) return;
+  // a playing clip survives the rebuild: its <video> element is moved into the new card
+  const playing = [...document.querySelectorAll(".vid video")].find(v => !v.paused);
+  lastSig = sig;
+  if (sel >= list.length) sel = Math.max(0, list.length - 1);
+  const grid = $("#grid");
+  const keepVideo = playing && !playing.paused ? playing.closest(".card")?.dataset.file : null;
+  const keepEl = keepVideo ? playing : null;
+  grid.innerHTML = list.length ? list.map(cardHTML).join("") :
+    `<div class="empty" style="grid-column:1/-1">${filter==="review" ? "Nothing to review. New clips show up here by themselves." : "Nothing here."}</div>`;
+  if (keepEl) { const c = grid.querySelector(`.card[data-file="${keepVideo}"] .vid`); if (c) { c.querySelector("img")?.remove(); c.querySelector(".play")?.remove(); c.prepend(keepEl); } }
+  grid.querySelectorAll(".card").forEach(wire);
+  list.forEach(c => seen.add(c.file));
+}
+
+function wire(card){
+  const i = +card.dataset.i, c = visible()[i];
+  card.onclick = e => { if (e.target.closest("button,video")) return; select(i); };
+  card.querySelector(".play")?.addEventListener("click", () => play(card, c));
+  card.querySelectorAll(".langs button").forEach(b => b.onclick = () => { viewLang[c.file] = b.dataset.lang; renderGrid(true); play(document.querySelector(`.card[data-i="${i}"]`), c); });
+  card.querySelectorAll(".ap").forEach(b => b.onclick = () => act(c, b.dataset.acc, b.dataset.st));
+  card.querySelector(".ig[data-url]")?.addEventListener("click", e => window.open(e.currentTarget.dataset.url, "_blank"));
+  const ns = card.querySelector(".nsend");
+  if (ns) { const ta = card.querySelector(".ncomment");
+    try { ta.value = drafts[c.file] || ""; } catch(e) {}
+    ta.oninput = () => { drafts[c.file] = ta.value; };
+    ta.onkeydown = e => e.stopPropagation();   // typing must not trigger the panel's keyboard shortcuts
+    ns.onclick = async () => { const t = ta.value.trim(); if (!t) return toast("write a note first");
+      if (await post("/api/note", {file:c.file, note:t})) { delete drafts[c.file]; toast("sent: recut/re-render if needed, rewrite text, 3 reviewers"); refresh(); } }; }
+  const kb = card.querySelector(".keep");
+  if (kb) kb.onclick = async () => { const on = !kb.classList.contains("undo");
+    if (await post(on ? "/api/keep" : "/api/unkeep", {file:c.file})) { toast(on ? "kept: no delete, no second try" : "un-kept"); refresh(); } };
+  const db = card.querySelector(".dec");
+  if (db) db.onclick = async () => { const box = card.querySelector(".decbox");
+    if (!box.hidden) { box.hidden = true; return; }
+    const r = await fetch("/api/decision?f=" + encodeURIComponent(c.file)); const d = await r.json().catch(()=>({}));
+    box.innerHTML = decisionHTML(d); box.hidden = false; };
+  card.querySelector(".hide").onclick = async () => { if (await post(c.hidden?"/api/unhide":"/api/hide",{file:c.file})) { toast(c.hidden?"unhidden":"hidden"); refresh(); } };
+}
+function play(card, c){
+  const lang = viewLang[c.file] || "en";
+  const f = lang === "en" ? c.file : c.variants[lang].file;
+  document.querySelectorAll(".vid video").forEach(v => v.pause());
+  const box = card.querySelector(".vid");
+  box.querySelector("img")?.remove(); box.querySelector(".play")?.remove(); box.querySelector("video")?.remove();
+  const v = document.createElement("video");
+  v.src = media(f); v.controls = true; v.autoplay = true; v.playsInline = true;
+  box.prepend(v);
+}
+async function act(c, acc, st){
+  if (st === "posted") { const u = c.acc[acc].url; if (u) window.open(u, "_blank"); return; }
+  if (st === "blocked" || st === "auto") return;
+  const on = st === "review";
+  if (await post(on ? "/api/approve" : "/api/unapprove", {file:c.file, account:acc})) {
+    toast(on ? `✓ approved for ${acc.toUpperCase()} — posts when the gap allows` : `undone for ${acc.toUpperCase()}`);
+    refresh();
+  }
+}
+function select(i){
+  const list = visible(); if (!list.length) return;
+  sel = Math.max(0, Math.min(list.length-1, i));
+  document.querySelectorAll(".card").forEach(el => el.classList.toggle("sel", +el.dataset.i === sel));
+  document.querySelector(`.card[data-i="${sel}"]`)?.scrollIntoView({block:"nearest", behavior:"smooth"});
+}
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input,textarea") || e.metaKey || e.ctrlKey || view !== "clips") return;
+  const list = visible(), c = list[sel], card = document.querySelector(`.card[data-i="${sel}"]`);
+  if (e.key === "j" || e.key === "ArrowRight") select(sel+1);
+  else if (e.key === "k" || e.key === "ArrowLeft") select(sel-1);
+  else if (e.key === " " && card) { e.preventDefault(); const v = card.querySelector("video"); v ? (v.paused ? v.play() : v.pause()) : play(card, c); }
+  else if (/^[1-9]$/.test(e.key) && c) { const n = accNames()[+e.key-1]; if (n) act(c, n, c.acc[n]?.state); }
+  else if (e.key === "x" && card) card.querySelector(".hide").click();
+});
+document.querySelectorAll(".mode button").forEach(b => b.onclick = async () => {
+  if (b.dataset.mode === "sleep" && !confirm("Sleep mode auto-posts clips scoring 75+ without approval, at a slower pace. Turn it on?")) return;
+  if (await post("/api/mode", {mode:b.dataset.mode})) { toast(b.dataset.mode === "sleep" ? "🌙 sleep mode on" : "☀️ awake: approved clips only"); refresh(); }
+});
+
+async function refresh(){
+  try {
+    const r = await fetch("/api/state"); if (!r.ok) throw new Error(r.status);
+    S = await r.json();
+  } catch(e) { $("#liveinfo").innerHTML = `<span class="stale">panel server not reachable</span>`; return; }
+  renderTop(); renderLive(); renderTabs(); renderGrid(false);
+  const n = S.clips.filter(c => stateOf(c) === "review").length;
+  document.title = (n ? `(${n}) ` : "") + "Clip Panel";
+  firstLoad = false;
+}
+refresh(); setInterval(refresh, 5000);
+// ---------------- analytics view
+let view = "clips", A = null;
+try { view = localStorage.getItem("panel.view") || "clips"; } catch(e) {}
+const usd = (x, d) => x == null ? "–" : "$" + (Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(d ?? 2));
+const num = x => x == null ? "–" : x >= 1e9 ? (x/1e9).toFixed(2)+"B" : x >= 1e6 ? (x/1e6).toFixed(1)+"M" : x >= 1e4 ? (x/1e3).toFixed(1)+"k" : Math.round(x).toLocaleString();
+const pct = x => x == null ? "–" : x + "%";
+const lt = s => { if (!s) return "–"; const d = new Date(typeof s === "number" ? s*1000 : s); return d.toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}); };
+function setView(v){
+  view = v; try{localStorage.setItem("panel.view", v)}catch(e){}
+  document.querySelectorAll(".views button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  $("#v-clips").classList.toggle("hidden", v !== "clips"); $("#v-an").classList.toggle("hidden", v !== "an");
+  if (v === "an") loadAnalytics();
+}
+document.querySelectorAll(".views button").forEach(b => b.onclick = () => setView(b.dataset.view));
+
+// sortable table: cols = [{k, label, f(row)->html, n:numeric, v(row)->sort value}]
+const sortState = {};
+function table(id, rows, cols, opts={}){
+  const st = sortState[id] || (sortState[id] = {k: opts.sort, dir: -1});
+  const col = cols.find(c => c.k === st.k);
+  const val = r => col ? (col.v ? col.v(r) : r[col.k]) : 0;
+  const list = col ? [...rows].sort((a,b) => { const x = val(a), y = val(b); if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * st.dir; }) : rows;
+  const lim = opts.limit && !st.all ? list.slice(0, opts.limit) : list;
+  $(id).innerHTML = `<table class="t"><thead><tr>${cols.map(c => `<th class="${c.n?"n":""}" data-k="${c.k}" title="${esc(c.tip||"")}">${c.label}${st.k===c.k?(st.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
+    lim.map(r => `<tr>${cols.map(c => `<td class="${c.n?"n":""}">${c.f ? c.f(r) : (r[c.k] ?? "–")}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>` + (opts.limit && list.length > opts.limit ? `<button style="margin-top:8px" data-all>${st.all ? "show less" : `show all ${list.length}`}</button>` : "");
+  $(id).querySelectorAll("th").forEach(th => th.onclick = () => { st.dir = st.k === th.dataset.k ? -st.dir : -1; st.k = th.dataset.k; table(id, rows, cols, opts); });
+  $(id).querySelector("[data-all]")?.addEventListener("click", () => { st.all = !st.all; table(id, rows, cols, opts); });
+}
+
+// stacked bar chart per hour, one y-axis, hover tooltip
+function barChart(id, hours, series, fmt){
+  const el = $(id); if (!hours.length) { el.innerHTML = `<div class="note">No data yet.</div>`; return; }
+  const W = 900, H = 220, L = 46, B = 26, T = 8, n = hours.length, bw = (W - L - 8) / n;
+  const tot = hours.map(h => series.reduce((s, x) => s + (h[x.k] || 0), 0));
+  const max = Math.max(...tot) || 1;
+  const nice = (()=>{ const p = Math.pow(10, Math.floor(Math.log10(max))); return [1,2,2.5,5,10].map(m=>m*p).find(v=>v>=max) || max; })();
+  const y = v => T + (H - T - B) * (1 - v / nice);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}" stroke="#2e2937" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" fill="#9a91a6" font-size="11" text-anchor="end">${fmt(v)}</text>`; }
+  let bars = "", lastDay = ""; barChart.lx = null;
+  hours.forEach((h, i) => {
+    let acc = 0; const x = L + i * bw + 1, w = Math.max(1, bw - 2);
+    series.forEach(sr => { const v = h[sr.k] || 0; if (!v) return; const y1 = y(acc + v), y0 = y(acc); bars += `<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(0.5, y0 - y1 - (acc ? 1 : 0))}" fill="${sr.c}" rx="${w > 6 ? 2 : 0}"/>`; acc += v; });
+    const d = new Date(h.h); const day = d.toLocaleDateString([], {weekday:"short", day:"numeric"});
+    if (day !== lastDay) { bars += (x - (barChart.lx ?? -99) > 50 ? `<text x="${x}" y="${H-8}" fill="#9a91a6" font-size="11">${day}</text>` : "") + `<line x1="${x-1}" x2="${x-1}" y1="${T}" y2="${H-B}" stroke="#2e2937"/>`; if (x - (barChart.lx ?? -99) > 50) barChart.lx = x; lastDay = day; }
+    bars += `<rect x="${L + i*bw}" y="${T}" width="${bw}" height="${H-T-B}" fill="transparent" data-i="${i}"/>`;
+  });
+  el.innerHTML = `<div class="legend">${series.map(s => `<span><i style="background:${s.c}"></i>${s.label}</span>`).join("")}</div>
+    <svg viewBox="0 0 ${W} ${H}">${g}${bars}</svg><div class="tip"></div>`;
+  const tip = el.querySelector(".tip"), svg = el.querySelector("svg");
+  svg.addEventListener("mousemove", e => {
+    const i = e.target.dataset?.i; if (i == null) { tip.style.opacity = 0; return; }
+    const h = hours[+i], d = new Date(h.h);
+    tip.innerHTML = `<b>${d.toLocaleString([], {weekday:"short", hour:"2-digit", minute:"2-digit"})}</b><br>` + series.map(s => `${s.label}: ${fmt(h[s.k]||0, true)}`).join("<br>");
+    const r = el.getBoundingClientRect(); tip.style.left = Math.min(e.clientX - r.left + 12, r.width - 180) + "px"; tip.style.top = (e.clientY - r.top - 10) + "px"; tip.style.opacity = 1;
+  });
+  svg.addEventListener("mouseleave", () => tip.style.opacity = 0);
+}
+// hours list padded so the x axis is continuous
+function fillHours(hs){
+  if (!hs.length) return [];
+  const m = new Map(hs.map(h => [h.h, h])), out = [];
+  for (let t = Date.parse(hs[0].h); t <= Date.parse(hs[hs.length-1].h); t += 3600e3) { const k = new Date(t).toISOString().slice(0,13) + ":00Z"; out.push(m.get(k) || {h:k}); }
+  return out;
+}
+
+function renderAnalytics(){
+  const d = A, T = d.totals;
+  $("#an-range").textContent = `${lt(T.first)} → ${lt(T.now)} · updated ${new Date(d.generated).toLocaleTimeString()}`;
+  const k = (l, v, s) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s||""}</div></div>`;
+  $("#an-kpis").innerHTML = [
+    k("Total cost (API price)", usd(T.total_usd), `build ${usd(T.build_usd)} · run ${usd(T.run_usd)}`),
+    k("Tokens", num(T.tokens), `${T.sessions} chat sessions · ${T.subagents} subagents`),
+    k("Pipeline model calls", num(T.pipeline_calls), `z.ai ${num(d.zai.calls)} logged · ${num(d.zai.tin + d.zai.tout)} tok`),
+    k("Streams recorded", T.rec_hours + " h", `${T.streamers} streamers · ${T.spikes} chat spikes`),
+    k("Clips", `${T.clips}`, `${T.rendered} rendered · ${T.reviewed} reviewed`),
+    k("Passed gate → posted", `${T.passed} → ${T.posted}`, T.reviewed ? `${Math.round(100*T.passed/T.reviewed)}% pass rate` : ""),
+    k("YouTube views", num(T.views), d.yt_at ? `checked ${lt(d.yt_at)}` : "not fetched yet"),
+    k("Cost per clip", usd(T.usd_per_clip), `run cost / rendered · per post ${usd(T.usd_per_post)}`),
+    k("Restarts · errors", `${T.restarts} · ${T.errors}`, "live.py restarts · logged errors"),
+  ].join("");
+
+  $("#an-advice").innerHTML = d.advice.length ? d.advice.map(a => `<div><span class="pill ${a.level}">${a.level.toUpperCase()}</span><span><b>${esc(a.agent)}</b> — ${esc(a.text)}</span></div>`).join("") : `<div class="note">Not enough data for advice yet.</div>`;
+  const maxShare = Math.max(...d.agents.map(a => a.share), 1);
+  table("#an-agents", d.agents, [
+    {k:"agent", label:"Agent", f:r => `<b>${esc(r.agent)}</b>${r.active ? "" : ` <span class="note">(idle 12h+)</span>`}`},
+    {k:"kind", label:"Job", f:r => r.kind === "build" ? "building" : "pipeline"},
+    {k:"top_model", label:"Model(s)", f:r => Object.entries(r.models).sort((a,b)=>b[1].calls-a[1].calls).map(([m,v]) => `${esc(m)} <span class="note">×${v.calls}</span>`).join("<br>")},
+    {k:"calls", label:"Calls", n:1}, {k:"sessions", label:"Runs", n:1}, {k:"tokens", label:"Tokens", n:1, f:r => num(r.tokens)},
+    {k:"usd", label:"Cost", n:1, f:r => usd(r.usd)},
+    {k:"share", label:"Share", f:r => `<div style="display:flex;gap:6px;align-items:center"><div class="sharebar" style="width:${Math.round(80*r.share/maxShare)}px"></div>${r.share}%</div>`},
+    {k:"usd_per_call", label:"$/call", n:1, f:r => usd(r.usd_per_call, 3)},
+    {k:"fail", label:"Fails · alone", n:1, tip:"Reviewers: clips it failed · clips ONLY it failed (its unique value)", v:r => r.review?.fail_rate, f:r => r.review ? `${r.review.fail_rate}% · ${r.review.solo}` : "–"},
+    {k:"last", label:"Last active", f:r => lt(r.last)},
+  ], {sort:"usd"});
+
+  const hrs = fillHours(d.hours);
+  const cost = hrs.map(h => ({h:h.h, build:(h.chat||0)+(h.subagent||0), run:(h.review||0)+(h.pipeline||0)}));
+  barChart("#an-cost", cost, [{k:"build", label:"Building (chat + subagents)", c:"#3987e5"}, {k:"run", label:"Pipeline (reviewers, writers, backups)", c:"#d95926"}], (v, t) => t ? usd(v) : "$" + (v >= 10 ? v.toFixed(0) : v.toFixed(1)));
+  const act = hrs.map(h => ({h:h.h, spikes:h.spikes||0, rendered:h.rendered||0, passed:h.passed||0, posted:h.posted||0}));
+  barChart("#an-act", act, [{k:"spikes", label:"Chat spikes", c:"#3987e5"}, {k:"rendered", label:"Rendered", c:"#d95926"}, {k:"passed", label:"Passed gate", c:"#199e70"}, {k:"posted", label:"Posted", c:"#c98500"}], v => Math.round(v));
+
+  const models = Object.entries(d.models).map(([m, v]) => ({m, ...v})).sort((a,b) => b.usd - a.usd);
+  const mx = Math.max(...models.map(m => m.usd), 0.01);
+  $("#an-models").innerHTML = models.map(m => `<div style="display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;font-size:12px;margin:6px 0">
+      <span>${esc(m.m)}</span><div class="sharebar" style="width:${Math.max(0.5, 100*m.usd/mx)}%"></div><span class="n" style="text-align:right">${usd(m.usd)}</span></div>
+      <div class="note" style="margin:-4px 0 6px 158px">${num(m.calls)} calls</div>`).join("") +
+    `<div class="note">z.ai GLM: ${num(d.zai.calls)} calls logged, ${num(d.zai.tin + d.zai.tout)} tokens, ${usd(d.zai.usd)} (price set to ${d.zai_price.join("/")} $/M in/out — flash is free; set ZAI_PRICE if not).</div>`;
+
+  table("#an-streams", d.streams, [
+    {k:"ch", label:"Streamer", f:r => `<b>${esc(r.ch)}</b>${r.lang ? ` <span class="note">${r.lang}</span>` : ""}`},
+    {k:"rec_min", label:"Recorded", n:1, f:r => r.rec_min ? (r.rec_min >= 90 ? (r.rec_min/60).toFixed(1)+" h" : r.rec_min+" m") : "–"},
+    {k:"avg_viewers", label:"Avg viewers", n:1, tip:"while we recorded (slot start + 5-min snapshots)", f:r => num(r.avg_viewers)},
+    {k:"peak_viewers", label:"Peak", n:1, f:r => num(r.peak_viewers)},
+    {k:"spikes", label:"Spikes", n:1}, {k:"spikes_per_h", label:"Spikes/h", n:1, f:r => r.spikes_per_h ?? "–"},
+    {k:"avg_z", label:"Avg z", n:1, tip:"how far above normal chat speed the spikes were"}, {k:"avg_ratio", label:"Avg ×", n:1},
+    {k:"scored", label:"Scored", n:1}, {k:"render_rate", label:"Rendered", n:1, f:r => pct(r.render_rate)},
+    {k:"avg_score", label:"Avg score", n:1, f:r => r.avg_score ?? r.clip_score ?? "–", v:r => r.avg_score ?? r.clip_score},
+    {k:"clips", label:"Clips", n:1}, {k:"pass_rate", label:"Pass", n:1, f:r => r.reviewed ? `${r.passed}/${r.reviewed}` : "–"},
+    {k:"nsfw", label:"NSFW", n:1}, {k:"posted", label:"Posted", n:1}, {k:"views", label:"Views", n:1, f:r => num(r.views)},
+    {k:"avg_latency", label:"Moment→ready", n:1, f:r => r.avg_latency ? r.avg_latency + "s" : "–"},
+    {k:"avg_render", label:"Render", n:1, f:r => r.avg_render ? r.avg_render + "s" : "–"},
+    {k:"errors", label:"Errors", n:1, f:r => r.errors ? `<span title="${esc(r.err_last||"")}">${r.errors}</span>` : 0},
+  ], {sort:"rec_min"});
+
+  const qcols = [{k:"label", label:"Bucket", f:r => `<b>${esc(r.label)}</b>`}, {k:"n", label:"Clips", n:1}, {k:"reviewed", label:"Reviewed", n:1},
+    {k:"pass_rate", label:"Pass rate", n:1, f:r => pct(r.pass_rate)}, {k:"posted", label:"Posted", n:1}, {k:"avg_views", label:"Avg views", n:1, f:r => num(r.avg_views)}, {k:"avg_score", label:"Avg score", n:1}];
+  table("#an-q-viewers", d.quality.by_viewers, qcols); table("#an-q-score", d.quality.by_score, qcols);
+  table("#an-q-type", d.quality.by_type, qcols); table("#an-q-src", d.quality.by_src, qcols);
+  $("#an-reasons").innerHTML = Object.entries(d.reasons).map(([w, r]) => `<div style="margin:6px 0;font-size:13px"><b>${esc(w)}</b>: ${Object.entries(r).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `${esc(k)} <b>${v}</b>`).join(" · ")}</div>`).join("") || `<div class="note">No fails yet.</div>`;
+
+  table("#an-clips", d.clips, [
+    {k:"ready", label:"When", f:r => lt(r.ready || r.moment), v:r => r.ready || r.moment},
+    {k:"ch", label:"Streamer"}, {k:"src", label:"Source"}, {k:"type", label:"Type"},
+    {k:"score", label:"Score", n:1}, {k:"z", label:"z", n:1}, {k:"stream_viewers", label:"Stream viewers", n:1, f:r => num(r.stream_viewers)},
+    {k:"latency", label:"Latency", n:1, f:r => r.latency ? r.latency + "s" : "–"},
+    {k:"rv", label:"Review", v:r => r.review ? (r.review.passed ? 2 : 1) : 0, f:r => !r.review ? "–" :
+      `<span class="pill ${r.review.passed?"pass":"fail"}">${r.review.passed?"PASS":"FAIL"}</span> ` + Object.entries(r.review.who).map(([w, x]) => `<span title="${esc(w+": "+(x.reason||""))}">${w[0].toUpperCase()}${x.pass?"✓":"✗"}</span>`).join(" ")},
+    {k:"review_usd", label:"Review $", n:1, f:r => usd(r.review_usd, 3)},
+    {k:"posted", label:"Posted", v:r => (r.posted||[]).length, f:r => (r.posted||[]).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank">${p.acc}</a>` : p.acc).join(" ") || (r.approved ? "queued" : r.hidden ? "hidden" : "–")},
+    {k:"views", label:"Views", n:1, f:r => num(r.views)},
+    {k:"hook", label:"Hook", f:r => `<span class="note">${esc((r.hook||"").slice(0,80))}</span>`},
+  ], {sort:"ready", limit:40});
+
+  table("#an-sessions", d.sessions.filter(s => s.kind === "chat"), [
+    {k:"start", label:"Started", f:r => lt(r.start)},
+    {k:"title", label:"Session", f:r => esc(r.title)},
+    {k:"dur", label:"Length", n:1, v:r => Date.parse(r.end) - Date.parse(r.start), f:r => { const m = (Date.parse(r.end) - Date.parse(r.start))/60000; return m >= 90 ? (m/60).toFixed(1)+" h" : Math.round(m)+" m"; }},
+    {k:"calls", label:"Turns", n:1}, {k:"tout", label:"Output tok", n:1, f:r => num(r.tout)}, {k:"cread", label:"Cache read", n:1, f:r => num(r.cread)},
+    {k:"usd", label:"Cost", n:1, f:r => usd(r.usd)},
+  ], {sort:"start", limit:25});
+  $("#an-foot").textContent = `${d.snapshots} stream snapshots (every 5 min while the panel runs) · z.ai tokens logged from 18 Nov 22:10 on · $ = API list price (your Pro plan is a flat fee; this shows what the work is worth) · everything is also saved in output/analytics/.`;
+}
+let anBusy = false;
+async function loadPerf(){
+  const r = await fetch("/api/perf"); if (!r.ok) return;
+  const d = await r.json(), box = $("#pf");
+  if (!d.platforms) { box.innerHTML = `<div class="note">No report yet (perf.py runs every 6 h).</div>`; return; }
+  const names = {youtube_en:"YouTube EN", youtube_de:"YouTube DE", instagram:"Instagram"};
+  let h = `<div class="pf-plat">` + Object.entries(d.platforms).map(([k,p]) =>
+    `<div><b>${names[k]||k}</b> · ${p.posts} posts · ${p.views.toLocaleString()} views · ${p.hits} hits / ${p.settled} settled · median ${p.median}</div>`).join("") + `</div>`;
+  const ex = d.explain;
+  if (ex) h += `<div class="note" style="margin:6px 0"><b>Why (${esc(ex.by||"llm")}):</b> ${esc(ex.summary||"")}</div>`;
+  (d.alerts||[]).forEach(a => h += `<div class="pf-row"><span class="pill remove">ALERT</span><span class="t">${esc(a)}</span></div>`);
+  (d.lessons||[]).filter(L => L.status !== "stale").forEach(L => {
+    const btn = !L.patch ? `<span class="pill">advice</span>` : L.status === "enabled"
+      ? `<button data-pf="${L.id}" data-on="0">↩ disable</button>` : `<button data-pf="${L.id}" data-on="1">✓ enable</button>`;
+    h += `<div class="pf-row"><span class="pill ${L.status}">${L.status}</span><div class="t"><b>${esc(L.title)}</b>
+      <div class="why">${esc(L.why)}${(L.evidence||[]).length ? "<br>" + L.evidence.map(esc).join("<br>") : ""}</div></div>${btn}</div>`;
+  });
+  h += `<div class="note" style="margin-top:6px">Only enabled lessons change the pipeline (live, no restart). Full tables: research/PERFORMANCE.md · updated ${ago(d.at)} ago</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("button[data-pf]").forEach(b => b.onclick = async () => {
+    if (await post(b.dataset.on === "1" ? "/api/perf/enable" : "/api/perf/disable", {id: b.dataset.pf})) {
+      toast(b.dataset.on === "1" ? "✓ lesson enabled" : "lesson disabled"); loadPerf();
+    }
+  });
+}
+async function loadAnalytics(){
+  loadPerf().catch(() => {});
+  if (anBusy) return; anBusy = true;
+  try { const r = await fetch("/api/analytics"); if (r.ok) { A = await r.json(); renderAnalytics(); } else toast("analytics: " + r.status); }
+  catch(e) { toast("analytics not reachable"); } finally { anBusy = false; }
+}
+setInterval(() => { if (view === "an") loadAnalytics(); }, 30000);
+setView(view);
+
+</script>
+</body>
+</html>

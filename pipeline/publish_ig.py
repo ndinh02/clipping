@@ -15,7 +15,9 @@ YouTube posted in the last --max-age hours, never the same clip twice.
 Caption: CLIP.ig.txt from render_seam (CLIP.<lang>.ig.txt for a non-English --follow account), trimmed to Instagram's
 rules: max 5 hashtags (cap since Dec 2025), max 2200 characters.
 Story: each Reel is also posted as a Story (config instagram.story, --no-story; log output/instagram/stories.jsonl).
-Pacing: --gap minutes between posts (default 20) and --daily-max per rolling 24 h (default 20). Instagram's own API
+Pacing: --gap minutes between posts (default 180) and --daily-max per rolling 24 h (default 6), both from config
+instagram.*. 27 Nov audit: ~40 reposts a day got a median of 127 views and 0 shares, so Instagram now takes only the
+best few: --pick best ranks waiting clips by review quality + a bonus for jank clips and mission/ending names (priority()). Instagram's own API
 cap is 100 posts / 24 h; posting dozens of near-identical clips a day is what gets reach throttled, so stay well under.
 
 How it uploads: Facebook-Login flavour of the API (graph.facebook.com + rupload.facebook.com resumable upload). That is
@@ -172,6 +174,15 @@ def ig_posted():
     return out
 
 
+def tiktok_only(file):
+    """True for a clip deliberately cleared for TikTok but barred from every other publisher.
+
+    The sidecar is the durable routing decision.  The render logs are append-only and may
+    predate the decision or be rewritten during a recovery pass.
+    """
+    return bool(file and os.path.exists(os.path.splitext(file)[0] + ".tiktok_only"))
+
+
 def lang_of(acc):
     try:
         with open(os.path.join(YT, "accounts.json")) as fh:
@@ -219,6 +230,60 @@ def video_secs(path):
     return _LEN[path]
 
 
+def ig_cfg():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return clipcfg.get("instagram") or {}
+    except Exception:
+        return {}
+
+
+SEARCH_TAIL = re.compile(r"·\s*gta (?:6|vi)\b[^·\n]*\b(?:mission|reaction|ending|side quest)\b", re.I)
+
+
+def _jload(p):
+    try:
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def priority(r):
+    """27 Nov (IG audit: median 127 views, 0 shares, ~40 near-identical reposts a day): Instagram gets only the best
+    few clips a day, and clips that carry something of ours rank first. (points, why).
+      base   = 3-agent review quality x10 (else the context gate's score x10, else the trigger score, else 50)
+      +jank  = gameplay-only meme clip (*_jk): the game is the star, not someone else's stream
+      +search= a grounded mission / ending / side-quest name (searchname tail in the caption, or CLIP.mission.json)
+    Bonus sizes come from config instagram.bonus."""
+    f = r["file"]
+    base = re.sub(r"\.[a-z]{2}$", "", os.path.splitext(f)[0])
+    dec = _jload(base + ".decision.json")
+    rv, gate, trig = dec.get("review") or {}, dec.get("gate") or {}, dec.get("trigger") or {}
+    if isinstance(rv.get("score"), (int, float)):
+        pts, why = rv["score"] * 10, [f"review {rv['score']:.1f}"]
+    elif isinstance(gate.get("score"), (int, float)):
+        pts, why = gate["score"] * 10, [f"gate {gate['score']:g}"]
+    elif isinstance(trig.get("score"), (int, float)):
+        pts, why = float(trig["score"]), [f"trigger {trig['score']:g}"]
+    else:
+        pts, why = 50.0, ["no score"]
+    bonus = {"jank": 40, "search": 15, **(ig_cfg().get("bonus") or {})}
+    if re.search(r"_jk$", base):
+        pts += bonus["jank"]
+        why.append(f"jank +{bonus['jank']:g}")
+    cap = ""
+    for p in (base + ".ig.txt", base + ".txt"):
+        if os.path.exists(p):
+            cap = open(p, encoding="utf-8").read()
+            break
+    if os.path.exists(base + ".mission.json") or SEARCH_TAIL.search(cap):
+        pts += bonus["search"]
+        why.append(f"search +{bonus['search']:g}")
+    return round(pts, 1), ", ".join(why)
+
+
 def due(a):
     done = ig_posted()
     now = time.time()
@@ -247,7 +312,15 @@ def due(a):
         seen = {r["file"] for r in rows}
         rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
     import rights  # clips without a valid Instagram rights record (or on manual hold) never block the queue head
-    return [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
+    rows = [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
+    import ownergate  # panel: owner hold / reject / Instagram switched off for this clip
+    rows = [r for r in rows if ownergate.allowed(r["file"], "instagram")]
+    if a.pick == "best":   # best first (newest breaks ties); below --min-priority never goes out
+        for r in rows:
+            r["prio"], r["why"] = priority(r)
+        rows = [r for r in rows if r["prio"] >= a.min_priority]
+        rows.sort(key=lambda r: (r["prio"], r["at"]), reverse=True)
+    return rows
 
 
 def _lines(p):
@@ -274,7 +347,8 @@ def overflow(a, done, orig):
     yt_done = set(yt_posted(a.follow))
     now, out = time.time(), []
     for f in ok | passed:
-        if f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f):
+        if (f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f)
+                or tiktok_only(f)):
             continue
         if f.endswith("-phone.mp4") or re.search(r"\.[a-z]{2}\.mp4$", f):
             continue
@@ -358,6 +432,15 @@ def upload_reel(s, video, caption, media_type="REELS"):
 
 def post_one(r, a):
     cap = caption_for(r, lang_of(a.follow))
+    if ig_cfg().get("opener", True) and lang_of(a.follow) == "en":
+        try:   # 27 Nov: line 1 = streamer-free game joke (igline.py); the 🎥 credit line keeps the name
+            import igline
+            line, src = igline.opener(r["video"], r.get("streamer") or "", write=not a.dry_run)
+            cap = igline.apply(cap, line, r.get("streamer") or "")[:MAX_CAPTION]
+            if line:
+                log(f"   opener ({src}): {line}")
+        except Exception as ex:   # the opener is a nicety: never block a post over it
+            log(f"⚠️  opener skipped: {str(ex)[:120]}")
     rel = os.path.relpath(r["video"], ROOT)
     import rights  # default-deny rights gate: a YouTube post is not an Instagram licence
     rg = rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=not a.dry_run)
@@ -435,8 +518,9 @@ def cmd_queue(a):
     r24 = recent_posts()
     print(f"posted in last 24 h: {len(r24)}/{a.daily_max} · waiting: {len(rows)}")
     for r in rows[:15]:
-        print(f"  {time.strftime('%H:%M', time.localtime(r['at']))}  {r.get('streamer', '?'):<16} "
-              f"{os.path.relpath(r['video'], ROOT)}")
+        pr = f"{r['prio']:>5.1f} " if "prio" in r else ""
+        print(f"  {pr}{time.strftime('%H:%M', time.localtime(r['at']))}  {r.get('streamer', '?'):<16} "
+              f"{os.path.relpath(r['video'], ROOT)}" + (f"  ({r['why']})" if r.get("why") else ""))
     stuck = [r for r in ig_posted().values() if r.get("event") == "publishing"]
     for r in stuck:
         print(f"  ⚠️  unconfirmed publish (check Instagram): {os.path.relpath(r['video'], ROOT)}")
@@ -453,7 +537,8 @@ def cmd_run(a):
 
 
 def cmd_watch(a):
-    log(f"watching: Instagram follows YouTube [{a.follow}] · gap {a.gap:g} min · max {a.daily_max}/24 h")
+    log(f"watching: Instagram follows YouTube [{a.follow}] · gap {a.gap:g} min · max {a.daily_max}/24 h · "
+        f"pick {a.pick}" + (f" (min priority {a.min_priority:g})" if a.pick == "best" else ""))
     if not a.dry_run:
         secret()
     while True:
@@ -477,8 +562,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["auth", "check", "queue", "run", "watch"])
     ap.add_argument("--follow", default="en", help="YouTube account whose public posts are mirrored (default en)")
-    ap.add_argument("--gap", type=float, default=20, help="minutes between Instagram posts (default 20)")
-    ap.add_argument("--daily-max", type=int, default=20, help="max posts per rolling 24 h (default 20)")
+    cfg = ig_cfg()   # 27 Nov: defaults live in config instagram.* (few, best clips a day); flags override
+    ap.add_argument("--gap", type=float, default=cfg.get("gap_min", 180),
+                    help="minutes between Instagram posts (config instagram.gap_min, default 180)")
+    ap.add_argument("--daily-max", type=int, default=cfg.get("daily_max", 6),
+                    help="max posts per rolling 24 h (config instagram.daily_max, default 6)")
+    ap.add_argument("--pick", choices=["best", "newest"], default=cfg.get("pick", "best"),
+                    help="which waiting clip goes next: best = highest priority (review quality + jank/search bonus)")
+    ap.add_argument("--min-priority", type=float, default=cfg.get("min_priority", 0),
+                    help="best mode: never post clips below this priority (config instagram.min_priority)")
     ap.add_argument("--max-age", type=float, default=12, help="only clips YouTube posted in the last N hours (0 = any)")
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")

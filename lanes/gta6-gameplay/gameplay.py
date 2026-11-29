@@ -255,6 +255,16 @@ def mission_at(vid, t):
         return {}
 
 
+def radar_of(title):
+    """Human-approved Topic Radar boost for a viewer clip title (pipeline/topicradar.py) -> {'ids','boost',...} or {}.
+    Selection aid only: needs 2+ anchor words of an ACTIVE topic, never writes a title or claim."""
+    try:
+        import topicradar
+        return topicradar.boost_for(title or "", CATEGORY)
+    except Exception:
+        return {}
+
+
 def used_elsewhere(vid):
     """What the streamer lane already made of this VOD: overflow clip ids, story context offsets (seconds)."""
     ids, offs = set(), []
@@ -306,13 +316,21 @@ def moments(clips, buckets, c, vid=""):
         if card and (not ms or card.get("boost", 0) >= ms.get("boost", 0)):
             ms = card
         boost = (ms or {}).get("boost", 0)
+        # 27 Nov: Topic Radar (pipeline/topicradar.py): an owner-approved demand topic named by a viewer clip of the
+        # moment adds its bounded boost (max_boost, default 10 -> ratio +1) on top; ranking only, gates unchanged
+        tr = max((radar_of(y["title"]) for y in g["clips"]), key=lambda h: h.get("boost", 0) if h else -1, default={})
+        boost += (tr or {}).get("boost", 0)
         m = {"t": round(t, 1), "type": "game", "bucket": buckets[top["id"]], "lane": LANE,
              # vod.py's score = chat points (from these) + audio. ratio 1.5 -> 0 pts, 6 -> 45 (top clip of the VOD)
-             "ratio": round(1.5 + 4.5 * rel + boost / 10, 2), "msgs": 10, "react": 5 if regex_hit or ms else 2,
+             "ratio": round(1.5 + 4.5 * rel + boost / 10, 2), "msgs": 10, "react": 5 if regex_hit or ms or tr else 2,
              "z": round(rel * 10, 1), "chat_pts": 0, "views": views, "n_clips": len(g["clips"]),
              "clip_id": top["id"], "clip_title": top["title"]}
+        if ms or tr:
+            m.update(search_boost=boost)
         if ms:
-            m.update(mission=ms["term"], search_boost=boost)
+            m.update(mission=ms["term"])
+        if tr:
+            m.update(topic_radar={k: tr[k] for k in ("ids", "boost", "theme", "matched")})
         out.append(m)
     return sorted(out, key=lambda m: -(m["views"] * (1 + m.get("search_boost", 0) / 10)))
 
