@@ -563,6 +563,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, perf.jload(perf.REPORT, {}))
             if u.path == "/api/analytics":
                 return self.send(200, analytics_data(0 if q.get("fresh") else 20))
+            if u.path == "/api/insights":   # 29 Nov phase 2: Insights tab (perf stats + Studio export + cost)
+                import insights
+                return self.send(200, insights.build(analytics_data(), tuple(PANEL_ACCOUNTS)))
             if u.path == "/api/analytics.csv":
                 d = analytics_data()
                 t = q.get("t", ["clips"])[0]
@@ -661,6 +664,14 @@ class H(BaseHTTPRequestHandler):
                     perf.set_status(str(body.get("id", "")), "enabled" if path.endswith("enable") else "disabled")
                 except SystemExit as ex:
                     return self.send(400, {"error": str(ex)})
+            elif path == "/api/insights/refresh":   # pull fresh numbers now (perf.py collect + analyze, background)
+                busy = subprocess.run(["pgrep", "-f", "pipeline/perf.py (collect|analyze)"], capture_output=True).returncode == 0
+                if not busy:
+                    py = os.path.join(ROOT, ".venv", "bin", "python")
+                    log = open(os.path.join(LOGDIR, "perf-panel.log"), "a")
+                    subprocess.Popen(["/bin/sh", "-c", f'"{py}" pipeline/perf.py collect && "{py}" pipeline/perf.py analyze'],
+                                     cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
+                return self.send(200, {"ok": True, "started": not busy})
             elif path == "/api/reminder/done" and body.get("text"):
                 import clipcfg
                 clipcfg.reminder_done(str(body["text"]))

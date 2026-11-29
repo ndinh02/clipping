@@ -740,6 +740,20 @@ table.t tbody tr:hover td{background:var(--surface-2)}
 .acc-stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:12.5px}
 .acc-stat div{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 .acc-stat b{display:block;font-size:16px;font-family:var(--font-display)}
+.in-stack{display:flex;flex-direction:column;gap:14px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .ax{fill:var(--muted);font-family:var(--font-mono);font-size:10.5px}
+.chart .grid{stroke:var(--line);stroke-dasharray:2,3}
+.chart{position:relative}
+.chart .tip{position:absolute;pointer-events:none;background:#0f141d;border:1px solid var(--line-strong);font-size:12px;
+  padding:6px 9px;border-radius:6px;white-space:nowrap;opacity:0;transition:opacity .1s;z-index:5}
+.src{font-size:11.5px;color:var(--subtle);margin-top:8px}
+.lesson{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.lesson:first-child{border-top:0}
+.lesson .why{color:var(--muted);font-size:12px;margin-top:2px}
+.funnel{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.funnel div{flex:1;min-width:90px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.funnel b{display:block;font-size:17px;font-family:var(--font-display)}
 </style>
 </head>
 <body>
@@ -804,12 +818,20 @@ table.t tbody tr:hover td{background:var(--surface-2)}
   </section>
 
   <section id="v-insights" class="hidden">
-    <div class="panel soon">
-      <h2>Insights: coming in phase 2</h2>
-      <div class="muted">Views, velocity, engagement and top videos from <span class="mono">perf.py</span>, pipeline cost from
-      <span class="mono">analytics.py</span>, and top search queries from the Studio exports.
-      Until then, the full analytics tab is in the <a href="/classic">classic panel</a>.</div>
+    <div class="toolbar-bar">
+      <div class="seg" id="in-subtabs" role="tablist" aria-label="Insights view">
+        <button type="button" data-sub="all" class="active">All Platforms</button>
+        <button type="button" data-sub="youtube">YouTube</button>
+        <button type="button" data-sub="instagram">Instagram</button>
+        <button type="button" data-sub="tiktok">TikTok</button>
+        <button type="button" data-sub="cost">Pipeline Cost</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="mono muted" id="in-sync-meta" style="font-size:12px"></span>
+        <button type="button" class="primary" id="in-pull-btn" title="Runs perf.py collect + analyze now (the perf service does it every few hours)">Pull fresh numbers</button>
+      </div>
     </div>
+    <div id="in-body"><div class="empty">Loading insights…</div></div>
   </section>
 
   <section id="v-channels" class="hidden">
@@ -918,6 +940,7 @@ function setView(v){
   $$(".topnav button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
   ["review","requests","insights","channels"].forEach(k => $("#v-" + k).classList.toggle("hidden", k !== v));
   if (v === "channels") renderChannels();
+  if (v === "insights") loadInsights(false);
 }
 $$(".topnav button").forEach(b => b.onclick = () => setView(b.dataset.view));
 
@@ -1326,6 +1349,260 @@ function renderInspector(force){
       ${d.review?.reason ? `<div style="margin-top:4px"><b>Review:</b> ${esc(d.review.reason)}</div>` : ""}`;
     d0.classList.remove("hidden");
   });
+}
+
+
+/* ---------------- Insights (phase 2: perf.py stats, Studio export, analytics cost) ---------------- */
+let IN = null, inSub = "all", inSort = { key: "views", dir: -1 };
+const PCOL = { youtube: "#3b82f6", instagram: "#ec4899", tiktok: "#10b981" };
+const PNAME = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
+const fmtN = x => x == null ? "–" : x >= 1e6 ? (x/1e6).toFixed(1) + "M" : x >= 1e4 ? (x/1e3).toFixed(1) + "k" : Math.round(x).toLocaleString();
+const usd = (x, d = 2) => x == null ? "–" : "$" + Number(x).toFixed(d);
+const pct = x => x == null ? "–" : Number(x).toFixed(x < 1 ? 2 : 1) + "%";
+const when = t => t ? new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+
+async function loadInsights(force){
+  if (IN && !force) return renderInsights();
+  try {
+    const r = await fetch("/api/insights");
+    IN = await r.json();
+    if (!r.ok) throw new Error(IN.error || r.status);
+  } catch (e) {
+    $("#in-body").innerHTML = `<div class="empty bad-txt">Could not load insights: ${esc(e.message || e)}</div>`;
+    return;
+  }
+  renderInsights();
+}
+
+$$("#in-subtabs button").forEach(b => b.onclick = () => {
+  inSub = b.dataset.sub;
+  $$("#in-subtabs button").forEach(x => x.classList.toggle("active", x === b));
+  renderInsights();
+});
+
+$("#in-pull-btn").onclick = async () => {
+  const b = $("#in-pull-btn");
+  const r = await postJson("/api/insights/refresh", {});
+  if (!r) return;
+  toast(r.started ? "Pulling numbers from YouTube + Instagram (about 2 min)…" : "A pull is already running");
+  b.disabled = true; b.textContent = "Pulling…";
+  const t0 = IN?.platforms?.youtube?.updated || 0;
+  for (let i = 0; i < 40; i++) {           // poll up to ~4 min for the new numbers
+    await new Promise(res => setTimeout(res, 6000));
+    const d = await fetch("/api/insights").then(x => x.json()).catch(() => null);
+    if (d && (d.platforms?.youtube?.updated || 0) > t0) { IN = d; renderInsights(); toast("Fresh numbers in"); break; }
+  }
+  b.disabled = false; b.textContent = "Pull fresh numbers";
+};
+
+function plats(){ return inSub === "all" ? ["youtube", "instagram", "tiktok"] : [inSub]; }
+
+function kpi(label, value, sub){
+  return `<div class="kpi"><div class="l">${label}</div><div class="v">${value}</div><div class="s">${sub || ""}</div></div>`;
+}
+
+function renderInsights(){
+  if (!IN) return;
+  const P = IN.platforms || {};
+  const upd = Math.max(0, ...Object.values(P).map(p => p.updated || 0));
+  $("#in-sync-meta").textContent = upd ? `Numbers from ${when(upd)} (${ago(upd)} ago)` : "No numbers collected yet";
+  if (inSub === "cost") return renderCost();
+  if (inSub === "tiktok" && !P.tiktok?.connected) {
+    $("#in-body").innerHTML = `<div class="panel soon"><h2>TikTok: no numbers yet</h2><div class="muted">${esc(P.tiktok?.note || "")}</div></div>`;
+    return;
+  }
+  const ps = plats().filter(p => P[p]?.connected);
+  const sum = (obj, f) => ps.reduce((a, p) => a + (f(obj[p]) || 0), 0);
+  const since = IN.tracked_since && IN.tracked_since > IN.now - 7 * 86400;
+  const weekLbl = since ? `Views since ${new Date(IN.tracked_since * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}` : "Views (7 days)";
+  const wk = sum(IN.week, x => x), dy = sum(IN.day, x => x);
+  const prev = IN.prev_week ? sum(IN.prev_week, x => x) : null;
+  const vTot = sum(P, x => x.views), posts = sum(P, x => x.posts);
+  const ig = P.instagram || {};
+  const eng = vTot ? 100 * sum(P, x => (x.likes || 0) + (x.comments || 0) + (x.shares || 0)) / vTot : null;
+  const st = IN.studio;
+  const search = st?.traffic?.find(t => /search/i.test(t.name));
+
+  const kpis = `<div class="kpi-grid">
+    ${kpi(weekLbl, fmtN(wk), `${fmtN(dy)} in the last 24 h${prev != null ? ` · ${prev ? (wk >= prev ? "+" : "") + Math.round(100 * (wk - prev) / prev) + "% vs week before" : ""}` : ""}`)}
+    ${kpi("All-time views", fmtN(vTot), `${posts} posts · median ${ps.length === 1 ? fmtN(P[ps[0]].median_views) : ps.map(p => PNAME[p] + " " + fmtN(P[p].median_views)).join(", ")}`)}
+    ${kpi("Engagement", pct(eng), ps.includes("youtube") && ps.length === 1 ? "likes + comments (YouTube API gives no shares)" : "likes + comments + shares per view")}
+    ${ps.includes("instagram") ? kpi("Instagram watch", ig.avg_watch_s != null ? ig.avg_watch_s + "s avg" : "–", `reach ${fmtN(ig.reach)}`)
+      : kpi("Search discovery", search ? pct(search.pct) : "–", st ? `of YouTube views (Studio export ${st.date})` : "no Studio export")}
+  </div>`;
+
+  const lines = `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Views over time</h2><span class="mono muted" style="font-size:11.5px">${fmtN(dy)} views / 24 h · ${(dy / 24).toFixed(0)}/h</span></div>
+    <div class="legend">${ps.map(p => `<span><i style="background:${PCOL[p]}"></i>${PNAME[p]}</span>`).join("")}</div>
+    <div class="chart" id="ch-views"></div>
+    <div class="src">Total views of every tracked post at each perf.py collect (every few hours).</div>
+  </div>`;
+
+  const engBox = `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Engagement split</h2><span class="mono muted" style="font-size:11.5px">% of views</span></div>
+    <div class="legend"><span><i style="background:#3b82f6"></i>Likes</span><span><i style="background:#f59e0b"></i>Comments</span><span><i style="background:#10b981"></i>Shares</span></div>
+    <div class="chart" id="ch-eng"></div>
+    <div class="src">YouTube's API has no share count, so YouTube shows likes + comments only.</div>
+  </div>`;
+
+  const bars = (rows, val, lbl, sub) => rows.length ? rows.map((r, i) => `<div class="bar-row">
+      <div class="bar-top"><span>${esc(lbl(r))}</span><span class="mono muted">${sub(r)}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(100 * val(r) / Math.max(...rows.map(val))).toFixed(1)}%"></div></div>
+    </div>`).join("") : `<div class="muted">No data.</div>`;
+
+  const audience = st && ps.includes("youtube") ? `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Audience &amp; discovery</h2><span class="mono muted" style="font-size:11.5px">YouTube Studio export · ${esc(st.date)}</span></div>
+    <div class="two-col">
+      <div><div class="muted" style="font-size:12px;margin-bottom:6px">Top countries (lifetime)</div>
+        ${bars(st.geo.slice(0, 8), r => r.views, r => r.name, r => `${fmtN(r.views)} · ${pct(r.pct)}`)}</div>
+      <div><div class="muted" style="font-size:12px;margin-bottom:6px">Traffic sources</div>
+        ${bars(st.traffic.slice(0, 6), r => r.views, r => r.name, r => `${fmtN(r.views)}${r.pct != null ? " · " + pct(r.pct) : ""}${r.avd ? " · AVD " + r.avd : ""}`)}</div>
+    </div>
+    <div class="src">Age and gender need the YouTube Analytics permission: that arrives with phase 5. Source: ${esc(st.source)}</div>
+  </div>` : "";
+
+  const search_terms = st && ps.includes("youtube") ? `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Top search queries</h2><span class="mono muted" style="font-size:11.5px">Studio export · ${esc(st.date)}</span></div>
+    ${bars(st.search_terms.slice(0, 10), r => r.views, r => r.name, r => fmtN(r.views) + " views")}
+  </div>` : "";
+
+  const learn = (IN.alerts?.length || IN.lessons?.length) && inSub !== "instagram" ? `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>What the views say (perf learner)</h2><span class="mono muted" style="font-size:11.5px">report ${when(IN.perf_at)}</span></div>
+    ${(IN.alerts || []).map(a => `<div class="ai-note bad" style="margin-bottom:6px">${esc(a)}</div>`).join("")}
+    ${(IN.lessons || []).map(l => `<div class="lesson">
+      <div><div>${esc(l.title)} <span class="pill">${esc(l.kind)}</span> <span class="pill ${l.status === "enabled" ? "ok-txt" : ""}">${esc(l.status)}</span></div>
+        <div class="why">${esc(l.why)}</div></div>
+      ${l.status === "enabled" ? `<button type="button" data-lesson="${esc(l.id)}" data-act="disable">Disable</button>`
+        : (l.kind === "advice" || l.status === "stale") ? "" : `<button type="button" class="primary" data-lesson="${esc(l.id)}" data-act="enable">Enable</button>`}
+    </div>`).join("")}
+  </div>` : "";
+
+  $("#in-body").innerHTML = `<div class="in-stack">${kpis}<div class="two-col">${lines}${engBox}</div>
+    ${topTable(ps)}<div class="two-col">${search_terms}${audience}</div>${learn}</div>`;
+
+  lineChart($("#ch-views"), IN.series, ps);
+  engChart($("#ch-eng"), ps.filter(p => P[p]?.connected));
+  $$("#in-body [data-lesson]").forEach(b => b.onclick = async () => {
+    if (await postJson("/api/perf/" + b.dataset.act, { id: b.dataset.lesson })) {
+      toast(b.dataset.act === "enable" ? "Lesson enabled: the pipeline uses it from its next clip" : "Lesson disabled");
+      loadInsights(true);
+    }
+  });
+  $$("#in-body th[data-k]").forEach(th => th.onclick = () => {
+    inSort = { key: th.dataset.k, dir: inSort.key === th.dataset.k ? -inSort.dir : -1 };
+    renderInsights();
+  });
+}
+
+function topTable(ps){
+  const rows = (IN.top || []).filter(r => ps.includes(r.platform)).slice()
+    .sort((a, b) => inSort.dir * (((a[inSort.key] ?? -1) > (b[inSort.key] ?? -1)) ? 1 : ((a[inSort.key] ?? -1) < (b[inSort.key] ?? -1)) ? -1 : 0));
+  const th = (k, l, n) => `<th data-k="${k}" class="${n ? "n" : ""}">${l}${inSort.key === k ? (inSort.dir < 0 ? " ▼" : " ▲") : ""}</th>`;
+  return `<div class="panel">
+    <div class="sec-head" style="margin-top:0"><h2>Top performing posts</h2></div>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>Post</th>${th("views", "Views", 1)}${th("views_24h", "24 h", 1)}${th("likes", "Likes", 1)}${th("comments", "Comments", 1)}${ps.includes("instagram") ? th("shares", "Shares", 1) + th("avg_watch_s", "Avg watch", 1) : ""}</tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--ink);font-weight:600">${esc(r.title)}</a>
+          <div class="muted" style="font-size:11.5px">${PNAME[r.platform]} · ${esc(disp(r.streamer))}${r.secs ? " · " + Math.round(r.secs) + "s" : ""} · ${when(r.posted)}</div></td>
+        <td class="n">${fmtN(r.views)}</td><td class="n">${r.views_24h == null ? "–" : "+" + fmtN(r.views_24h)}</td>
+        <td class="n">${fmtN(r.likes)}</td><td class="n">${fmtN(r.comments)}</td>
+        ${ps.includes("instagram") ? `<td class="n">${r.shares == null ? "–" : fmtN(r.shares)}</td><td class="n">${r.avg_watch_s ? r.avg_watch_s + "s" : "–"}</td>` : ""}
+      </tr>`).join("") || `<tr><td colspan="7" class="muted">No posts with views yet.</td></tr>`}</tbody>
+    </table></div></div>`;
+}
+
+function lineChart(el, S0, ps){
+  if (!el || !S0?.t?.length) { if (el) el.innerHTML = `<div class="muted">No history yet.</div>`; return; }
+  const W = 600, H = 230, L = 46, R = 12, T = 10, B = 24;
+  const ts = S0.t, n = ts.length;
+  const ys = ps.flatMap(p => S0.views[p] || []);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi === lo) hi = lo + 1;
+  const pad = (hi - lo) * 0.08; lo = Math.max(0, lo - pad); hi += pad;
+  const x = i => L + (W - L - R) * (ts[i] - ts[0]) / ((ts[n - 1] - ts[0]) || 1);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const ticks = [0, 1, 2, 3].map(i => lo + (hi - lo) * i / 3);
+  const xt = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1];
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Views over time">`;
+  ticks.forEach(v => svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${fmtN(v)}</text>`);
+  xt.forEach(i => svg += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="middle">${new Date(ts[i] * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}</text>`);
+  ps.forEach(p => {
+    const v = S0.views[p] || [];
+    if (!v.some(z => z)) return;
+    svg += `<path d="${v.map((z, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(z).toFixed(1)).join("")}" fill="none" stroke="${PCOL[p]}" stroke-width="2"/>`;
+    svg += `<circle cx="${x(n - 1)}" cy="${y(v[n - 1])}" r="3.5" fill="${PCOL[p]}"/>`;
+  });
+  svg += `<line id="ch-hover" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--line-strong)" opacity="0"/></svg><div class="tip"></div>`;
+  el.innerHTML = svg;
+  const sv = el.querySelector("svg"), tip = el.querySelector(".tip"), hv = el.querySelector("#ch-hover");
+  sv.onmousemove = e => {
+    const r = sv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width;
+    let i = 0; for (let k = 0; k < n; k++) if (Math.abs(x(k) - mx) < Math.abs(x(i) - mx)) i = k;
+    hv.setAttribute("x1", x(i)); hv.setAttribute("x2", x(i)); hv.setAttribute("opacity", 1);
+    tip.innerHTML = `<b>${when(ts[i])}</b><br>` + ps.map(p => `<span style="color:${PCOL[p]}">${PNAME[p]}</span> ${fmtN((S0.views[p] || [])[i])}`).join("<br>");
+    tip.style.left = Math.min(r.width - 150, x(i) * r.width / W + 10) + "px"; tip.style.top = "10px"; tip.style.opacity = 1;
+  };
+  sv.onmouseleave = () => { tip.style.opacity = 0; hv.setAttribute("opacity", 0); };
+}
+
+function engChart(el, ps){
+  const P = IN.platforms;
+  if (!el) return;
+  if (!ps.length) { el.innerHTML = `<div class="muted">No data.</div>`; return; }
+  const W = 600, H = 230, L = 40, B = 26, T = 22;
+  const parts = [["likes_pct", "#3b82f6"], ["comments_pct", "#f59e0b"], ["shares_pct", "#10b981"]];
+  const tot = p => parts.reduce((a, [k]) => a + (P[p][k] || 0), 0);
+  const hi = Math.max(0.5, ...ps.map(tot)) * 1.2;
+  const bw = Math.min(110, (W - L) / ps.length * 0.5);
+  const y = v => T + (H - T - B) * (1 - v / hi);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Engagement split">`;
+  [0, 0.5, 1].map(f => f * hi).forEach(v => svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v.toFixed(1)}%</text>`);
+  ps.forEach((p, i) => {
+    const cx = L + (W - L) * (i + 0.5) / ps.length;
+    let acc = 0;
+    parts.forEach(([k, col]) => {
+      const v = P[p][k] || 0;
+      if (v > 0) svg += `<rect x="${cx - bw / 2}" y="${y(acc + v)}" width="${bw}" height="${y(acc) - y(acc + v)}" fill="${col}"><title>${PNAME[p]} ${k.replace("_pct", "")}: ${pct(v)}</title></rect>`;
+      acc += v;
+    });
+    svg += `<text class="ax" x="${cx}" y="${y(acc) - 6}" text-anchor="middle" style="fill:var(--ink)">${pct(acc)}</text>`;
+    svg += `<text class="ax" x="${cx}" y="${H - 8}" text-anchor="middle">${PNAME[p]} · ${fmtN(P[p].views)} views</text>`;
+  });
+  el.innerHTML = svg + "</svg>";
+}
+
+function renderCost(){
+  const c = IN.cost;
+  if (!c) { $("#in-body").innerHTML = `<div class="empty">Cost analytics not ready yet (analytics.py is still collecting).</div>`; return; }
+  const tbl = (rows, cols) => `<div class="tbl-wrap"><table class="t"><thead><tr>${cols.map(([k, l, n]) => `<th class="${n ? "n" : ""}">${l}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${cols.map(([k, l, n, f]) => `<td class="${n ? "n" : ""}">${f ? f(r[k], r) : esc(r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  $("#in-body").innerHTML = `<div class="in-stack">
+    <div class="kpi-grid">
+      ${kpi("Total spend", usd(c.total_usd), `since ${c.since ? new Date(c.since).toLocaleDateString() : "–"}`)}
+      ${kpi("Running the pipeline", usd(c.run_usd), `${usd(c.run_usd_per_post, 3)} per posted clip · building/chat ${usd(c.build_usd)}`)}
+      ${kpi("Per rendered clip", usd(c.usd_per_clip, 3), `run cost · ${fmtN(c.rendered)} rendered · ${fmtN(c.rec_hours)} h recorded`)}
+      ${kpi("Views per $ run", c.run_usd ? fmtN(c.views / c.run_usd) : "–", `${fmtN(c.views)} views total`)}
+    </div>
+    <div class="panel"><div class="sec-head" style="margin-top:0"><h2>Clip funnel</h2></div>
+      <div class="funnel">
+        ${[["Moments found", c.clips], ["Rendered", c.rendered], ["Reviewed", c.reviewed], ["Passed review", c.passed], ["Posted", c.posted]]
+          .map(([l, v]) => `<div><span class="muted">${l}</span><b>${fmtN(v)}</b></div>`).join("")}
+      </div>
+      <div class="src">The 3 reviewers pass ${c.reviewed ? Math.round(100 * c.passed / c.reviewed) : "–"}% of rendered clips. z.ai: ${fmtN(c.zai.calls)} calls, ${fmtN(c.zai.fails)} failed over to Claude.</div>
+    </div>
+    <div class="two-col">
+      <div class="panel"><div class="sec-head" style="margin-top:0"><h2>Spend by agent</h2></div>
+        ${tbl(c.agents, [["agent", "Agent"], ["kind", "Kind"], ["calls", "Calls", 1, v => fmtN(v)], ["usd", "Cost", 1, v => usd(v)]])}</div>
+      <div class="in-stack">
+        <div class="panel"><div class="sec-head" style="margin-top:0"><h2>Spend by model</h2></div>
+          ${tbl(c.models, [["model", "Model"], ["calls", "Calls", 1, v => fmtN(v)], ["usd", "Cost", 1, v => usd(v)]])}</div>
+        <div class="panel"><div class="sec-head" style="margin-top:0"><h2>Reviewers</h2></div>
+          ${tbl(c.reviewers, [["agent", "Reviewer"], ["n", "Clips", 1, v => fmtN(v)], ["fails", "Failed", 1, (v, r) => `${fmtN(v)} (${r.n ? Math.round(100 * v / r.n) : 0}%)`], ["solo", "Only one to fail", 1, v => fmtN(v)]])}</div>
+      </div>
+    </div>
+    <div class="src">From analytics.py (${when(Date.parse(c.generated) / 1000)}). "Building/chat" is the Claude Code sessions that built the pipeline; "running" is what the pipeline itself spends.</div>
+  </div>`;
 }
 
 /* ---------------- Channels (read-only until phase 5) ---------------- */
