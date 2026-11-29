@@ -775,6 +775,12 @@ table.t tbody tr:hover td{background:var(--surface-2)}
 .job:first-child{border-top:0}
 .job .st{font-weight:600}
 .job .stg{color:var(--muted);font-size:12px}
+.cm-list{display:flex;flex-direction:column;gap:10px}
+.cm{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;display:flex;flex-direction:column;gap:7px}
+.cm .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.cm .tx{font-size:14px}
+.cm .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cm textarea{min-height:52px}
 </style>
 </head>
 <body>
@@ -803,6 +809,8 @@ table.t tbody tr:hover td{background:var(--surface-2)}
         </div>
       </div>
     </div>
+
+    <div class="demand-banner hidden" id="demand-alert-bar"></div>
 
     <div class="live-drawer hidden" id="live-drawer">
       <div class="sec-head" style="margin-top:0">
@@ -845,6 +853,22 @@ table.t tbody tr:hover td{background:var(--surface-2)}
         <div><b>6 · Rights + you</b><span>rights gate, then Review tab</span></div>
       </div>
       <div id="pr-jobs" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <div class="sec-head" style="margin-top:0">
+        <h2>Watcher comments</h2>
+        <span style="display:flex;gap:8px;align-items:center">
+          <span class="mono muted" id="cm-meta" style="font-size:12px"></span>
+          <button type="button" id="cm-sync">Sync now</button>
+        </span>
+      </div>
+      <div class="seg" id="cm-filter" style="margin-bottom:10px">
+        <button type="button" data-c="request" class="active">Clip requests</button>
+        <button type="button" data-c="open">Needs a reply</button>
+        <button type="button" data-c="all">All</button>
+      </div>
+      <div id="cm-list" class="cm-list"></div>
     </div>
 
     <div class="panel">
@@ -992,7 +1016,7 @@ function setView(v){
   ["review","requests","insights","channels"].forEach(k => $("#v-" + k).classList.toggle("hidden", k !== v));
   if (v === "channels") renderChannels();
   if (v === "insights") loadInsights(false);
-  if (v === "requests") loadProduce();
+  if (v === "requests") { loadProduce(); loadComments(); }
 }
 $$(".topnav button").forEach(b => b.onclick = () => setView(b.dataset.view));
 
@@ -1756,6 +1780,105 @@ $$("#pr-source button").forEach(b => b.onclick = () => {
 });
 setInterval(() => { if (view === "requests" || PR.jobs.some(j => ["queued", "running"].includes(j.status))) prJobs(); }, 5000);
 
+
+/* ---------------- Watcher comments (phase 4) ---------------- */
+let CM = { list: [], filter: "request", synced: 0, errors: {} };
+
+async function loadComments(){
+  const d = await fetch("/api/comments").then(r => r.json()).catch(() => null);
+  if (!d) return;
+  CM.list = d.comments; CM.synced = d.synced; CM.errors = d.errors || {};
+  renderComments();
+}
+
+function renderComments(){
+  const errs = Object.entries(CM.errors);
+  $("#cm-meta").textContent = (CM.synced ? `synced ${ago(CM.synced)} ago · ${CM.list.length} comments` : "not synced yet") +
+    (errs.length ? ` · ${errs.length} error${errs.length > 1 ? "s" : ""}` : "");
+  $("#cm-meta").title = errs.map(([k, v]) => k + ": " + v).join("\n");
+  const rows = CM.list.filter(c => CM.filter === "all" ? c.category !== "spam"
+    : CM.filter === "request" ? c.category === "request" && c.status !== "dismissed"
+    : c.status === "new" && ["question", "critique", "request", "praise", "other"].includes(c.category));
+  if (!rows.length) {
+    $("#cm-list").innerHTML = `<div class="muted" style="font-size:12.5px">${CM.filter === "request" ? "No clip requests in the comments yet." : "Nothing here."} ${CM.list.length ? "" : "Comments are read from your YouTube Shorts (and Instagram when its token allows)."}</div>`;
+    return;
+  }
+  const pillCls = { request: "acc-txt", question: "warn-txt", critique: "bad-txt", praise: "ok-txt", spam: "subtle", other: "muted" };
+  $("#cm-list").innerHTML = rows.slice(0, 30).map(c => `<div class="cm" data-id="${esc(c.id)}">
+    <div class="h"><span><b style="color:var(--ink)">${esc(c.author)}</b> · ${c.platform === "youtube" ? "YouTube" : "Instagram"} · ${c.published ? when(Date.parse(c.published) / 1000) : ""}${c.likes ? ` · 👍 ${c.likes}` : ""}</span>
+      <span><span class="pill ${pillCls[c.category] || ""}">${esc(c.category)}</span>${c.status !== "new" ? ` <span class="pill">${esc(c.status)}</span>` : ""}</span></div>
+    <div class="tx">${esc(c.text)}</div>
+    <div class="muted" style="font-size:12px">on <a href="${esc(c.video_url)}" target="_blank" rel="noopener">${esc(c.video_title || c.video_id)}</a></div>
+    ${c.request ? `<div class="row"><span class="muted" style="font-size:12px">Looks like a request for:</span>
+      <b style="font-size:12.5px">${esc(c.request.query || "(more from this clip)")}${c.request.streamer ? " · " + esc(disp(c.request.streamer)) : ""}</b>
+      <button type="button" class="primary" data-find>Find this moment</button></div>` : ""}
+    ${c.status === "replied" ? `<div class="ok-txt" style="font-size:12.5px">You replied: “${esc(c.sent || "")}”</div>` : `
+      <textarea data-draft placeholder="Your reply… (Draft writes one for you; nothing is sent until you press Send)">${esc(c.draft || "")}</textarea>
+      <div class="row">
+        <button type="button" data-act="draft">${c.draft ? "Redraft" : "Draft reply"}</button>
+        <button type="button" class="primary" data-act="send">Send reply</button>
+        <button type="button" class="ghost" data-act="${c.status === "dismissed" ? "undismiss" : "dismiss"}">${c.status === "dismissed" ? "Undo dismiss" : "Dismiss"}</button>
+      </div>`}
+  </div>`).join("");
+  $$("#cm-list .cm").forEach(el => {
+    const c = CM.list.find(x => x.id === el.dataset.id);
+    el.querySelector("[data-find]")?.addEventListener("click", () => findRequest(c.request));
+    el.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+      const act = b.dataset.act;
+      if (act === "draft") {
+        b.disabled = true; b.textContent = "Drafting…";
+        const r = await postJson("/api/comments/draft", { id: c.id });
+        if (r) { Object.assign(c, r.comment); renderComments(); } else { b.disabled = false; b.textContent = "Draft reply"; }
+      } else if (act === "send") {
+        const text = el.querySelector("[data-draft]").value.trim();
+        if (!text) return toast("Write or draft a reply first");
+        if (!window.confirm(`Post this reply publicly as your channel?\n\n“${text}”`)) return;
+        b.disabled = true; b.textContent = "Sending…";
+        const r = await postJson("/api/comments/reply", { id: c.id, text });
+        if (r) { Object.assign(c, r.comment); toast("Reply posted"); renderComments(); } else { b.disabled = false; b.textContent = "Send reply"; }
+      } else {
+        const r = await postJson("/api/comments/status", { id: c.id, status: act === "dismiss" ? "dismissed" : "new" });
+        if (r) { Object.assign(c, r.comment); renderComments(); refreshState(); }
+      }
+    });
+  });
+}
+
+function findRequest(req){
+  if (view !== "requests") setView("requests");
+  PR.q = req?.query || ""; PR.streamer = req?.streamer || "";
+  $("#pr-q").value = PR.q;
+  const sel = $("#pr-streamer"); if (sel) sel.value = PR.streamer;
+  prSearch();
+  setTimeout(() => $("#pr-q").scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+}
+
+$("#cm-sync").onclick = async () => {
+  const b = $("#cm-sync"); b.disabled = true; b.textContent = "Syncing…";
+  const r = await postJson("/api/comments/sync", {});
+  b.disabled = false; b.textContent = "Sync now";
+  if (r) { toast(`${r.new} new comment${r.new === 1 ? "" : "s"}`); loadComments(); refreshState(); }
+};
+$$("#cm-filter button").forEach(b => b.onclick = () => {
+  CM.filter = b.dataset.c; $$("#cm-filter button").forEach(x => x.classList.toggle("active", x === b)); renderComments();
+});
+
+function renderDemandBanner(){
+  const ds = S?.pendingDemands || [], bar = $("#demand-alert-bar");
+  if (!ds.length) { bar.classList.add("hidden"); return; }
+  const topics = [...new Set(ds.map(d => d.request?.query || d.request?.streamer).filter(Boolean))].slice(0, 3);
+  const html = `<div><b class="acc-txt">${ds.length} watcher clip request${ds.length > 1 ? "s" : ""}:</b>
+      <span class="muted">viewers are asking for</span> <span style="font-weight:500">${topics.map(esc).join(", ") || "more clips"}</span></div>
+    <div style="display:flex;gap:8px"><button type="button" class="primary" id="dm-top">Find top request</button>
+      <button type="button" id="dm-all">View requests</button></div>`;
+  if (bar.dataset.sig !== html) {
+    bar.dataset.sig = html; bar.innerHTML = html;
+    $("#dm-top").onclick = () => findRequest(ds[0].request);
+    $("#dm-all").onclick = () => { setView("requests"); };
+  }
+  bar.classList.remove("hidden");
+}
+
 /* ---------------- Channels (read-only until phase 5) ---------------- */
 function renderChannels(){
   if (!S) return;
@@ -1811,6 +1934,7 @@ async function refreshState(force){
     return;
   }
   renderWorkspaceBar();
+  renderDemandBanner();
   renderLiveDrawer();
   renderFilterTabs();
   renderQueueGrid(!!force);

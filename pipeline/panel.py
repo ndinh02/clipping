@@ -330,8 +330,13 @@ def state():
         rem = clipcfg.due_reminders()
     except Exception:
         rem = []
+    try:
+        import comments
+        dem = [{k: c.get(k) for k in ("id", "author", "text", "request", "likes", "video_title")} for c in comments.demands()]
+    except Exception:
+        dem = []
     return {"now": time.time(), "mode": mode, "accounts": per, "ig": ig, "live": live_status(), "clips": rows,
-            "reminders": rem}
+            "reminders": rem, "pendingDemands": dem}
 
 
 # ---------- actions ----------
@@ -578,6 +583,13 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/produce/jobs":
                 import produce
                 return self.send(200, {"jobs": produce.jobs()[-40:][::-1], "worker": produce.worker_running()})
+            if u.path == "/api/comments":   # 29 Nov phase 4: watcher comments (synced every 30 min in the background)
+                import comments
+                threading.Thread(target=comments.sync, daemon=True).start()   # no-op while the last sync is fresh
+                d = comments.load()
+                rows = sorted(d["comments"].values(), key=lambda c: c.get("published") or "", reverse=True)
+                return self.send(200, {"comments": rows[:200], "synced": d.get("synced"), "errors": d.get("errors") or {},
+                                       "demands": len(comments.demands())})
             if u.path == "/api/analytics.csv":
                 d = analytics_data()
                 t = q.get("t", ["clips"])[0]
@@ -695,6 +707,23 @@ class H(BaseHTTPRequestHandler):
             elif path == "/api/produce/cancel":
                 import produce
                 return self.send(200, {"ok": produce.cancel(str(body.get("id", "")))})
+            elif path == "/api/comments/sync":
+                import comments
+                new, tot, errs = comments.sync(force=True)
+                return self.send(200, {"ok": True, "new": new, "total": tot, "errors": errs})
+            elif path in ("/api/comments/draft", "/api/comments/reply", "/api/comments/status"):
+                import comments
+                cid = str(body.get("id", ""))
+                try:
+                    if path.endswith("draft"):
+                        rec = comments.draft(cid)
+                    elif path.endswith("reply"):   # the owner pressed Send on exactly this text
+                        rec = comments.reply(cid, body.get("text"))
+                    else:
+                        rec = comments.set_status(cid, str(body.get("status", "")))
+                except (KeyError, ValueError, RuntimeError) as ex:
+                    return self.send(400, {"error": str(ex).strip("'")})
+                return self.send(200, {"ok": True, "comment": rec})
             elif path == "/api/reminder/done" and body.get("text"):
                 import clipcfg
                 clipcfg.reminder_done(str(body["text"]))
