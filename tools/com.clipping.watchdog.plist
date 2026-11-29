@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Clipping outage watchdog: runs tools/watchdog.sh every 15 minutes.
+     Install: cp tools/com.clipping.watchdog.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.clipping.watchdog.plist
+     Remove:  launchctl unload ~/Library/LaunchAgents/com.clipping.watchdog.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.clipping.watchdog</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/admin/Documents/Clipping/tools/watchdog.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/admin/Documents/Clipping</string>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/admin/Documents/Clipping/output/live/loops/watchdog.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/admin/Documents/Clipping/output/live/loops/watchdog.log</string>
+</dict>
+</plist>

@@ -195,6 +195,22 @@ def precheck(f, tr, side, layout):
     return None
 
 
+def _speech_re():
+    import chatfilter  # one slur list for chat and speech
+    harm = [r"kill\s+(?:my|him|her|your|ur)\s*self", r"suicid\w*", r"self[\s-]?harm\w*", r"end\s+my\s+life"]
+    return re.compile(r"(?<![a-z])(?:" + "|".join(chatfilter._SLURS + harm) + r")(?![a-z])")
+
+
+SPEECH_FLAG = _speech_re()
+
+
+def speech_flag(tr, caps=""):
+    """Free pre-visual check (29 Nov): True if the transcript / captions contain a slur or self-harm talk, the only
+    word-provable safety blockers. Only then do the word reviewers run before the paid visual call."""
+    import chatfilter
+    return bool(SPEECH_FLAG.search(chatfilter._norm(f"{tr or ''} {caps or ''}")))
+
+
 FONT = os.path.join(HERE, "fonts", "DepartureMono-Regular.otf")
 
 
@@ -638,11 +654,12 @@ def review(c, censored=False, repaired=False):
             ex.submit(run, "text", text_agent, f, wdir, tr, caps, side, seen, P.streamer_of(c))
             ex.submit(run, "sense", sense_agent, f, wdir, tr, chat, side, c, seen)
 
-    # COST ORDER (18 Nov): the free word reviewers (z.ai GLM) go first, judging from the context gate's pre-render
-    # look at the frames. Only if they leave the clip alive or fixable (second chance) does the paid visual reviewer
-    # run; then the word reviewers judge again with what the visual reviewer really saw (free), as before.
+    # COST ORDER (29 Nov): the word pair used to run twice per clip (blind before the visual reviewer, then again with
+    # what it saw). Now only free checks run first (precheck above + a regex for slurs / self-harm in the speech);
+    # the word pair runs ONCE, after the visual reviewer. A clip the regex flags still gets the early word pass, so a
+    # safety blocker the words can prove keeps skipping the paid visual call.
     br = brief_of(f)
-    if br and not censored and os.environ.get("REVIEW_VISUAL_FIRST") != "1":
+    if br and not censored and os.environ.get("REVIEW_VISUAL_FIRST") != "1" and speech_flag(tr, caps):
         words_pair("(the clip's frames are not reviewed yet; the editor's pre-render look at the stream, UNVERIFIED, "
                    f"judge mainly from the words; do NOT FAIL for something 'not visible / not shown / not confirmed by the frames': "
                    "nobody has looked at the frames yet, and the clip runs to the end of the cut. Equally, do NOT FAIL "
@@ -1569,8 +1586,9 @@ def cmd_watch(a):
             sync_approved()
             process_notes()
             cmd_once(a)
-            import postmortem  # every 10 final rejections (or 6 in a row): study them all, fix the pipeline
-            postmortem.maybe_run(log)
+            if os.environ.get("POSTMORTEM_AUTO") == "1":  # 29 Nov: opt-in, each run is a Claude Sonnet call
+                import postmortem  # every 10 final rejections (or 6 in a row): study them all, fix the pipeline
+                postmortem.maybe_run(log)
         except Exception as e:
             log(f"loop error: {e}")
         time.sleep(a.every)
