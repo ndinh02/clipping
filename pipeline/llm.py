@@ -46,7 +46,9 @@ def _zai(prompt, timeout):
     key = _zai_key()
     if not key:
         raise RuntimeError("no z.ai key (ZAI_API_KEY or claudia in ~/.zshrc)")
-    body = {"model": ZAI_MODEL, "max_tokens": 800, "thinking": {"type": "disabled"},
+    # 29 Nov: glm-5.3 always thinks and 400s on thinking:disabled, so leave thinking at the model default.
+    # Thinking tokens count against max_tokens; 2400 leaves room for the ~800-token reply after it.
+    body = {"model": ZAI_MODEL, "max_tokens": 2400,
             "messages": [{"role": "user", "content": prompt}]}
     req = urllib.request.Request(ZAI_URL, json.dumps(body).encode(), {
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})

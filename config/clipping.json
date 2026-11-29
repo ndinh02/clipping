@@ -44,7 +44,7 @@
   },
   "moment": {
     "_doc": "Context gate (moment.py) is a ranking + boundary hint now. Only hard reasons (nudity, mostly menus, nothing happens) skip a render.",
-    "hard_min": 4.0
+    "hard_min": 6.0
   },
   "review": {
     "_doc": "Severity policy (pipeline/policy.py). BLOCKER rejects after verification/repair; FIXABLE gets one repair, unresolved -> hold for the owner; PREFERENCE never vetoes.",
@@ -58,8 +58,8 @@
     "auto_post_split": false,
     "hold_expire_h": 12,
     "require_evidence": true,
-    "frames_max": 36,
-    "frame_every_s": 1.5
+    "frames_max": 16,
+    "frame_every_s": 2.5
   },
   "learning": {
     "_doc": "Distilled/post-mortem rules are PROPOSALS until enabled. Only BLOCKER/FIXABLE evidence counts as support.",
@@ -122,7 +122,8 @@
     "hide_original": true
   },
   "reminders": [
-    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"}
+    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"},
+    {"text": "Renew/review config/rights.json records: all accepted_risk records expire 2026-12-31", "due": "2026-12-20 09:00"}
   ],
   "cleanup": {
     "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): below-bar raw windows in */low/. Score < delete_below_score and older than delete_after_days -> deleted; the rest older than shrink_after_h -> shrunk to shrink_width px (kept for replay_eval). keep_days > 0 deletes all low/ files older than that.",
