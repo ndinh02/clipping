@@ -291,6 +291,8 @@ def due(a):
     rows += tiktok_only_rows(a, done, orig, now)
     import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
+    import ownergate  # panel: owner hold / reject / TikTok switched off for this clip
+    rows = [r for r in rows if ownergate.allowed(r["file"], "tiktok")]
     rows.sort(key=lambda r: r["at"], reverse=True)
     if a.pick == "best":   # best first (newest breaks ties); below --min-priority never goes out
         for r in rows:

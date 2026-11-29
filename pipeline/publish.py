@@ -324,6 +324,7 @@ def streamer_link(ch):
 # 24 Nov: "I wouldn't fuck with an electrician" (ludwig, EN) came back AGE-RESTRICTED, which keeps a Short out of the
 # feed (0 views). Strong swears in the TITLE / description get starred at upload; the video itself is untouched.
 from profanity import SWEARS, clean_text  # noqa: E402  (shared with the banner + thumbnail, 24 Nov)
+import ownergate  # noqa: E402  (panel: owner hold / reject / per-platform switch, 29 Nov)
 
 
 SPOKEN = {"caseoh_": "caseoh", "agent00": "agent 00", "angryginge13": "angryginge", "ohnepixel": "ohnepixel"}
@@ -590,6 +591,8 @@ def pending(a):
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
                    and (gate is None or c["file"] in gate))  # review gate on: auto never skips the 3 reviewers
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
+        if good and not ownergate.allowed(c["file"], "youtube"):
+            good = False  # owner gate (panel): held / rejected / YouTube switched off; never loosens a gate
         if good and gate is not None and "/output/repost/" in c["file"] and c["file"] not in gate:
             good = False  # PR #1 review: a repost has a new cut + title, so it waits for its own 3-agent pass
         if good:  # rights gate (rights.py): default deny, manual approvals included; cutscene/spoiler = manual hold

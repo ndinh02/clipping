@@ -121,7 +121,90 @@ def live_status():
     return {"running": running, "channels": chans, "render_queue": queue, "at": when, "log": tail}
 
 
+_DUR = {}
+
+
+def duration_secs(f):
+    """Clip length, cached by mtime (ffprobe once per file version)."""
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return None
+    hit = _DUR.get(f)
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        d = round(float(IG.video_secs(f)), 1)
+    except Exception:
+        d = None
+    _DUR[f] = (mt, d)
+    return d
+
+
+_TERMS = {"mtime": None, "terms": []}
+
+
+def search_terms():
+    """Searched names (missions, places, endings...) from config/search_terms.json, longest first."""
+    p = os.path.join(ROOT, "config", "search_terms.json")
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return []
+    if _TERMS["mtime"] != mt:
+        out = set()
+
+        def walk(x, key=""):
+            if isinstance(x, str):
+                if not key.startswith("_") and len(x) > 3:
+                    out.add(x)
+            elif isinstance(x, list):
+                for y in x:
+                    walk(y, key)
+            elif isinstance(x, dict):
+                if "term" in x:
+                    walk(x["term"], key)
+                else:
+                    for k, v in x.items():
+                        if k in ("generic", "places_too_common") or k.startswith("_") or isinstance(v, (int, float)):
+                            continue
+                        walk(v, k)
+        try:
+            walk(json.load(open(p, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        out = {x for x in out if not re.match(r"(?i)gta\b|grand theft", x)}  # the game name is not a search hit
+        _TERMS.update(mtime=mt, terms=sorted(out, key=len, reverse=True))
+    return _TERMS["terms"]
+
+
+def search_term_of(title):
+    t = f" {(title or '').lower()} "
+    return next((x for x in search_terms() if f" {x.lower()} " in t or f" {x.lower()}" in t), None)
+
+
+def social_title(base, ext):
+    """First line of CLIP.ig.txt / CLIP.tiktok.txt (what that platform shows as the caption opener)."""
+    try:
+        with open(base + ext, encoding="utf-8") as fh:
+            return next((ln.strip() for ln in fh if ln.strip()), "")
+    except OSError:
+        return ""
+
+
+def platform_caps():
+    try:
+        import clipcfg
+        ig, tt = clipcfg.get("instagram") or {}, clipcfg.get("tiktok") or {}
+    except Exception:
+        ig, tt = {}, {}
+    return {"youtube": 180.0, "instagram": float(ig.get("max_secs") or IG_ARGS.max_secs),
+            "tiktok": float(tt.get("max_secs") or 35)}
+
+
 def state():
+    import ownergate
+    caps = platform_caps()
     accs = accounts()
     hidden = read_lines(HIDDEN)
     kept = read_lines(KEEP)
@@ -215,6 +298,29 @@ def state():
         if ig is not None:
             r["ig"] = ig_per.get(f, {"state": "waiting"})  # waiting = not public on YouTube yet
         r["decision"] = os.path.exists(base + ".decision.json")
+        dur = duration_secs(f)
+        r["duration_secs"] = dur
+        r["search_term"] = search_term_of(r["title"])
+        own = ownergate.entry(f)
+        r["owner"] = {k: own[k] for k in ("hold", "reject") if own.get(k)}
+        r["targets"] = ownergate.targets(f)
+        ig_t, tt_t = social_title(base, ".ig.txt"), social_title(base, ".tiktok.txt")
+        r["platform_variants"] = {
+            "youtube": {"label": "YouTube Shorts", "title": r["title"], "durationSecs": dur,
+                        "note": "posts as rendered"},
+            "instagram": {"label": f"Instagram Reel (≤{caps['instagram']:g}s)", "title": ig_t or r["title"],
+                          "durationSecs": dur,
+                          "note": (f"too long: skipped (>{caps['instagram']:g}s)"
+                                   if dur and dur > caps["instagram"] else "fits")},
+            "tiktok": {"label": f"TikTok (prefers ≤{caps['tiktok']:g}s)", "title": (tt_t or r["title"]).split(" #")[0],
+                       "durationSecs": dur,
+                       "note": (f"longer than {caps['tiktok']:g}s: ranked lower" if dur and dur > caps["tiktok"] else "fits")},
+        }
+        if rv:
+            vs = rv.get("verdicts") or {}
+            r["verdicts"] = [{"reviewer": k, "pass": bool(v.get("pass")), "quality": v.get("quality"),
+                              "reason": str(v.get("reason") or "")[:240], "model": v.get("model")}
+                             for k, v in vs.items() if v and not v.get("skipped")]
         rows.append(r)
     for s in per.values():
         for k in ("approved", "posted", "good"):
@@ -301,6 +407,21 @@ def frame(ch):
                    capture_output=True, timeout=15)
     with open(stamp, "w") as fh:
         fh.write(src)
+    return out if os.path.exists(out) else None
+
+
+def cover(f):
+    """A card picture for a clip: its cover (CLIP.thumb.jpg) or, without one, a frame at 40% of the clip
+    (cached in the temp dir per file version)."""
+    base = os.path.splitext(f)[0]
+    if os.path.exists(base + ".thumb.jpg"):
+        return base + ".thumb.jpg"
+    import hashlib
+    out = os.path.join(FRAMES, "cover-" + hashlib.md5(f"{f}|{os.path.getmtime(f)}".encode()).hexdigest()[:16] + ".jpg")
+    if not os.path.exists(out):
+        at = max(0.5, (duration_secs(f) or 10) * 0.4)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.1f}", "-i", f, "-frames:v", "1", "-vf", "scale=360:-2",
+                        "-q:v", "5", out], capture_output=True, timeout=20)
     return out if os.path.exists(out) else None
 
 
@@ -430,9 +551,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
-            if u.path == "/":
+            if u.path in ("/", "/classic"):   # 29 Nov: new auditor panel; the old one stays at /classic
                 extra = {"Set-Cookie": f"panelkey={KEY}; Path=/; SameSite=Strict"} if KEY else None
-                return self.send(200, open(os.path.join(HERE, "panel.html"), encoding="utf-8").read(),
+                page = "panel.html" if u.path == "/" else "panel-classic.html"
+                return self.send(200, open(os.path.join(HERE, page), encoding="utf-8").read(),
                                  "text/html; charset=utf-8", extra)
             if u.path == "/api/state":
                 return self.send(200, state())
@@ -463,6 +585,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, decision.read(f) or {"error": "no decision record for this clip"})
             if u.path == "/media":
                 return self.file(q.get("f", [""])[0])
+            if u.path == "/cover":
+                f = os.path.realpath(q.get("f", [""])[0])
+                if not f.startswith(OUTPUT + os.sep) or not os.path.exists(f):
+                    return self.send(404, {"error": "no clip"})
+                pic = cover(f)
+                return self.file(pic) if pic else self.send(404, {"error": "no frame"})
             if u.path == "/frame":
                 ch = re.sub(r"[^\w:.-]", "", q.get("ch", [""])[0]).replace(":", "_")
                 f = frame(ch)
@@ -488,6 +616,38 @@ class H(BaseHTTPRequestHandler):
                 if body.get("account") not in accounts():
                     return self.send(400, {"error": "unknown account"})
                 approve(f, body["account"], path == "/api/approve")
+            elif path == "/api/hold" and f:
+                import ownergate
+                ownergate.set_hold(f, bool(body.get("on", True)), body.get("reason") or "")
+            elif path in ("/api/reject", "/api/restore") and f:
+                import ownergate
+                on = path == "/api/reject"
+                ownergate.set_reject(f, on, body.get("reason") or "")
+                if on:
+                    for name in accounts():
+                        approve(f, name, False)   # a rejected clip leaves the approved list too
+                hide(f, on)
+            elif path == "/api/publish" and f:
+                # "Publish now" = approve for the panel's accounts; the watchers still apply pacing, review and rights
+                import ownergate
+                if ownergate.entry(f).get("hold") or ownergate.entry(f).get("reject"):
+                    return self.send(400, {"error": "clip is on hold or rejected: resume / restore it first"})
+                if isinstance(body.get("targets"), dict):
+                    ownergate.set_targets(f, body["targets"])
+                for name in accounts():
+                    if ownergate.targets(f).get("youtube"):
+                        approve(f, name, True)
+            elif path == "/api/clip/update" and f:
+                import ownergate
+                import retitle
+                if isinstance(body.get("targets"), dict):
+                    ownergate.set_targets(f, body["targets"])
+                fields = {k: body[k] for k in ("title", "caption") if isinstance(body.get(k), str)}
+                try:
+                    changed = retitle.set_text(f, fields) if fields else []
+                except ValueError as ex:
+                    return self.send(400, {"error": str(ex)})
+                return self.send(200, {"ok": True, "changed": changed})
             elif path in ("/api/hide", "/api/unhide"):
                 hide(f, path == "/api/hide")
             elif path in ("/api/keep", "/api/unkeep"):

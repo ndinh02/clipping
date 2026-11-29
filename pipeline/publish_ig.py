@@ -313,6 +313,8 @@ def due(a):
         rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
     import rights  # clips without a valid Instagram rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
+    import ownergate  # panel: owner hold / reject / Instagram switched off for this clip
+    rows = [r for r in rows if ownergate.allowed(r["file"], "instagram")]
     if a.pick == "best":   # best first (newest breaks ties); below --min-priority never goes out
         for r in rows:
             r["prio"], r["why"] = priority(r)
