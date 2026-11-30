@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "panel",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["pipeline/panel.py", "--port", "8791"],
+      "port": 8791
+    }
+  ]
+}

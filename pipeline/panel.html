@@ -427,6 +427,25 @@ input.queue-search{width:240px;max-width:100%}
   flex-direction:column;
   gap:4px;
 }
+.platform-preview-box.skip{border-color:var(--bad);background:var(--bad-bg)}
+/* 30 Nov: format router + platform split */
+.fmt-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:1px 7px;
+  border-radius:99px;border:1px solid var(--line-strong);color:var(--muted);white-space:nowrap}
+.fmt-chip.f-jank{color:#f0abfc;border-color:rgba(240,171,252,.45)}
+.fmt-chip.f-easter_egg{color:var(--warn-ink);border-color:rgba(251,191,36,.45)}
+.fmt-chip.f-search_mission{color:#93c5fd;border-color:rgba(147,197,253,.45)}
+.fmt-chip.f-ranking{color:var(--ok-ink);border-color:rgba(74,222,128,.45)}
+.fmt-strip{display:flex;flex-direction:column;gap:6px;background:var(--surface-2);border:1px solid var(--line);
+  border-radius:7px;padding:10px 12px;font-size:12.5px}
+.fmt-strip .fmt-top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.fit-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.fit{border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:11.5px;line-height:1.35;min-width:0}
+.fit b{display:block;font-size:12px}
+.fit.ok{border-color:rgba(74,222,128,.35);background:var(--ok-bg)}
+.fit.no{border-color:rgba(248,113,113,.35);background:var(--bad-bg)}
+.fit span{color:var(--muted);overflow-wrap:anywhere}
+.check-row label.off{opacity:.55}
+@media (max-width:520px){.fit-row{grid-template-columns:1fr}}
 .insp-form{display:flex;flex-direction:column;gap:10px}
 .insp-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .insp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -996,7 +1015,7 @@ function visibleClips(){
     if (filter === "all" ? st === "rejected" : st !== filter) return false;
     if (streamerFilter !== "all" && c.streamer !== streamerFilter) return false;
     if (!q) return true;
-    return `${c.streamer} ${disp(c.streamer)} ${c.title} ${c.banner} ${c.search_term || ""} ${c.type || ""}`.toLowerCase().includes(q);
+    return `${c.streamer} ${disp(c.streamer)} ${c.title} ${c.banner} ${c.search_term || ""} ${c.type || ""} ${c.format || ""} ${FMT[fmtOf(c)].label}`.toLowerCase().includes(q);
   });
 }
 
@@ -1144,6 +1163,37 @@ function topicNote(c){
   return c.search_term ? `Search: ${c.search_term}` : (c.type ? c.type.replace(/_/g, " ") : "feed highlight");
 }
 
+/* 30 Nov: render_seam.choose_format waterfall: explicit > jank > easter_egg > search_mission > feed_short */
+const FMT = {
+  feed_short:     { label:"Feed short",     icon:"▶",  desc:"Facecam + captions + tease · 24 s aim, 32 s cap" },
+  search_mission: { label:"Search mission", icon:"🔎", desc:"Mission stamp + captions · 36 s aim, 48 s cap · YouTube only" },
+  easter_egg:     { label:"Easter egg",     icon:"🥚", desc:"Gameplay only, no captions, 3 s stamp · 30 s cap" },
+  jank:           { label:"Jank",           icon:"🤪", desc:"Gameplay meme, no captions · 22 s cap" },
+  ranking:        { label:"Ranking",        icon:"🏆", desc:"Daily 5-to-1 compilation · TikTok up to 55 s" },
+};
+const fmtOf = c => FMT[c.format] ? c.format : "feed_short";
+function fmtChip(c){
+  const k = fmtOf(c), m = FMT[k];
+  return `<span class="fmt-chip f-${k}" title="${esc(m.desc)}">${m.icon} ${m.label}</span>`;
+}
+function routeWhy(c){
+  const r = c.format_route || {}, k = fmtOf(c);
+  if (r.auto === false) return "set by hand (--format)";
+  if (k === "jank") return /_jk(\.[a-z]{2})?\.mp4$/.test(c.file || "") ? "jank lane render"
+    : (c.legible >= 8 ? `game acted weird, legible ${c.legible}` : "meme render");
+  if (k === "easter_egg") return r.kind === "sidequest" ? `side quest${r.term ? ": " + r.term : ""}` : (r.term ? `side quest: ${r.term}` : "no usable facecam");
+  if (k === "search_mission") return r.term ? `searched mission: ${r.term}` : "trailer callback";
+  if (k === "ranking") return "daily compilation";
+  return "no special route";
+}
+function fitHTML(c){
+  const P = c.platform_variants || {};
+  return `<div class="fit-row">${["youtube","tiktok","instagram"].map(p => {
+    const v = P[p] || {}, ok = v.fits !== false;
+    return `<div class="fit ${ok ? "ok" : "no"}"><b>${ok ? "✓" : "✕"} ${PNAME[p]}</b><span>${esc(v.note || "")}</span></div>`;
+  }).join("")}</div>`;
+}
+
 function frameHTML(c){
   // cover image, or a still grabbed from the clip; the banner shows if neither loads
   return `<div class="ph">${esc(c.banner || c.title)}</div>
@@ -1168,7 +1218,7 @@ function cardHTML(c){
         <span class="mono">Score ${c.score ?? "–"}</span>
       </div>
       <div class="clip-title">${esc(pv?.title || c.title || "(no title yet)")}</div>
-      <div class="clip-sub">${esc(disp(c.streamer))} · ${esc(topicNote(c))} · ${ago(c.ready)} ago</div>
+      <div class="clip-sub" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${fmtChip(c)}${pv && pv.fits === false ? `<span class="bad-txt" style="font-size:11px" title="${esc(pv.note)}">✕ not for ${PNAME[activePlat(c)]}</span>` : ""}<span>${esc(disp(c.streamer))} · ${esc(topicNote(c))} · ${ago(c.ready)} ago</span></div>
     </div>
     <div class="clip-acts">${acts}</div>
   </article>`;
@@ -1179,7 +1229,7 @@ function renderQueueGrid(force){
   if (!S) return;
   const list = visibleClips();
   selectedClip();
-  const sig = [filter, streamerFilter, searchQuery, selFile, ...list.map(c => c.file + stateOf(c) + c.title + (c.thumb || "") + (viewPlat[c.file] || ""))].join("|");
+  const sig = [filter, streamerFilter, searchQuery, selFile, ...list.map(c => c.file + stateOf(c) + c.title + (c.thumb || "") + (viewPlat[c.file] || "") + (c.format || "") + (c.platform_variants?.[activePlat(c)]?.fits === false ? "x" : ""))].join("|");
   if (!force && sig === lastGridSig) return;
   if ($("#grid video") && !force) return;   // never yank a playing preview on the 5 s refresh
   lastGridSig = sig;
@@ -1250,7 +1300,8 @@ function renderInspector(force){
     return;
   }
   const plat = activePlat(c), st = stateOf(c), sm = statusMeta(st);
-  const sig = [c.file, plat, st, c.title, c.caption, JSON.stringify(c.targets), c.note?.status, c.review?.status, c.thumb].join("|");
+  const sig = [c.file, plat, st, c.title, c.caption, JSON.stringify(c.targets), c.note?.status, c.review?.status, c.thumb,
+    c.format, c.legible, JSON.stringify(c.platform_variants)].join("|");
   const busy = document.activeElement && box.contains(document.activeElement) && document.activeElement.matches("input,textarea,select");
   if (!force && (sig === lastInspSig || busy || $("#insp-vid-el"))) return;
   lastInspSig = sig;
@@ -1267,7 +1318,7 @@ function renderInspector(force){
     <div class="insp-head">
       <div>
         <div class="sub-title">${esc(disp(c.streamer))} · <span class="mono">${secs(c.duration_secs)}</span></div>
-        <div class="muted" style="font-size:12px">Score <span class="mono">${c.score ?? "–"}</span> · ${esc(topicNote(c))}${c.vod ? ` · <a href="${esc(c.vod)}" target="_blank" rel="noopener">VOD</a>` : ""}</div>
+        <div class="muted" style="font-size:12px">${fmtChip(c)} Score <span class="mono">${c.score ?? "–"}</span> · ${esc(topicNote(c))}${c.vod ? ` · <a href="${esc(c.vod)}" target="_blank" rel="noopener">VOD</a>` : ""}</div>
       </div>
       <span class="${sm.cls}" style="font-weight:600;font-size:13px">${sm.label}</span>
     </div>
@@ -1287,11 +1338,21 @@ function renderInspector(force){
         </div>
       </div>
 
-      ${pv ? `<div class="platform-preview-box">
-        <div style="display:flex;justify-content:space-between;gap:8px">
-          <b>${esc(pv.label)}</b><span class="mono muted">${secs(pv.durationSecs)} · ${esc(pv.note)}</span>
+      <div class="fmt-strip">
+        <div class="fmt-top">
+          <span>${fmtChip(c)} <span class="muted">${esc(routeWhy(c))}</span></span>
+          <span class="mono muted" title="Context gate: does a stranger get it? IG/TikTok feed shorts need 7+">legible ${c.legible ?? "–"}/10</span>
         </div>
-        <div style="color:var(--ink)">${esc(pv.title)}</div>
+        <div class="muted" style="font-size:11.5px">${esc(FMT[fmtOf(c)].desc)}${c.format_route?.stamp ? ` · stamp “${esc(c.format_route.stamp)}”` : ""}</div>
+        ${fitHTML(c)}
+      </div>
+
+      ${pv ? `<div class="platform-preview-box ${pv.fits === false ? "skip" : ""}">
+        <div style="display:flex;justify-content:space-between;gap:8px">
+          <b>${esc(pv.label)}</b><span class="mono ${pv.fits === false ? "bad-txt" : "muted"}">${secs(pv.durationSecs)} · ${esc(pv.note)}</span>
+        </div>
+        <div style="color:var(--ink)${pv.fits === false ? ";opacity:.6;text-decoration:line-through" : ""}">${esc(pv.title)}</div>
+        ${pv.fits === false ? `<div class="bad-txt" style="font-size:11.5px">${PNAME[plat]} won't post this clip, even with the box below ticked.</div>` : ""}
       </div>` : ""}
 
       ${ai ? `<div class="ai-note ${ai.cls}">${esc(ai.text)}</div>` : ""}
@@ -1322,7 +1383,8 @@ function renderInspector(force){
       <div style="border-top:1px solid var(--line);padding-top:10px">
         <div class="check-row" id="insp-targets">
           <span style="color:var(--ink);font-weight:500">Post to:</span>
-          ${["youtube","tiktok","instagram"].map(p => `<label><input type="checkbox" data-t="${p}" ${targets[p]?"checked":""}> ${{youtube:"YouTube",tiktok:"TikTok",instagram:"Instagram"}[p]}</label>`).join("")}
+          ${["youtube","tiktok","instagram"].map(p => { const no = c.platform_variants?.[p]?.fits === false;
+            return `<label class="${no ? "off" : ""}" title="${no ? esc(c.platform_variants[p].note) : ""}"><input type="checkbox" data-t="${p}" ${targets[p]?"checked":""}> ${PNAME[p]}${no ? " ✕" : ""}</label>`; }).join("")}
         </div>
       </div>
 
@@ -1420,6 +1482,7 @@ function renderInspector(force){
     const g = d.gate || {}, f = d.final || {}, t = d.trigger || {};
     d0.innerHTML = d.error ? esc(d.error) : `
       <div><b>Trigger:</b> ${esc(t.source || t.kind || "–")}${t.score != null ? " · score " + esc(t.score) : ""}</div>
+      <div style="margin-top:4px"><b>Format:</b> ${esc(FMT[fmtOf(c)].label)} · ${esc(routeWhy(c))}</div>
       ${g.why ? `<div style="margin-top:4px"><b>Moment:</b> ${esc(g.why)}</div>` : ""}
       <div style="margin-top:4px"><b>Cut:</b> ${secs(f.duration)}${f.moment_in_clip != null ? ", payoff at " + secs(f.moment_in_clip) : ""}${d.boundary?.rationale ? " · " + esc(d.boundary.rationale) : ""}</div>
       ${d.review?.reason ? `<div style="margin-top:4px"><b>Review:</b> ${esc(d.review.reason)}</div>` : ""}`;

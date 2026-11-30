@@ -212,6 +212,44 @@ def platform_caps():
             "tiktok": float(tt.get("max_secs") or 35)}
 
 
+FIT_WHY = {"jank": "jank meme: feed pick", "easter_egg": "easter egg: feed pick",
+           "feed_short": "short + legible: fits", "ranking": "daily ranking: fits"}
+
+
+def clip_format_info(f):
+    """(format, legible, route) for the panel: route = how render_seam's waterfall picked the format."""
+    try:
+        import platformfit
+        fmt, lg = platformfit.clip_format(f), platformfit.legible(f)
+        d = platformfit._jload(platformfit._base(f) + ".decision.json")
+    except Exception:
+        return "feed_short", None, {}
+    rt = d.get("format_route") or {}
+    return fmt, lg, {k: rt.get(k) for k in ("auto", "kind", "term", "stamp") if rt.get(k) not in (None, "")}
+
+
+def platform_fit(f, platform, dur):
+    """(ok, short reason) from platformfit.fits; a broken check reads as 'not checked' and fails closed."""
+    try:
+        import platformfit
+        ok, why = platformfit.fits(f, platform, secs=dur or 0.0)
+    except Exception as e:
+        return False, f"fit check failed: {e}"[:80]
+    if ok:
+        return ok, FIT_WHY.get(why, "fits")
+    m = re.match(r"format (\w+) not for", why)
+    if m:
+        return ok, f"skipped: {m.group(1).replace('_', ' ')} is not a {platform} format"
+    m = re.match(r"\w+ (\d+)s > ([\d.]+)s", why)
+    if m:
+        return ok, f"skipped: {m.group(1)} s, cap {m.group(2)} s"
+    m = re.match(r"feed_short legible (\S+) < (\S+)", why)
+    if m:
+        return ok, ("skipped: never scored for legibility" if m.group(1) == "?"
+                    else f"skipped: legible {float(m.group(1)):g}, needs {m.group(2)}")
+    return ok, "skipped: " + why
+
+
 def state():
     import ownergate
     caps = platform_caps()
@@ -315,16 +353,17 @@ def state():
         r["owner"] = {k: own[k] for k in ("hold", "reject") if own.get(k)}
         r["targets"] = ownergate.targets(f)
         ig_t, tt_t = social_title(base, ".ig.txt"), social_title(base, ".tiktok.txt")
+        # 30 Nov: the format router (render_seam.choose_format) + platformfit decide where a clip may go
+        fmt, lg, route = clip_format_info(f)
+        r.update(format=fmt, legible=lg, format_route=route)
+        fit = {p: platform_fit(f, p, dur) for p in ("instagram", "tiktok")}
         r["platform_variants"] = {
-            "youtube": {"label": "YouTube Shorts", "title": r["title"], "durationSecs": dur,
-                        "note": "posts as rendered"},
+            "youtube": {"label": "YouTube Shorts" + (" · Search" if fmt == "search_mission" else ""),
+                        "title": r["title"], "durationSecs": dur, "fits": True, "note": "takes every format"},
             "instagram": {"label": f"Instagram Reel (≤{caps['instagram']:g}s)", "title": ig_t or r["title"],
-                          "durationSecs": dur,
-                          "note": (f"too long: skipped (>{caps['instagram']:g}s)"
-                                   if dur and dur > caps["instagram"] else "fits")},
-            "tiktok": {"label": f"TikTok (prefers ≤{caps['tiktok']:g}s)", "title": (tt_t or r["title"]).split(" #")[0],
-                       "durationSecs": dur,
-                       "note": (f"longer than {caps['tiktok']:g}s: ranked lower" if dur and dur > caps["tiktok"] else "fits")},
+                          "durationSecs": dur, "fits": fit["instagram"][0], "note": fit["instagram"][1]},
+            "tiktok": {"label": f"TikTok (≤{caps['tiktok']:g}s)", "title": (tt_t or r["title"]).split(" #")[0],
+                       "durationSecs": dur, "fits": fit["tiktok"][0], "note": fit["tiktok"][1]},
         }
         if rv:
             vs = rv.get("verdicts") or {}
