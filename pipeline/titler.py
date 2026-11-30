@@ -339,8 +339,18 @@ def _saved_mission(cut, streamer, category):
         return {}
 
 
+def _saved_target(cut):
+    """The search-desk target a re-title (review.py / retitle.py) must keep: <clip>.decision.json trigger, {} if none."""
+    try:
+        p = os.path.abspath(cut or "")
+        base = re.sub(r"\.kit$", "", os.path.dirname(p)) if os.path.dirname(p).endswith(".kit") else os.path.splitext(p)[0]
+        return ((json.load(open(base + ".decision.json")) or {}).get("trigger") or {}).get("search_target") or {}
+    except Exception:
+        return {}
+
+
 def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category="",
-          trimmed_words=None, source="", mission=None, fmt=""):
+          trimmed_words=None, source="", mission=None, fmt="", search_target=None):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
     draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises.
     trimmed_words: source-window words that are NOT in the final cut (grounding flags claims taken from them)."""
@@ -534,6 +544,31 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                 out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
         except Exception as e:
             hit["error"] = str(e)[:120]
+    # STEP 6 (30 Nov, search desk): a clip rendered FOR a searched phrase leads its title with that exact phrase
+    # ('GTA 6 Breakfast Run Reaction: Ludwig Robs The Diner'), but only when the card / frames ground it; otherwise
+    # it stays a normal clip and publish.py does not count it as a search post.
+    if search_target is None:
+        search_target = _saved_target(cut)
+    if search_target:
+        try:
+            import searchname
+            ok, why = searchname.desk_grounded(search_target, hit, rep.get("scan", ""), rep.get("on_screen", ""))
+            sl = rep["search_lead"] = {"id": search_target.get("id"), "term": search_target.get("term"),
+                                       "lead": search_target.get("lead"), "ok": ok, "why": why}
+            if ok:
+                game = (hit or {}).get("game") or "GTA 6"
+                t2 = searchname.lead_title(out.get("title", ""), search_target.get("lead", ""), game,
+                                           search_target.get("term", ""))
+                if t2:
+                    sl["before"], out["title"] = out.get("title"), t2
+                else:
+                    sl.update(ok=False, why=why + "; lead did not fit the title")
+            if sl["ok"]:
+                tail = searchname.desk_caption(search_target, game)
+                if tail.split(" · ")[0] not in (out.get("caption") or "").lower():
+                    out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
+        except Exception as e:
+            rep["search_lead"] = {"id": search_target.get("id"), "ok": False, "why": f"error {str(e)[:100]}"}
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 

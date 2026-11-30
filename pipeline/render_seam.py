@@ -2037,7 +2037,7 @@ def main():
                                     context=(a.context or "") + (VOD_NOTE if vodish else ""), draft=draft,
                                     owner=MEME_NOTE.strip() if a.meme else GAME_NOTE.strip() if a.game_only else "",
                                     category=a.category, trimmed_words=trimmed_words, source=a.link, mission=mission,
-                                    fmt=tmode)
+                                    fmt=tmode, search_target=(json.loads(a.trigger) if a.trigger else {}).get("search_target"))
         if a.game_only and a.streamer:  # the game is the star: no streamer name in what the viewer sees first
             fields = {k: (no_name(v, a.streamer) if k in ("title", "banner") and isinstance(v, str) else v)
                       for k, v in fields.items()}
@@ -2146,6 +2146,7 @@ def main():
                       "ends_after_payoff_s": round(dur - pm, 1), "tease": kit.get("tease")},
             "metadata": {"title": meta.get("title"), "banner": meta.get("banner"), "caption": meta.get("caption"),
                          "pin": meta.get("pin"), "grounding": trep.get("grounding"),
+                         "search_lead": trep.get("search_lead"),
                          "transcript": " ".join(f"[{w['s']:.1f}] {w['w']}" for w in words)[:4000],
                          "scan": trep.get("scan", "")},
             "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft",

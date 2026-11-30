@@ -365,6 +365,19 @@ def search_words(c, m, streamer):
             pts, keys, term = max(hits)
             if term.lower() != mission:
                 kw = [f"{term.lower()} in gta 6"] + [f"{k.strip()} gta 6" for k in keys[1:2]] + kw
+        # 30 Nov search desk: the target's own phrases lead the keyword tags + description line
+        tid = desk_target(c)
+        if tid:
+            try:
+                import searchname
+                t = next((x for x in searchname.desk("Grand Theft Auto VI").get("targets", []) if x["id"] == tid), None)
+                if t:
+                    kw = [p_ for p_ in searchname.desk_caption(t).split(" · ") if p_ not in kw] + kw
+                    tag = re.sub(r"\W", "", t["term"].lower())
+                    if tag not in hashtags:
+                        hashtags.append(tag)
+            except Exception:
+                pass
     line = " · ".join(kw[:3])
     return hashtags, kw, line
 
@@ -563,6 +576,39 @@ def is_vod(c):
 
 
 VOD_MAX_AGE_H = 60  # VOD clips wait in a buffer for their window (vodstory farm --buffer), live clips go stale in hours
+DESK_MAX_AGE_H = 14 * 24   # 30 Nov: a search-desk clip answers a search that lasts for weeks (Breakfast Run: day 11)
+_DESK = {}
+
+
+def desk_target(c):
+    """30 Nov search desk (lanes/search): the target id when this clip was rendered FOR a searched phrase and the
+    titler grounded it and led the title with it (decision.json metadata.search_lead.ok), else ''."""
+    f = c.get("file") or ""
+    p = os.path.splitext(f)[0] + ".decision.json"
+    try:
+        key = (p, os.path.getmtime(p))
+    except OSError:
+        return ""
+    if key not in _DESK:
+        try:
+            sl = (json.load(open(p)).get("metadata") or {}).get("search_lead") or {}
+            _DESK[key] = sl.get("id") or "" if sl.get("ok") else ""
+        except (OSError, ValueError, AttributeError):
+            _DESK[key] = ""
+    return _DESK[key]
+
+
+def desk_slots():
+    try:
+        import searchname
+        return int(searchname.desk("Grand Theft Auto VI").get("slots_per_day") or 0)
+    except Exception:
+        return 0
+
+
+def desk_posts_today():
+    start = quota_day_start()
+    return sum(1 for p in posts() if p.get("at", 0) >= start and desk_target(p))
 
 
 def vod_posts_in_window(w):
@@ -606,7 +652,8 @@ def pending(a):
         floor = (min(a.min_score or 0, float(pcfg.get("gameplay_min_score", a.min_score or 0)))
                  if is_gameplay(c) else a.min_score)
         auto_ok = (a.auto and score is not None and score >= (floor or 0)
-                   and (not getattr(a, "max_age", 0) or age_h <= (VOD_MAX_AGE_H if is_vod(c) else a.max_age))
+                   and (not getattr(a, "max_age", 0)
+                        or age_h <= (DESK_MAX_AGE_H if desk_target(c) else VOD_MAX_AGE_H if is_vod(c) else a.max_age))
                    and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
                    # DE: auto-post only translated renders or the account's own (native-language) streamers
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
@@ -900,6 +947,9 @@ def pick(rows, a):
     if (posting_cfg() or {}).get("gameplay_after_live", True) and prev.get("file") and not is_vod(prev):
         ready = (sorted([c for c in ready if is_gameplay(c)], key=lambda c: -(c.get("score") or 0))   # best first
                  + [c for c in ready if not is_gameplay(c)])
+    # 30 Nov (owner: search-first): search-desk clips take the first slots_per_day uploads of each quota day
+    if ready and desk_posts_today() < desk_slots():
+        ready = [c for c in ready if desk_target(c)] + [c for c in ready if not desk_target(c)]
     if not ready:
         return None, 0
     if a.max_streak and n >= a.max_streak:

@@ -285,6 +285,10 @@ def features(r, clip, crowd):
                       else "no name",
         "title_len": "short <45" if len(title) < 45 else "long 45+",
         "title_emoji": "emoji" if EMOJI.search(title) else "no emoji",
+        # 30 Nov search desk (lanes/search): the searched phrase this clip was rendered for and led with, else feed
+        "search_desk": (((dec.get("metadata") or {}).get("search_lead") or {}).get("id") or "?"
+                        if (((dec.get("metadata") or {}).get("search_lead") or {}).get("ok")) else "feed")
+                       if isinstance(dec, dict) else "feed",
     }
 
 
@@ -488,6 +492,44 @@ def explain(rs, tables):
         return None
 
 
+def desk_report(rs):
+    """30 Nov: search-desk posts vs feed posts on views at judge_days (search traffic grows slowly, so the 48 h
+    'settled' numbers undersell it). Views at the age come from snapshots.jsonl (the last one at or before it)."""
+    try:
+        sys.path.insert(0, HERE)
+        import searchname
+        days = int(searchname.desk("Grand Theft Auto VI").get("judge_days") or 7)
+    except Exception:
+        days = 7
+    at_h = days * 24
+    snaps = {}
+    if os.path.exists(SNAPS):
+        for ln in open(SNAPS, encoding="utf-8"):
+            try:
+                d = json.loads(ln)
+            except ValueError:
+                continue
+            if d.get("age_h", 1e9) <= at_h:
+                k = d.get("k")
+                if k not in snaps or d["age_h"] >= snaps[k]["age_h"]:
+                    snaps[k] = d
+    groups = {}
+    for r in rs:
+        if r["age_h"] < at_h:
+            continue
+        snap = snaps.get(r["key"]) or snaps.get(f"yt:{r.get('id')}")
+        v = snap["views"] if snap else r["views"]
+        groups.setdefault(r["f"].get("search_desk") or "feed", []).append(v)
+    young = {}
+    for r in rs:
+        if r["age_h"] < at_h:
+            young.setdefault(r["f"].get("search_desk") or "feed", []).append(r["views"])
+    return {"judge_days": days,
+            "judged": {k: {"n": len(v), "median": statistics.median(v), "avg": round(statistics.mean(v)),
+                           "total": sum(v)} for k, v in groups.items()},
+            "too_young": {k: {"n": len(v), "views_now": sum(v)} for k, v in young.items()}}
+
+
 def analyze(do_explain=False):
     c = cfg()
     stats = jload(STATS, {}) or collect()
@@ -501,7 +543,8 @@ def analyze(do_explain=False):
         settled = [r for r in rs if r["settled"]]
         tables = {feat: buckets(settled, feat, c["min_n"]) for feat in
                   ("streamer", "streamer_src", "format", "length", "post_et", "post_berlin", "crowd_2h", "source", "type", "trigger", "kind", "score",
-                   "review_q", "late_stream", "tease", "title_question", "title_name", "title_len", "title_emoji")}
+                   "review_q", "late_stream", "tease", "title_question", "title_name", "title_len", "title_emoji",
+                   "search_desk")}
         views = [r["views"] for r in settled]
         rep["platforms"][plat] = {
             "posts": len(rs), "settled": len(settled), "views": sum(r["views"] for r in rs),
@@ -510,6 +553,7 @@ def analyze(do_explain=False):
             "top": [{k: r.get(k) for k in ("views", "likes", "title", "url", "secs", "streamer", "avg_watch_s", "reach")}
                     | {"post_et": r["f"]["post_et"]} for r in sorted(rs, key=lambda r: -r["views"])[:8]],
             "tables": tables,
+            "search_desk": desk_report(rs),
         }
         if plat != "youtube_en" or len(settled) < c["min_n"]:
             continue   # lessons come from the main channel; DE / IG are too small to tune on (yet)

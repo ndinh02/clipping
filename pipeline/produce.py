@@ -234,9 +234,10 @@ def _locked():
 FORMATS = ("", "feed_short", "easter_egg", "jank", "search_mission")  # "" = render_seam auto-routes (30 Nov)
 
 
-def submit(vod, t, streamer, title="", note="", fmt=""):
+def submit(vod, t, streamer, title="", note="", fmt="", search_target=None, source="panel"):
     """Queue one moment. Refused without a rights record (it could never be posted) or when already queued.
-    fmt: render_seam.py --format preset for this job ('' = auto-route)."""
+    fmt: render_seam.py --format preset for this job ('' = auto-route).
+    search_target: a config search_desk target (lanes/search/searchdesk.py, 30 Nov): the titler leads with its phrase."""
     if fmt not in FORMATS:
         raise ValueError(f"unknown format {fmt!r} (one of {', '.join(f for f in FORMATS if f)})")
     ok, why = rights_ok(streamer)
@@ -253,7 +254,8 @@ def submit(vod, t, streamer, title="", note="", fmt=""):
             raise ValueError(f"{MAX_ACTIVE} jobs already waiting: let them finish first")
         job = {"id": f"{vod}-{int(t)}-{int(time.time())}", "vod": vod, "t": t, "at": hms(t), "streamer": streamer.lower(),
                "title": title[:200], "note": note[:300], "format": fmt, "status": "queued", "created": time.time(),
-               "stages": []}
+               "stages": [], "source": source,
+               **({"search_target": search_target} if search_target else {})}
         js.append(job)
         _save(js[-200:])
     start_worker()
@@ -314,14 +316,17 @@ def run_job(j):
     # same event shape as the gameplay lane: ratio 6 = "top moment" chat points, so the score floor rarely bites;
     # the owner picked it, the context gate + reviewers still judge it
     json.dump([{"t": j["t"], "type": "game", "lane": "produce", "ratio": 6.0, "msgs": 10, "react": 5, "z": 10,
-                "chat_pts": 0, "bucket": "owner_pick"}], open(ev, "w"))
+                "chat_pts": 0, "bucket": "search_desk" if j.get("search_target") else "owner_pick",
+                **({"search_target": j["search_target"]} if j.get("search_target") else {})}], open(ev, "w"))
     url = f"https://www.twitch.tv/videos/{j['vod']}"
     _update(j["id"], status="running", started=time.time(), stage="Started: downloading only these minutes")
     lf = os.path.join(STATE, f"{j['id']}.log")
     out = None
     with open(lf, "w") as fh:
         p = subprocess.Popen([PY, os.path.join(HERE, "vod.py"), url, "--events", ev, "--top", "1", "--min-score", "0",
-                              "--streamer", j["streamer"]] + (["--format", j["format"]] if j.get("format") else []),
+                              "--streamer", j["streamer"]] + (["--format", j["format"]] if j.get("format") else [])
+                             # 30 Nov: desk jobs are GTA 6 by construction; a VOD titled 'LOSING MY MIND' gave no category
+                             + (["--category", "Grand Theft Auto VI"] if j.get("search_target") else []),
                              cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True)
         for ln in p.stdout:

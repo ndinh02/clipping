@@ -1,0 +1,12 @@
+{
+  "title": "Search desk: clips picked from what people search (Breakfast Run, crash physics, glitches, Easter eggs)",
+  "description": "30 Nov (owner): search-first instead of hype-first. Targets live in config/search_terms.json gta6.search_desk; the desk locates footage of each (OCR mission cards between story neighbours, viewer-clip titles), renders it through produce.py with the target attached so the title leads with the searched phrase, and publish.py posts desk clips first (slots_per_day). Reuses every engine gate (context gate, 3 reviewers, rights, owner).",
+  "default": true,
+  "services": {
+    "searchdesk": {"script": "lanes/search/searchdesk.py", "args": ["watch"], "nice": 15}
+  },
+  "inputs": {
+    "twitch_category": "Grand Theft Auto VI"
+  },
+  "clip_logs": ["output/vod/clips.jsonl"]
+}

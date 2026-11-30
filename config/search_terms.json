@@ -25,6 +25,38 @@
       "Dexter Easter Egg": 5,
       "Furries": 5
     },
+    "_search_desk_doc": "30 Nov (owner: 'all the clips until now are still random, not focused on user search terms'). Studio: Breakfast Run = 32% of all YouTube views (6,960 of 22K) and still 51% of the channel's last-48h views at 11 days old, while every feed Short flatlines after ~3 days; titles naming missions nobody searches (Dubious Provenance, Taking Liberties) got 0-9 views. So the SEARCH DESK (lanes/search/searchdesk.py) works the other way round from the farm: start from a ranked list of searched phrases, LOCATE footage of each (mission: missionscan.py locate reads the cards between the neighbouring story missions; topic: viewer-clip titles; egg: the Easter-egg rules), render it via produce.py, and lead the title with the exact phrase (searchname.lead_title, only when the frames/card ground it). publish.py posts desk clips first, up to slots_per_day per quota day; perf.py judges them on judge_days-old views. Targets: rank = order tried each day; max_per_day / max_total cap renders (Breakfast Run: test 3 from different streamers before more, cannibalisation risk). 'story_order_len': only missions[0:N] are in story order (later entries were appended 26 Nov), so only they can be bracketed. Endings / cutscenes stay blocked (RULES.md section 6).",
+    "search_desk": {
+      "enabled": true,
+      "slots_per_day": 3,
+      "renders_per_day": 5,
+      "judge_days": 7,
+      "story_order_len": 106,
+      "targets": [
+        {"id": "breakfast-run", "kind": "mission", "term": "Breakfast Run", "lead": "GTA 6 Breakfast Run Reaction",
+         "demand": "proven: ~4.9K Studio search views", "max_per_day": 1, "max_total": 3, "format": "search_mission"},
+        {"id": "crash-physics", "kind": "topic", "term": "Crash Physics", "lead": "GTA 6 Crash Physics",
+         "demand": "autocomplete 92 (top single phrase) + 'gta 6 crash' 70",
+         "match": "\\b(crash|crashes|crashed|crashing|wreck|wrecked|flip|flips|flipped|ragdoll|physics)\\b",
+         "exclude": "crash(ed|es|ing)? out|game crash|crashed the game|(pc|ps5|xbox|stream) crash|crash(ed|es)? my",
+         "ground": "\\b(crash\\w*|wreck\\w*|flip\\w*|collid\\w*|collision|rolls? over|rolled over|ragdoll\\w*|smash\\w*|slams? into|rams?|rammed)\\b",
+         "max_per_day": 1, "format": ""},
+        {"id": "glitch", "kind": "topic", "term": "Glitch", "lead": "GTA 6 Glitch",
+         "demand": "autocomplete 48 + glitches 33 + bugs 31",
+         "match": "\\b(glitch\\w*|bugged|bugging|buggy|bug)\\b",
+         "exclude": "money glitch|bug spray|ladybug|bug out",
+         "ground": "\\b(glitch\\w*|bugg?ed|clips? (through|into)|clipping|stuck (in|inside)|t-?pose|floating|floats|falls? through|fell through|frozen in place|launch(es|ed) into the (air|sky))\\b",
+         "max_per_day": 1, "format": ""},
+        {"id": "ufo", "kind": "egg", "term": "UFO Easter Egg", "lead": "GTA 6 UFO Easter Egg",
+         "demand": "autocomplete 'gta 6 alien easter egg'", "max_per_day": 1, "format": "easter_egg"},
+        {"id": "hidden-charges", "kind": "mission", "term": "Hidden Charges", "lead": "GTA 6 Hidden Charges Reaction",
+         "demand": "tier 2 autocomplete", "max_per_day": 1, "format": "search_mission"},
+        {"id": "heist-planning", "kind": "mission", "term": "Heist Planning", "lead": "GTA 6 Heist Planning Reaction",
+         "demand": "tier 2 autocomplete", "max_per_day": 1, "format": "search_mission"},
+        {"id": "island-dreams", "kind": "mission", "term": "Island Dreams", "lead": "GTA 6 Island Dreams Reaction",
+         "demand": "tier 2 autocomplete", "max_per_day": 1, "format": "search_mission"}
+      ]
+    },
     "missions": [
       "Gone Fishing",
       "Gear Up",

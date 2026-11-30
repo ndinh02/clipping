@@ -159,6 +159,79 @@ def caption_tail(hit):
     return f"{g} {t}{tail}"
 
 
+def desk(category=""):
+    """config search_desk (30 Nov search-first desk) of the game section, {} when off."""
+    d = (_section(category) or {}).get("search_desk") or {}
+    return d if d.get("enabled") else {}
+
+
+def desk_grounded(target, hit, scan="", on_screen=""):
+    """Is the clip really about this search-desk target? -> (ok, why). A mission / Easter egg needs the same name
+    from searchname.find (game card / on screen / scan); a topic ('Crash Physics') needs its 'ground' pattern in the
+    titler's video scan or on-screen text (visuals-first: what he says never proves a crash or a glitch)."""
+    if not target:
+        return False, "no target"
+    kind, term = target.get("kind"), target.get("term", "")
+    if kind in ("mission", "egg"):
+        if hit and _norm(hit.get("term", "")) == _norm(term):
+            return True, f"{hit.get('source')} names {term}"
+        return False, f"{term} not grounded (found {hit.get('term') if hit else 'nothing'})"
+    rx = target.get("ground")
+    if rx and re.search(rx, f"{scan} {on_screen}", re.I):
+        return True, f"scan shows '{re.search(rx, f'{scan} {on_screen}', re.I).group(0)}'"
+    return False, f"scan does not show {term.lower()}"
+
+
+def lead_title(title, lead, game="GTA 6", term="", maxlen=80):   # review.py retitle refuses > 80
+    """'Ludwig Robs The Diner In GTA 6's Breakfast Run 😳' + 'GTA 6 Breakfast Run Reaction'
+    -> 'GTA 6 Breakfast Run Reaction: Ludwig Robs The Diner 😳'. The searched phrase goes FIRST, exactly as people type
+    it (owner 30 Nov: titles start with the search phrase, then 'reaction' and the streamer). '' if nothing is left."""
+    if not title or not lead:
+        return ""
+    body, emo = EMO_TAIL.match(title).groups()
+    body = body.strip()
+    if _norm(body).startswith(_norm(lead)):
+        return title
+    g, t = re.escape(game), re.escape(term) if term else ""
+    # another searched name glued to the game ('... Over in GTA 6 Doggie Bag'): drop it with its 'in GTA 6'
+    sec = _section("") or {}
+    names = sorted({(e.get("term", "") if isinstance(e, dict) else e) for k in ("missions", "places", "sidequests")
+                    for e in sec.get(k, [])} - {""}, key=len, reverse=True)
+    if names:
+        alt = "|".join(re.escape(x) for x in names)
+        body = re.sub(rf"\s*\b(?:in|during|on|at)\s+(?:the\s+)?{g}(?:'s)?\s+(?:the\s+)?(?:{alt})\b(?:\s+mission)?", " ",
+                      body, flags=re.I)
+    pats = ([rf"\s*\b(?:in|during|on|at)\s+(?:the\s+)?{g}(?:'s)?\s+{t}\b(?:\s+mission)?",
+             rf"\s*\b(?:in|during|on|at)\s+(?:the\s+)?{t}\b(?:\s+mission)?(?:\s+in\s+{g})?",
+             rf"\b{g}(?:'s)?\s+{t}\b:?"] if t else []) + \
+        [rf"\s*\b(?:in|during|on|at)\s+{g}\b", rf"^\s*{g}\s*[:\-–]?\s*", rf"\b{g}\b"]
+    for p in pats:
+        body = re.sub(p, " ", body, flags=re.I)
+    body = re.sub(r"\s+([,.!?])", r"\1", re.sub(r"\s{2,}", " ", body)).strip(" -–:,")
+    if len(re.sub(r"\W", "", body)) < 6:
+        return ""
+    out = f"{lead}: {body[:1].upper()}{body[1:]}{emo}"
+    if len(out) > maxlen:   # keep the phrase; shorten the story at a word boundary
+        room = maxlen - len(lead) - 2 - len(emo)
+        body = body[:room].rsplit(" ", 1)[0].rstrip(" ,.-–:")
+        out = f"{lead}: {body[:1].upper()}{body[1:]}{emo}"
+    return out
+
+
+def desk_caption(target, game="GTA 6"):
+    """Plain search phrases for the description of a desk clip ('gta 6 breakfast run reaction · breakfast run gta 6')."""
+    g, t = game.lower(), (target.get("term") or "").lower()
+    out = [target.get("lead", "").lower(), f"{g} {t}", f"{t} {g}"]
+    if target.get("kind") == "mission":
+        out.append(f"{t} {g} reaction")
+    seen, res = set(), []
+    for x in out:
+        if x and x not in seen:
+            seen.add(x)
+            res.append(x)
+    return " · ".join(res)
+
+
 def boost(term, category=""):
     """Points a VOD moment inside this mission gets toward --min-score (config search_boost; 0 = no boost)."""
     sec = _section(category) or {}
