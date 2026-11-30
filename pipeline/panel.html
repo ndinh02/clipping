@@ -445,6 +445,13 @@ input.queue-search{width:240px;max-width:100%}
 .fit.no{border-color:rgba(248,113,113,.35);background:var(--bad-bg)}
 .fit span{color:var(--muted);overflow-wrap:anywhere}
 .check-row label.off{opacity:.55}
+.check-row label.forced{color:var(--warn-ink)}
+.plat-switch{display:inline-flex;gap:4px;flex-wrap:wrap}
+.plat-switch button{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;font-size:12.5px}
+.plat-switch button .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.plat-switch button.on .dot{background:var(--ok-ink)}
+.plat-switch button:not(.on){color:var(--bad-ink);border-color:rgba(248,113,113,.45)}
+.fit.forced{border-color:rgba(251,191,36,.45);background:var(--warn-bg)}
 @media (max-width:520px){.fit-row{grid-template-columns:1fr}}
 .insp-form{display:flex;flex-direction:column;gap:10px}
 .insp-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
@@ -821,6 +828,7 @@ table.t tbody tr:hover td{background:var(--surface-2)}
     <div class="toolbar-bar">
       <div class="toolbar-left" id="ws-summary">Loading queue…</div>
       <div class="toolbar-right">
+        <div class="plat-switch" id="plat-switch" role="group" aria-label="Platforms on or off for every clip"></div>
         <button type="button" id="toggle-live-btn">Live Cams</button>
         <div class="seg" role="group" aria-label="Posting mode">
           <button type="button" data-mode="awake" title="Only clips you approve are posted">Manual Audit</button>
@@ -1000,8 +1008,9 @@ function aiLine(c){
   const r = c.review || {};
   if (r.status === "pending") return { cls:"", text:"AI review running" + (r.second ? " (second try with the reviewers' fixes)" : "") + ". Posting waits for it." };
   if (r.status === "hold") return { cls:"", text:`AI review: on hold, owner decides (score ${r.score ?? "–"}). ${r.reason || ""}` +
-      (r.delete_at ? ` Auto-deletes in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
-  if (r.status === "rejected") return { cls:"bad", text:"AI review rejected: " + (r.reason || "") + (r.delete_at ? ` Deleted in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
+      (r.delete_at ? (r.delete_at > Date.now()/1000 ? ` Auto-deletes in ${mins(r.delete_at - Date.now()/1000)}.`
+        : ` Its hold window ended ${mins(Date.now()/1000 - r.delete_at)} ago, but it was not auto-deleted.`) : "") };
+  if (r.status === "rejected") return { cls:"bad", text:"AI review rejected: " + (r.reason || "") + (r.delete_at && r.delete_at > Date.now()/1000 ? ` Deleted in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
   if (r.status === "kept") return { cls:"", text:"Kept after an AI reject: " + (r.reason || "") };
   if (r.status === "approved") return { cls:"ok", text:`AI review passed${r.score != null ? " (score " + r.score + ")" : ""}${r.second ? " on the second try" : ""}.` };
   return null;
@@ -1060,6 +1069,7 @@ function renderWorkspaceBar(){
     <span><b style="color:var(--warn-ink)" class="num">${n.hold}</b> on hold</span><span class="subtle">·</span>
     <span><b style="color:var(--ink)" class="num">${n.posted}</b> posted</span>${quota}`;
   $$(".toolbar-right .seg button[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === S.mode));
+  renderPlatSwitch();
 
   const sel = $("#streamer-filter");
   const streamers = [...new Set(S.clips.map(c => c.streamer))].sort((a, b) => disp(a).localeCompare(disp(b)));
@@ -1069,6 +1079,23 @@ function renderWorkspaceBar(){
     sel.innerHTML = `<option value="all">All Streamers</option>` +
       streamers.map(s => `<option value="${esc(s)}" ${s === streamerFilter ? "selected" : ""}>${esc(disp(s))}</option>`).join("");
   }
+}
+
+/* 30 Nov: global on/off per platform (ownergate._platforms): every publisher checks it before each post, live */
+function renderPlatSwitch(){
+  const on = S.platforms || { youtube:true, instagram:true, tiktok:true };
+  const box = $("#plat-switch"), sig = JSON.stringify(on);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = ["youtube","tiktok","instagram"].map(p => `<button type="button" data-p="${p}" class="${on[p] ? "on" : ""}"
+    title="${on[p] ? `Posting to ${PNAME[p]}. Click to stop ${PNAME[p]} for every clip.` : `${PNAME[p]} is off for every clip. Click to turn it back on.`}">
+    <span class="dot"></span>${PNAME[p]}${on[p] ? "" : " off"}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const p = b.dataset.p, next = !on[p];
+    if (!next && !confirm(`Stop posting to ${PNAME[p]} for every clip? Nothing is lost: clips wait until you switch it back on.`)) return;
+    const r = await postJson("/api/platform", { platform: p, on: next });
+    if (r) { toast(next ? `${PNAME[p]} is on again` : `${PNAME[p]} is off: no clip posts there until you switch it back on`); await refreshState(true); }
+  });
 }
 
 $("#streamer-filter").onchange = e => { streamerFilter = e.target.value; renderQueueGrid(true); renderInspector(true); };
@@ -1189,8 +1216,8 @@ function routeWhy(c){
 function fitHTML(c){
   const P = c.platform_variants || {};
   return `<div class="fit-row">${["youtube","tiktok","instagram"].map(p => {
-    const v = P[p] || {}, ok = v.fits !== false;
-    return `<div class="fit ${ok ? "ok" : "no"}"><b>${ok ? "✓" : "✕"} ${PNAME[p]}</b><span>${esc(v.note || "")}</span></div>`;
+    const v = P[p] || {}, ok = v.fits !== false, cls = !ok ? "no" : (v.forced && !v.rule_ok ? "forced" : "ok");
+    return `<div class="fit ${cls}"><b>${ok ? "✓" : "✕"} ${PNAME[p]}</b><span>${esc(v.note || "")}</span></div>`;
   }).join("")}</div>`;
 }
 
@@ -1352,7 +1379,10 @@ function renderInspector(force){
           <b>${esc(pv.label)}</b><span class="mono ${pv.fits === false ? "bad-txt" : "muted"}">${secs(pv.durationSecs)} · ${esc(pv.note)}</span>
         </div>
         <div style="color:var(--ink)${pv.fits === false ? ";opacity:.6;text-decoration:line-through" : ""}">${esc(pv.title)}</div>
-        ${pv.fits === false ? `<div class="bad-txt" style="font-size:11.5px">${PNAME[plat]} won't post this clip, even with the box below ticked.</div>` : ""}
+        ${pv.fits === false ? `<div class="bad-txt" style="font-size:11.5px">${pv.on === false
+          ? `${PNAME[plat]} is switched off for every clip. Turn it back on in the bar at the top.`
+          : pv.forced ? `Instagram can't upload a clip this long, even as your pick.`
+          : `The ${esc(FMT[fmtOf(c)].label.toLowerCase())} rule skips it. Tick ${PNAME[plat]} under “Post to” to post it anyway.`}</div>` : ""}
       </div>` : ""}
 
       ${ai ? `<div class="ai-note ${ai.cls}">${esc(ai.text)}</div>` : ""}
@@ -1383,8 +1413,14 @@ function renderInspector(force){
       <div style="border-top:1px solid var(--line);padding-top:10px">
         <div class="check-row" id="insp-targets">
           <span style="color:var(--ink);font-weight:500">Post to:</span>
-          ${["youtube","tiktok","instagram"].map(p => { const no = c.platform_variants?.[p]?.fits === false;
-            return `<label class="${no ? "off" : ""}" title="${no ? esc(c.platform_variants[p].note) : ""}"><input type="checkbox" data-t="${p}" ${targets[p]?"checked":""}> ${PNAME[p]}${no ? " ✕" : ""}</label>`; }).join("")}
+          ${["youtube","tiktok","instagram"].map(p => {
+            const v = c.platform_variants?.[p] || {}, globalOff = v.on === false;
+            const checked = targets[p] && (v.rule_ok !== false || v.forced);
+            const tag = globalOff ? " (off for all)" : v.forced && !v.rule_ok ? " (your pick)" : v.rule_ok === false ? " (rule skips)" : "";
+            const tip = globalOff ? "Switched off for every clip in the top bar"
+              : v.rule_ok === false && !v.forced ? `Rule: ${v.note}. Tick to post it anyway; review and rights still apply.` : (v.note || "");
+            return `<label class="${globalOff || (v.rule_ok === false && !v.forced) ? "off" : ""} ${v.forced && !v.rule_ok ? "forced" : ""}" title="${esc(tip)}">
+              <input type="checkbox" data-t="${p}" ${checked ? "checked" : ""} ${globalOff ? "disabled" : ""}> ${PNAME[p]}${tag}</label>`; }).join("")}
         </div>
       </div>
 
@@ -1445,9 +1481,10 @@ function renderInspector(force){
   $("#insp-publish-btn")?.addEventListener("click", () => runPublish(c));
 
   box.querySelectorAll("#insp-targets input").forEach(cb => cb.onchange = async () => {
-    const t = {};
-    box.querySelectorAll("#insp-targets input").forEach(x => t[x.dataset.t] = x.checked);
-    if (await postJson("/api/clip/update", { file: c.file, targets: t })) { toast("Platforms updated"); await refreshState(true); }
+    const p = cb.dataset.t, v = c.platform_variants?.[p] || {};
+    const msg = cb.checked ? (v.rule_ok === false ? `${PNAME[p]}: your pick, posts despite the format rule` : `${PNAME[p]} on for this clip`)
+                           : `${PNAME[p]} off for this clip`;
+    if (await postJson("/api/clip/update", { file: c.file, target: p, on: cb.checked })) { toast(msg); await refreshState(true); }
   });
 
   $("#insp-edit-form").onsubmit = async e => {

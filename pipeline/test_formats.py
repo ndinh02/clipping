@@ -228,6 +228,84 @@ def test_publish_ig_due_skips_search_mission():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def _owner_tmp(d):
+    import ownergate
+    saved = (ownergate.PATH, ownergate.STATE, dict(ownergate._cache))
+    ownergate.PATH, ownergate.STATE = os.path.join(d, "owner-gate.json"), d
+    ownergate._cache.update(mtime=None, d={})
+    return saved
+
+
+def _owner_restore(saved):
+    import ownergate
+    ownergate.PATH, ownergate.STATE = saved[0], saved[1]
+    ownergate._cache.clear(); ownergate._cache.update(saved[2])
+
+
+def test_owner_force_beats_format_rule():
+    """Panel tick on a platform the format rule skips = the owner's pick: format_ok lets it through."""
+    import publish_ig as IG, ownergate
+    d = tempfile.mkdtemp()
+    saved = _owner_tmp(d)
+    try:
+        weak = _clip(d, "weak.mp4", {"format": "feed_short", "legible": 5})
+        r = {"file": weak, "video": weak}
+        IG.video_secs, vs = (lambda p: 30.0), IG.video_secs
+        try:
+            assert not IG.format_ok(r, "tiktok")
+            ownergate.set_force(weak, {"tiktok": True})
+            ownergate._cache["mtime"] = None
+            assert ownergate.forced(weak, "tiktok") and IG.format_ok(r, "tiktok")
+            assert not IG.format_ok(r, "instagram")   # forced per platform, not everywhere
+            ownergate.set_force(weak, {"tiktok": False})
+            ownergate._cache["mtime"] = None
+            assert not ownergate.forced(weak, "tiktok")
+        finally:
+            IG.video_secs = vs
+    finally:
+        _owner_restore(saved)
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def test_instagram_force_keeps_upload_limit():
+    import publish_ig as IG, ownergate
+    d = tempfile.mkdtemp()
+    saved, vs = _owner_tmp(d), IG.video_secs
+    try:
+        f = _clip(d, "long.mp4", {"format": "feed_short", "legible": 8})
+        a = argparse.Namespace(max_secs=35)
+        IG.video_secs = lambda p: 40.0
+        assert IG.too_long(a, f, f)
+        ownergate.set_force(f, {"instagram": True})
+        ownergate._cache["mtime"] = None
+        assert not IG.too_long(a, f, f)              # owner's pick passes the 35 s rule
+        IG.video_secs = lambda p: 50.0
+        assert IG.too_long(a, f, f)                  # ...but never the ~43 s upload limit
+    finally:
+        IG.video_secs = vs
+        _owner_restore(saved)
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def test_global_platform_switch():
+    import ownergate
+    d = tempfile.mkdtemp()
+    saved = _owner_tmp(d)
+    try:
+        f = os.path.join(d, "x.mp4")
+        assert ownergate.allowed(f, "tiktok") and all(ownergate.platforms().values())
+        ownergate.set_platform("tiktok", False)
+        ownergate._cache["mtime"] = None
+        assert not ownergate.allowed(f, "tiktok") and ownergate.allowed(f, "instagram")
+        assert ownergate.blocked(f, "tiktok") is None   # ranking.py pool is not emptied by the global switch
+        ownergate.set_platform("tiktok", True)
+        ownergate._cache["mtime"] = None
+        assert ownergate.allowed(f, "tiktok") and "_platforms" not in ownergate.load()
+    finally:
+        _owner_restore(saved)
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def test_filler_slang_ban():
     assert titlestyle.filler("Bro Was NOT Ready For This GTA 6 Cop 😭") == ["bro was"]
     assert titlestyle.filler("ahh he got left speechless")

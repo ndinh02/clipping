@@ -338,10 +338,11 @@ def tiktok_only_rows(a, done, orig, now=None):
 
 
 def direct_rows(a, done, orig, now=None):
-    """30 Nov: review-passed clips of config tiktok.direct_formats (jank, easter_egg) straight from the clip logs, so
+    """30 Nov: review-passed clips of config tiktok.direct_formats (jank, easter_egg), plus clips the owner forced onto
+    TikTok in the panel, straight from the clip logs, so
     the gameplay formats TikTok loops best never wait for YouTube's daily cap. English renders only; the format /
     length / rights / owner gates still run in due()."""
-    import publish as P, platformfit
+    import publish as P, platformfit, ownergate
     now = time.time() if now is None else now
     want = set(cfg().get("direct_formats") or platformfit.DEFAULTS["tiktok"]["direct_formats"])
     reviews = {r["file"]: r for r in P.read_jsonl(P.REVIEW_LOG) if r.get("file")}
@@ -350,7 +351,7 @@ def direct_rows(a, done, orig, now=None):
         f = c.get("file") or ""
         if not f or re.search(r"\.[a-z]{2}\.mp4$", f) or f.endswith("-phone.mp4") or not os.path.exists(f):
             continue
-        if P.tiktok_only(c) or platformfit.clip_format(f) not in want:
+        if P.tiktok_only(c) or (platformfit.clip_format(f) not in want and not ownergate.forced(f, "tiktok")):
             continue
         prev = done.get(f) or done.get(orig.get(f))
         if prev and not (prev.get("event") == "failed" and prev.get("retry")):

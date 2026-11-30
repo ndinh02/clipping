@@ -229,7 +229,7 @@ def clip_format_info(f):
 
 
 def platform_fit(f, platform, dur):
-    """(ok, short reason) from platformfit.fits; a broken check reads as 'not checked' and fails closed."""
+    """(ok, short reason) for the format rule alone (platformfit.fits); a broken check fails closed."""
     try:
         import platformfit
         ok, why = platformfit.fits(f, platform, secs=dur or 0.0)
@@ -250,9 +250,45 @@ def platform_fit(f, platform, dur):
     return ok, "skipped: " + why
 
 
+IG_UPLOAD_MAX_S = 43.0   # publish_ig.UPLOAD_MAX_S
+
+
+def set_clip_target(f, platform, on):
+    """One per-clip tick in the panel. Off = the owner keeps the clip off that platform. On where the format rule
+    skips the clip = force it there (the owner's call; review, rights and upload limits still apply)."""
+    import ownergate
+    if platform not in ownergate.PLATFORMS:
+        raise ValueError(f"unknown platform {platform!r}")
+    t = ownergate.targets(f)
+    t[platform] = bool(on)
+    ownergate.set_targets(f, t)
+    if platform != "youtube":
+        ownergate.set_force(f, {platform: bool(on) and not platform_fit(f, platform, duration_secs(f))[0]})
+
+
+def platform_view(f, platform, dur, on_globally):
+    """What the panel shows per platform: rule verdict, the owner's force, the global switch -> will it post?"""
+    import ownergate
+    if platform == "youtube":
+        rule_ok, note = True, "takes every format"
+    else:
+        rule_ok, note = platform_fit(f, platform, dur)
+    forced = platform != "youtube" and ownergate.forced(f, platform)
+    fits = rule_ok
+    if forced and not rule_ok:
+        if platform == "instagram" and dur and dur > IG_UPLOAD_MAX_S:
+            note = f"your pick, but Instagram uploads fail over {IG_UPLOAD_MAX_S:g} s"
+        else:
+            fits, note = True, "your pick (rule: " + note.replace("skipped: ", "") + ")"
+    if not on_globally:
+        fits, note = False, f"{platform.capitalize() if platform != 'tiktok' else 'TikTok'} is switched off for every clip"
+    return {"fits": fits, "rule_ok": rule_ok, "forced": forced, "on": on_globally, "note": note}
+
+
 def state():
     import ownergate
     caps = platform_caps()
+    plat_on = ownergate.platforms()
     accs = accounts()
     hidden = read_lines(HIDDEN)
     kept = read_lines(KEEP)
@@ -356,14 +392,14 @@ def state():
         # 30 Nov: the format router (render_seam.choose_format) + platformfit decide where a clip may go
         fmt, lg, route = clip_format_info(f)
         r.update(format=fmt, legible=lg, format_route=route)
-        fit = {p: platform_fit(f, p, dur) for p in ("instagram", "tiktok")}
+        pv = {p: platform_view(f, p, dur, plat_on[p]) for p in ("youtube", "instagram", "tiktok")}
         r["platform_variants"] = {
             "youtube": {"label": "YouTube Shorts" + (" · Search" if fmt == "search_mission" else ""),
-                        "title": r["title"], "durationSecs": dur, "fits": True, "note": "takes every format"},
+                        "title": r["title"], "durationSecs": dur, **pv["youtube"]},
             "instagram": {"label": f"Instagram Reel (≤{caps['instagram']:g}s)", "title": ig_t or r["title"],
-                          "durationSecs": dur, "fits": fit["instagram"][0], "note": fit["instagram"][1]},
+                          "durationSecs": dur, **pv["instagram"]},
             "tiktok": {"label": f"TikTok (≤{caps['tiktok']:g}s)", "title": (tt_t or r["title"]).split(" #")[0],
-                       "durationSecs": dur, "fits": fit["tiktok"][0], "note": fit["tiktok"][1]},
+                       "durationSecs": dur, **pv["tiktok"]},
         }
         if rv:
             vs = rv.get("verdicts") or {}
@@ -385,6 +421,7 @@ def state():
     except Exception:
         dem = []
     return {"now": time.time(), "mode": mode, "accounts": per, "ig": ig, "live": live_status(), "clips": rows,
+            "platforms": plat_on,
             "reminders": rem, "pendingDemands": dem}
 
 
@@ -722,6 +759,11 @@ class H(BaseHTTPRequestHandler):
             elif path == "/api/clip/update" and f:
                 import ownergate
                 import retitle
+                if body.get("target"):
+                    try:
+                        set_clip_target(f, str(body["target"]), bool(body.get("on")))
+                    except ValueError as ex:
+                        return self.send(400, {"error": str(ex)})
                 if isinstance(body.get("targets"), dict):
                     ownergate.set_targets(f, body["targets"])
                 fields = {k: body[k] for k in ("title", "caption") if isinstance(body.get(k), str)}
@@ -796,6 +838,13 @@ class H(BaseHTTPRequestHandler):
                 import channelcfg
                 try:
                     return self.send(200, {"ok": True, **channelcfg.restart(str(body.get("platform", "")))})
+                except ValueError as ex:
+                    return self.send(400, {"error": str(ex)})
+            elif path == "/api/platform":   # 30 Nov: global on/off per platform (every publisher, live)
+                import ownergate
+                try:
+                    return self.send(200, {"ok": True, "platforms": ownergate.set_platform(
+                        str(body.get("platform", "")), bool(body.get("on")))})
                 except ValueError as ex:
                     return self.send(400, {"error": str(ex)})
             elif path == "/api/reminder/done" and body.get("text"):

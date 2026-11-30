@@ -292,10 +292,32 @@ def priority(r):
 FMT_SEEN = {}  # file -> last logged format refusal (log once, not every watch tick)
 
 
+UPLOAD_MAX_S = 43.0   # this account's resumable upload fails above ~43 s (tested 20 Nov)
+
+
+def too_long(a, f, video):
+    """Over --max-secs (config instagram.max_secs). A clip the owner forced onto Instagram in the panel may pass
+    that rule, but never the ~43 s upload limit."""
+    cap = getattr(a, "max_secs", 0)
+    if not cap:
+        return False
+    secs = video_secs(video)
+    if secs <= cap:
+        return False
+    try:
+        import ownergate
+        return not (ownergate.forced(f, "instagram") and secs <= UPLOAD_MAX_S)
+    except Exception:
+        return True
+
+
 def format_ok(r, platform="instagram"):
     """30 Nov (platform split, platformfit.py): only config <platform>.allowed_formats go out (no search_mission),
     a feed_short only with the context gate's legible >= min_legible and <= max_secs."""
     try:
+        import ownergate
+        if ownergate.forced(r["file"], platform):   # owner ticked it in the panel: their call beats the format rule
+            return True
         import platformfit
         ok, why = platformfit.fits(r["file"], platform, secs=video_secs(r.get("video") or r["file"]))
     except Exception as e:  # a broken check keeps the clip off this platform rather than posting the wrong format
@@ -326,7 +348,7 @@ def due(a):
         if not os.path.exists(video):
             continue
         # this account's resumable upload is rejected ("ProcessingFailedError") above ~43 s (tested 20 Nov): skip, don't retry forever
-        if getattr(a, "max_secs", 0) and video_secs(video) > a.max_secs:
+        if too_long(a, f, video):
             continue
         rows.append({**r, "video": video})
     rows = sorted(rows, key=lambda r: r["at"], reverse=True)
@@ -378,7 +400,7 @@ def overflow(a, done, orig):
         at = os.path.getmtime(f)
         if a.overflow_age and now - at > a.overflow_age * 3600:
             continue
-        if getattr(a, "max_secs", 0) and video_secs(f) > a.max_secs:
+        if too_long(a, f, f):
             continue
         title = ""
         try:
