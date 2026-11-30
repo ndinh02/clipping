@@ -127,6 +127,20 @@ def studio_search(path):
     return out
 
 
+def audience_search(path):
+    """30 Nov: live YouTube search terms from output/perf/audience.json (audience.py, YouTube Analytics API:
+    [{'insightTrafficSourceDetail', 'views'}]). Same source kind as the Studio export it replaces once present."""
+    raw = jload(path, {})
+    out = []
+    for r in (raw.get("search_terms") if isinstance(raw, dict) else None) or []:
+        phrase = str(r.get("insightTrafficSourceDetail") or "")
+        q = norm(phrase)
+        if "gta" in q and len(q) >= 8:
+            out.append({"query": q, "source": "studio_search", "demand": int(r.get("views") or 0), "phrase": phrase,
+                        "ref": source_ref(path), "freshness": 100})
+    return out
+
+
 def outliers(path):
     try:
         lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
@@ -197,7 +211,9 @@ def chat_signals(pattern):
 
 def collect_rows(c=None):
     c, s = c or cfg(), (c or cfg()).get("sources", {})
-    return (studio_search(os.path.join(ROOT, s.get("studio_search", ""))) +
+    # 30 Nov: the live API search terms (refreshed by audience.py) win; the frozen Studio export is the fallback
+    search = audience_search(os.path.join(ROOT, s["audience"])) if s.get("audience") else []
+    return ((search or studio_search(os.path.join(ROOT, s.get("studio_search", "")))) +
             outliers(os.path.join(ROOT, s.get("outliers", ""))) +
             autocomplete(os.path.join(ROOT, s.get("autocomplete", ""))) +
             viewer_clips(s.get("viewer_clips_glob", "")) + chat_signals(s.get("chat_glob", "")))
@@ -212,11 +228,12 @@ def topic_key(query):
 
 
 def mission_term(query):
-    """Searched mission names are already boosted by missionhunt/searchname; the radar must not double it."""
+    """Searched mission names are already boosted by missionhunt/searchname; the radar must not double it.
+    30 Nov: same for Easter eggs / side quests / cameos with a search_boost (searchname.text_boost: vod.py, Produce)."""
     try:
         sys.path.insert(0, HERE)
-        import missionhunt
-        return (missionhunt.match(query) or {}).get("term", "")
+        import missionhunt, searchname
+        return (missionhunt.match(query) or {}).get("term", "") or searchname.text_boost(query, missionhunt.CATEGORY)[1]
     except Exception:
         return ""
 
@@ -311,7 +328,8 @@ def refresh(force=False):
     if not c.get("enabled", True):
         log("disabled in config/topic_radar.json")
         return None
-    paths = [os.path.join(ROOT, v) for k, v in c.get("sources", {}).items() if k in ("studio_search", "outliers", "autocomplete")]
+    paths = [os.path.join(ROOT, v) for k, v in c.get("sources", {}).items()
+             if k in ("studio_search", "audience", "outliers", "autocomplete")]
     metas = [file_meta(p) for p in paths]
     fingerprint = hashlib.sha256(json.dumps(metas, sort_keys=True).encode()).hexdigest()
     old = jload(LATEST, {})

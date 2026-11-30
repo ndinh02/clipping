@@ -42,6 +42,15 @@ def _capture():
     return clipcfg.get("capture")
 
 
+def _skip_audio():
+    """29 Nov (PERFORMANCE.md: trigger=audio 0% hit): config formats.skip_audio_only_triggers."""
+    try:
+        import clipcfg
+        return bool(clipcfg.get("formats").get("skip_audio_only_triggers", True))
+    except Exception:
+        return True
+
+
 def post_for(ev):
     """Seconds recorded after the spike (the ANCHOR). config/clipping.json capture.post / post_talk (20 Nov audit:
     candidates reach up to +120 s; boundary.py picks the real end). output/live/post.json (post-mortem) can only
@@ -549,6 +558,9 @@ def main():
             if wait > 0:
                 time.sleep(wait)  # let the post-roll segments finish
             audio = ev.get("source") == "audio"
+            if audio and _skip_audio():
+                log(f"[{ch}] 🔊 audio moment +{ev.get('jump_db')} dB skipped (formats.skip_audio_only_triggers)")
+                return
             if audio:
                 if any(ev["t"] - 25 <= t <= ev["t"] + 30 for t in chat_at[ch]):
                     log(f"[{ch}] 🔊 audio moment +{ev['jump_db']} dB already caught by a chat spike, skipped")

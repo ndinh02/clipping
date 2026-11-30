@@ -289,6 +289,10 @@ def due(a):
         if os.path.exists(video):
             rows.append({**r, "video": video})
     rows += tiktok_only_rows(a, done, orig, now)
+    seen = {r["file"] for r in rows}
+    rows += [r for r in direct_rows(a, done, orig, now) if r["file"] not in seen]
+    # 30 Nov platform split: TikTok only gets feed-scroll formats (tiktok-only casual clips are their own lane)
+    rows = [r for r in rows if r.get("tiktok_only") or IG.format_ok(r, "tiktok")]
     import rights  # clips without a valid TikTok rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "tiktok", r.get("streamer") or "", record=False)["ok"]]
     import ownergate  # panel: owner hold / reject / TikTok switched off for this clip
@@ -330,6 +334,37 @@ def tiktok_only_rows(a, done, orig, now=None):
             continue
         rows.append({**c, "file": f, "video": f, "at": at,
                      "streamer": c.get("streamer") or P.streamer_of(c), "tiktok_only": True})
+    return rows
+
+
+def direct_rows(a, done, orig, now=None):
+    """30 Nov: review-passed clips of config tiktok.direct_formats (jank, easter_egg) straight from the clip logs, so
+    the gameplay formats TikTok loops best never wait for YouTube's daily cap. English renders only; the format /
+    length / rights / owner gates still run in due()."""
+    import publish as P, platformfit
+    now = time.time() if now is None else now
+    want = set(cfg().get("direct_formats") or platformfit.DEFAULTS["tiktok"]["direct_formats"])
+    reviews = {r["file"]: r for r in P.read_jsonl(P.REVIEW_LOG) if r.get("file")}
+    rows = []
+    for c in P.clips():
+        f = c.get("file") or ""
+        if not f or re.search(r"\.[a-z]{2}\.mp4$", f) or f.endswith("-phone.mp4") or not os.path.exists(f):
+            continue
+        if P.tiktok_only(c) or platformfit.clip_format(f) not in want:
+            continue
+        prev = done.get(f) or done.get(orig.get(f))
+        if prev and not (prev.get("event") == "failed" and prev.get("retry")):
+            continue
+        rv = reviews.get(f) or {}
+        if not rv.get("passed"):
+            continue
+        at = float(rv.get("ts") or c.get("ready") or os.path.getmtime(f))
+        if a.max_age and now - at > a.max_age * 3600:
+            continue
+        if now - at < a.delay * 60:
+            continue
+        rows.append({**c, "file": f, "video": f, "at": at, "src": "tiktok-direct",
+                     "streamer": c.get("streamer") or P.streamer_of(c)})
     return rows
 
 

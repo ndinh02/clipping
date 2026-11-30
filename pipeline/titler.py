@@ -31,7 +31,19 @@ DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseO
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
            "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
            "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
-           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69"}  # folder name -> how a title writes it
+           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69",
+           # 29 Nov: the women streamers (titles used the raw logins 'brookeab', 'sweet_anita')
+           "tenderlybae": "TenderlyBae", "lilypichu": "LilyPichu", "ironmouse": "Ironmouse", "vanillamace": "Vanillamace",
+           "sweet_anita": "Sweet Anita", "loserfruit": "Loserfruit", "cinna": "Cinna", "emiru": "Emiru", "fuslie": "Fuslie",
+           "valkyrae": "Valkyrae", "extraemily": "ExtraEmily", "brookeab": "BrookeAB"}  # folder name -> how a title writes it
+
+
+def display_names(text, streamer):
+    """Swap a raw Twitch login for its display name ('sweet_anita' -> 'Sweet Anita'), whole word, any case."""
+    who = DISPLAY.get((streamer or "").lower())
+    if not who or not text:
+        return text
+    return re.sub(r"(?<![\w@])" + re.escape(streamer) + r"(?![\w])", who, text, flags=re.I)
 
 
 def duration(f):
@@ -113,6 +125,18 @@ def jank_fallback(seed=""):
     return JANK_FALLBACK[sum(map(ord, seed)) % len(JANK_FALLBACK)]
 
 
+# 30 Nov: format easter_egg (title_mode game_only): gameplay only, no facecam, no speech captions. The Easter egg /
+# secret / side quest is the subject; the streamer is credited in the description only.
+EGG_TITLE = (
+    "- title: max 70 chars, max 1 emoji, it MUST contain 'GTA 6'. EASTER EGG FORMAT: the GAME is the subject, never "
+    "the streamer (no name, no 'he', no reaction). Lead with what the player finds: the Easter egg, secret, side "
+    "quest or hidden detail by its name when the scan/search name gives one ('GTA 6 Has A Hidden Bigfoot Hunt', "
+    "'The GTA 6 UFO Easter Egg Is Real'), then one concrete detail the frames show. Words people search: easter egg, "
+    "secret, hidden, side quest. Only what the scan shows; no profanity, no story endings.\n"
+    "- banner: 2-6 words naming the thing for the first 3 seconds (not a joke, not the result), Title Case, no emoji.\n")
+EGG_FALLBACK = ["This GTA 6 Easter Egg Is Real", "GTA 6 Hid This In Plain Sight", "The GTA 6 Secret Nobody Talks About"]
+
+
 def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, category="", recent=None, search=None, fmt=""):
     import titlestyle, searchname
     recent = titlestyle.recent_titles() if recent is None else recent
@@ -146,7 +170,9 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         "must be in the VIDEO SCAN / STORY / transcript, worded the same way; never from chat or the brief alone; never "
         "'until this happened' / 'wait for it' payoffs. Leave out details you don't need (a color is only worth "
         "naming when it IS the joke):\n"
-        + (JANK_TITLE + searchname.prompt_block(search) if fmt == "jank" else (
+        + titlestyle.VOICE
+        + (JANK_TITLE + searchname.prompt_block(search) if fmt == "jank" else
+           EGG_TITLE + searchname.prompt_block(search) if fmt == "game_only" else (
         "- title: max 70 chars, max 1 emoji" + (f", and it MUST contain the exact phrase '{lb}'" if gm else "")
         + ". It has to be about " + name + " himself: what HE says, does or gets wrong (his own line, his reaction, "
         "his mistake, his claim). A generic event that could sit on any streamer's clip ('car crashes off the "
@@ -161,7 +187,7 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
         "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"))
-        + "- pin: max 12 words, a side to take / rate it / the question from the post description.\n"
+        + "- pin: max 12 words, a " + titlestyle.PIN_RULE + ".\n"
         "- confidence: 0-10 how sure you are that every claim in title+banner is in the scan/story or said.\n"
         "Reply with ONLY this JSON:\n"
         '{"title": "...", "banner": "...", "pin": "...", "confidence": 0}')
@@ -226,12 +252,21 @@ def story_prompt(scan, tr, name, brief, context, seen="", owner="", category="")
         '"best_line": "his single best clean line, verbatim from the transcript, or none"}')
 
 
+def _voice():
+    try:
+        import titlestyle
+        return titlestyle.VOICE
+    except Exception:
+        return ""
+
+
 def caption_prompt(story, name, owner="", category=""):
     return (
         f"Write the POST DESCRIPTION (YouTube/TikTok caption) for this Short of {name} ({_topic_what(category)}).\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
         "STORY (ground truth):\n"
         f"{story}\n\nOne SHORT lowercase line about the main moment (max 15 words, not a retelling) + one question to "
-        "farm comments, 1-2 emoji, Gen Z voice, max 160 characters in total. "
+        "farm comments (a two-sided question: who is at fault, genius or broken), 0-1 emoji, max 160 characters in "
+        "total. " + _voice() +
         "Only facts from the story, same wording for objects/colors; no 'wait for it' payoffs.\n"
         'Reply with ONLY this JSON: {"caption": "..."}')
 
@@ -271,13 +306,15 @@ def fallback_title(name, big, category=""):
     # name first, no '- Name' tail, no 'had him' (titlestyle.py, 24 Nov); the emoji rotates so fallbacks don't repeat
     import zlib
     e = ["😭", "💀", "🥀", "😳"][zlib.crc32(name.encode()) % 4]
-    return f"{name} Was Left Speechless in {lb} {e}" if lb else f"{name} Was Left Speechless {e}"
+    # 29 Nov: not 'Was Left Speechless' (reviewers fail it whenever the streamer is talking); this one is always true
+    return f"{name} Couldn't Believe This in {lb} {e}" if lb else f"{name} Couldn't Believe This {e}"
 
 
 def facts_block(name, category, source, dur, words):
     """FACTS YOU MAY CLAIM (20 Nov audit): who/what/where is fixed metadata, the rest must come from the final cut."""
     import topic
-    lines = [f"- streamer: {name}", f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
+    import clipcfg
+    lines = [f"- streamer: {name}" + (f" ({clipcfg.pronoun_note(name).strip()})" if clipcfg.pronoun_note(name) else ""), f"- stream: {topic.what(category)}" + (f" (category '{category}')" if category else "")]
     if source:
         lines.append(f"- source: {source}")
     lines.append(f"- clip length: {dur:.0f}s; everything below is on the FINAL clip's clock")
@@ -371,14 +408,14 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
             import titlestyle, topic
             gl = topic.title_label(category) if topic.is_game(category) else ""
             probs = titlestyle.problems(str(d.get("title") or ""), titlestyle.recent_titles(), name, gl) \
-                if d and fmt != "jank" else []  # jank titles start with the game on purpose
+                if d and fmt not in ("jank", "game_only") else []  # jank / easter egg titles start with the game
             if probs:
                 rep["title_repeats"] = {"title": d.get("title"), "why": probs}
                 d2, steps["title_redo"] = _ask_json(build_prompt(
                     look, tr, ch, streamer, brief, context, dtxt,
                     ((f"OWNER'S NOTE (top priority, follow it exactly): {owner}\n") if owner else "") + (rejected or "")
                     + f"YOUR LAST TITLE '{d.get('title')}' REPEATS OUR OLD PATTERN: " + "; ".join(probs)
-                    + ". Keep the same true facts, change the shape.\n", category, search=hit), "title")
+                    + ". Keep the same true facts, change the shape.\n", category, search=hit, fmt=fmt), "title")
                 if _usable(d2, streamer) and len(titlestyle.problems(str(d2.get("title") or ""), titlestyle.recent_titles(), name, gl)) < len(probs):
                     d = d2
         except Exception as e:
@@ -427,6 +464,11 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
     who_ = DISPLAY.get((streamer or "").lower(), streamer or "")
     if who_ and out.get("title"):
         out["title"] = re.sub(r"^(the )?streamer\b", who_, out["title"], flags=re.I)
+    # 29 Nov: the draft (render_seam) and model copy the raw login ('brookeab', 'sweet_anita'): write the display name
+    if who_ and streamer and who_ != streamer:
+        for k in ("title", "banner", "caption", "pin"):
+            if out.get(k):
+                out[k] = display_names(out[k], streamer)
     gl = _game(category)
     if gl and out.get("title") and gl.lower() not in out["title"].lower():
         m = re.match(r"^(.*?)(\s*[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]*)$", out["title"])
@@ -466,6 +508,15 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
             out["title"] = jank_fallback(out.get("caption", "") + str(rep.get("main_event") or ""))
         if named(out.get("banner")) or not (out.get("banner") or "").strip():
             out["banner"] = "gta never disappoints 😭"
+    if fmt == "game_only":  # 30 Nov EASTER EGG format: game-first, streamer-free title (credit stays in the description)
+        nm = [x for x in {(streamer or "").lower().rstrip("_"), who_.lower()} if len(x) >= 3]
+        named = lambda t: any(x in (t or "").lower() for x in nm)
+        if named(out.get("title")) or not re.search(r"gta ?(6|vi)", out.get("title") or "", re.I):
+            rep["egg_fallback"] = out.get("title")
+            seed = out.get("caption", "") + str(rep.get("main_event") or "")
+            out["title"] = EGG_FALLBACK[sum(map(ord, seed)) % len(EGG_FALLBACK)]
+        if named(out.get("banner")):
+            out["banner"] = ""
     # STEP 5 (25 Nov): the searched mission/place name goes in the title and the description. It is grounded by
     # construction (searchname.find only returns names read on screen / in the scan / said), so it is added after the
     # checks: "... in GTA 6" -> "... in GTA 6's Breakfast Run" when the writer or a fallback dropped it.

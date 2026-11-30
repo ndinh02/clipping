@@ -92,6 +92,9 @@ def fetch():
     q("traffic", metrics="views,estimatedMinutesWatched", dimensions="insightTrafficSourceType", sort="-views")
     q("search_terms", metrics="views", dimensions="insightTrafficSourceDetail",
       filters="insightTrafficSourceType==YT_SEARCH", sort="-views", maxResults=15)
+    # 29 Nov: per-video retention (insights.top_videos joins it by video id as avg_view_pct)
+    q("top_retention", metrics="views,averageViewDuration,averageViewPercentage", dimensions="video",
+      sort="-views", maxResults=25)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:

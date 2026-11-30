@@ -121,9 +121,20 @@ def platform_summary(stats):
     return out
 
 
+def _retention():
+    """{YouTube video id: averageViewPercentage} from audience.py's top_retention report (top 25 by views, 28 days)."""
+    try:
+        import audience
+        return {r["video"]: r.get("averageViewPercentage") for r in (audience.load() or {}).get("top_retention") or []
+                if r.get("video")}
+    except Exception:
+        return {}
+
+
 def top_videos(stats, h, n=15):
     now = time.time()
     rows = []
+    ret = _retention()
     for k, r in stats.items():
         if r.get("privacy") == "gone" or not r.get("views"):
             continue
@@ -132,7 +143,8 @@ def top_videos(stats, h, n=15):
         rows.append({"platform": r.get("platform"), "streamer": r.get("streamer"), "title": r.get("title") or "",
                      "url": r.get("url"), "secs": r.get("secs"), "views": r.get("views"), "likes": r.get("likes"),
                      "comments": r.get("comments"), "shares": r.get("shares"), "avg_watch_s": r.get("avg_watch_s"),
-                     "posted": r.get("posted"), "views_24h": day_gain, "file": r.get("file")})
+                     "posted": r.get("posted"), "views_24h": day_gain, "file": r.get("file"),
+                     "avg_view_pct": ret.get(r.get("id")) if r.get("platform") == "youtube" else None})
     rows.sort(key=lambda x: x["views"] or 0, reverse=True)
     return rows[:n]
 

@@ -2,7 +2,8 @@
   "_doc": "pipeline/searchname.py: names people type into YouTube search. 25 Nov (Studio): our top Short got 98.3% of its 3.3K views from search ('gta 6 breakfast run' = a story mission), and search is 31% of all channel views. When a clip is grounded in one of these names (on screen, or said / in the scan for 'distinctive' ones) the titler must put it in the title next to the game name, and the caption carries it as search words. 'missions' = story missions (beebom.com mission list, 25 Nov). 'generic' = mission names that are also everyday phrases: they only count when read ON SCREEN (mission title card / objective), never from speech. Edit freely; case does not matter. 26 Nov (YouTube suggest research, 793 cookieless suggestions): 'endings' (titled '<name> Ending'), 'characters' (side characters only: Jason/Lucia are in every clip and would add nothing) and 'sidequests' count ONLY from on-screen text or the video scan, never speech. Entries may be {\"term\", \"also\": [spellings]}. 'Irredeemable' is left out on purpose: it is also a criminal-profile tier, so it can't prove an ending.",
   "gta6": {
     "game": "GTA 6",
-    "_search_boost_doc": "27 Nov (Studio + 7.6K YouTube autocomplete phrases, research/yt-studio-2026-11-27/NICHE-DEEP-DIVE.md): mission name -> points added to a VOD moment's chat+audio score when it JUST missed --min-score and the mission card shows it is inside that mission (vod.py search boost). Breakfast Run is proven (98% of our top Short's views came from search). Tier 2 = the next missions people type with 'gta 6' ('gta 6 hidden charges', 'gta 6 island dreams', 'gta 6 heist planning', 'gta 6 jason pool boy', 'gta 6 run away with me'). Left out on purpose: Moses (searches are about registering cars), Flower in a Hurricane and Burn It Down (searches are the songs). Endings / cutscenes are NOT boosted: RULES.md section 6.",
+    "_search_boost_doc": "27 Nov (Studio + 7.6K YouTube autocomplete phrases, research/yt-studio-2026-11-27/NICHE-DEEP-DIVE.md): mission name -> points added to a VOD moment's chat+audio score when it JUST missed --min-score and the mission card shows it is inside that mission (vod.py search boost). Breakfast Run is proven (98% of our top Short's views came from search). Tier 2 = the next missions people type with 'gta 6' ('gta 6 hidden charges', 'gta 6 island dreams', 'gta 6 heist planning', 'gta 6 jason pool boy', 'gta 6 run away with me'). Left out on purpose: Moses (searches are about registering cars), Flower in a Hurricane and Burn It Down (searches are the songs); 30 Nov: Welcome to Vice City and Party Hard dropped too (their only autocomplete is 'gta 6 song ...', and a boosted mission now routes to the search_mission format). Endings / cutscenes are NOT boosted: RULES.md section 6.",
+    "_doc_eggs": "30 Nov (post-launch Easter eggs / cameos, local data only: 7.6K YouTube autocomplete phrases in research/yt-studio-2026-11-27/suggest/raw.json x 68K cached GTA 6 viewer clips in output/vod/stories + output/gameplay; the real Studio search terms are still ~all 'breakfast run'). Added only names in BOTH autocomplete AND 3+ viewer clips: UFO Easter Egg (AC 'gta 6 alien easter egg', 20 clips / 16K views / 6 streamers), Neon (AC 'why is neon in gta 6', 12 clips), Furries (AC 'gta 6 furry mission', 60 clips / 10 streamers), Dexter Easter Egg (AC 'dexter easter egg gta 6', 5 clips). 'strict': true (characters) = the bare term never grounds, only the 'also' spellings do: 'neon' is also neon lights/signs, which every Vice City night scan mentions. search_boost below also holds these Easter eggs / cameos: vod.py adds them when a viewer-clip title of the moment names one (searchname.text_boost, selection only; the title still needs on-screen / scan grounding). Held for the owner: Alligator (AC is the trailer gator, and a sidequest hit routes to the easter_egg format), Strip Club (NSFW), Chicken Fighting (no search), Secret Bunker / Tommy Vercetti / Kingpin Bowling (under 3 clips).",
     "search_boost": {
       "Breakfast Run": 15,
       "Hidden Charges": 10,
@@ -11,14 +12,18 @@
       "Pool Boy": 10,
       "Run Away With Me": 10,
       "Day Release": 5,
-      "Party Hard": 5,
       "Heat Check": 5,
-      "Welcome to Vice City": 5,
       "Dubious Provenance": 5,
       "Safe Word": 5,
       "Unwanted Attention": 5,
       "Pipework": 5,
-      "VCIA Takedown": 5
+      "VCIA Takedown": 5,
+      "UFO Easter Egg": 10,
+      "Neon": 8,
+      "Alien Dream": 8,
+      "Bigfoot": 8,
+      "Dexter Easter Egg": 5,
+      "Furries": 5
     },
     "missions": [
       "Gone Fishing",
@@ -254,6 +259,15 @@
         "also": [
           "Niko"
         ]
+      },
+      {
+        "term": "Neon",
+        "also": [
+          "n3on",
+          "neon streamer",
+          "streamer neon"
+        ],
+        "strict": true
       }
     ],
     "sidequests": [
@@ -262,7 +276,8 @@
         "also": [
           "alien abduction",
           "ufo abduction",
-          "alien eggs"
+          "alien eggs",
+          "abducted by aliens"
         ]
       },
       {
@@ -276,6 +291,26 @@
         "term": "Fake Tunnel",
         "also": [
           "painted tunnel"
+        ]
+      },
+      {
+        "term": "UFO Easter Egg",
+        "also": [
+          "alien easter egg"
+        ]
+      },
+      {
+        "term": "Furries",
+        "also": [
+          "furry mission"
+        ]
+      },
+      {
+        "term": "Dexter Easter Egg",
+        "also": [
+          "dexter",
+          "dexter kill room",
+          "dexters kill room"
         ]
       }
     ]

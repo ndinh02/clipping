@@ -183,6 +183,22 @@ def search_boost(url, t, category, short_by):
         return 0, ""
 
 
+def egg_boost(ev, category, short_by):
+    """30 Nov: a moment that just missed --min-score whose viewer-clip titles (passed by the lane: clip_title /
+    titles / clip_titles) name a searched Easter egg / side quest / cameo gets its config search_boost (UFO Easter
+    Egg +10, Bigfoot via 'skunk ape' +8, ...). No lookup cost. Selection only: the title still needs on-screen / scan
+    grounding (searchname.find). -> (points, name) or (0, '')."""
+    try:
+        import searchname
+        rules = searchname.egg_rules(category)
+        titles = [ev.get("clip_title") or ""] + list(ev.get("titles") or []) + list(ev.get("clip_titles") or [])
+        pts, name = max((searchname.text_boost(t, rules=rules) for t in titles if t), default=(0, ""))
+        return (pts, name) if pts >= short_by else (0, "")
+    except Exception as e:
+        log(f"easter egg boost failed ({str(e)[:100]})")
+        return 0, ""
+
+
 def download_section(url, t0, t1, out):
     yt_dlp(["-q", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
             "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites"], url)
@@ -207,6 +223,8 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "vod"))
     ap.add_argument("--events", default="", help="JSON list of moments picked by a lane (t, type, z, ratio, msgs, "
                     "react, chat_pts, + any extra keys like bucket): skips chat detection, tried in the given order")
+    ap.add_argument("--format", default="", help="render_seam.py format preset for every clip (feed_short, easter_egg, "
+                    "jank, search_mission); empty = render_seam auto-routes per clip")
     ap.add_argument("--suffix", default="", help="appended to clip file names, e.g. _v2 for a re-render (review keys "
                                                  "verdicts by path, so a re-render needs a new name)")
     a = ap.parse_args()
@@ -281,7 +299,13 @@ def main():
             continue
         sc = moment_score(ev, src, 0, None, spike=ev["t"] - t0)
         rec = {"vod": a.url, "channel": streamer if m else f"yt:{streamer}", "at": tag, **sc, "z": ev["z"], "ratio": ev["ratio"], "type": ev["type"],
-               **{k: ev[k] for k in ("bucket", "lane", "topic_radar") if k in ev}}
+               **{k: ev[k] for k in ("bucket", "lane", "topic_radar", "nostalgia") if k in ev}}
+        if 0 < a.min_score - sc["score"] <= boost_cap:
+            pts, egg = egg_boost(ev, a.category, a.min_score - sc["score"])
+            if pts:
+                sc["score"] += pts
+                rec.update(score=sc["score"], search_boost=pts, sidequest=egg)
+                log(f"[{tag}] 🔎 viewer clips name '{egg}' (people search it): +{pts} → {sc['score']}")
         if 0 < a.min_score - sc["score"] <= boost_cap and lookups_left > 0:
             lookups_left -= 1
             pts, mission = search_boost(a.url, ev["t"], a.category, a.min_score - sc["score"])
@@ -304,25 +328,24 @@ def main():
             rec["file"] = keep
         else:
             cam = cam or find_cam(src, near=facecam.home(streamer))  # 24 Nov: owner cam over a co-streamer PIP
-            if not cam:
-                w, h = map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                                "stream=width,height", "-of", "csv=p=0", src],
-                                               capture_output=True, text=True).stdout.strip().split(","))
-                cam = (w // 4, h // 4, w // 2, h // 2)
+            # no facecam found: render gameplay-only (--cam none), never a centre gameplay crop posing as the face.
+            # cam stays None so the next event tries find_cam again.
+            cam_arg = ",".join(map(str, cam)) if cam else "none"
             cj = os.path.join(work, f"{tag}_chat.json")
             json.dump([[mm[0] - t0, mm[2], mm[3], mm[1]] for mm in OfflineChat(msgs).window_full(t0 - 30, ev["t"] + POST)],
                       open(cj, "w"))
             out = os.path.join(work, f"{tag}_s{sc['score']:02d}{a.suffix}.mp4")
             log(f"[{tag}] score {sc['score']} (chat {sc['chat']} + audio {sc['audio']}) → rendering")
-            r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)),
+            r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", cam_arg,
                                 "--start", "0", "--len", f"{ev['t'] + POST - t0:.1f}", "--type", "auto", "--hint", ev["type"],
                                 "--trigger", json.dumps({"t_vod": ev["t"], "vod": a.url, "source": "vod", "type": ev.get("type"),
                                                          "score": sc.get("score"), "z": ev.get("z"),
                                                          "ratio": ev.get("ratio"), "jump_db": sc.get("jump_db"),
-                                                         **{k: ev[k] for k in ("bucket", "lane", "topic_radar") if k in ev}}),
+                                                         **{k: ev[k] for k in ("bucket", "lane", "topic_radar", "nostalgia") if k in ev}}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
-                               + (["--langs", a.langs] if a.langs else []), capture_output=True, text=True)
+                               + (["--langs", a.langs] if a.langs else [])
+                               + (["--format", a.format] if a.format else []), capture_output=True, text=True)
             os.remove(cj)
             for d in glob.glob(os.path.join(work, "seam_*")):
                 rmrf(d)

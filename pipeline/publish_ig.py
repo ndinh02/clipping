@@ -270,9 +270,14 @@ def priority(r):
     else:
         pts, why = 50.0, ["no score"]
     bonus = {"jank": 40, "search": 15, **(ig_cfg().get("bonus") or {})}
-    if re.search(r"_jk$", base):
+    try:  # 30 Nov: jank AND easter_egg are pure gameplay (the game is the star): both rank first on the feed apps
+        import platformfit
+        fmt = platformfit.clip_format(f)
+    except Exception:
+        fmt = "jank" if re.search(r"_jk$", base) else ""
+    if fmt in ("jank", "easter_egg"):
         pts += bonus["jank"]
-        why.append(f"jank +{bonus['jank']:g}")
+        why.append(f"{fmt} +{bonus['jank']:g}")
     cap = ""
     for p in (base + ".ig.txt", base + ".txt"):
         if os.path.exists(p):
@@ -282,6 +287,23 @@ def priority(r):
         pts += bonus["search"]
         why.append(f"search +{bonus['search']:g}")
     return round(pts, 1), ", ".join(why)
+
+
+FMT_SEEN = {}  # file -> last logged format refusal (log once, not every watch tick)
+
+
+def format_ok(r, platform="instagram"):
+    """30 Nov (platform split, platformfit.py): only config <platform>.allowed_formats go out (no search_mission),
+    a feed_short only with the context gate's legible >= min_legible and <= max_secs."""
+    try:
+        import platformfit
+        ok, why = platformfit.fits(r["file"], platform, secs=video_secs(r.get("video") or r["file"]))
+    except Exception as e:  # a broken check keeps the clip off this platform rather than posting the wrong format
+        ok, why = False, f"format check failed: {str(e)[:80]}"
+    if not ok and FMT_SEEN.get(r["file"]) != why:
+        FMT_SEEN[r["file"]] = why
+        log(f"{platform}: skip {os.path.basename(r['file'])}: {why}")
+    return ok
 
 
 def due(a):
@@ -311,6 +333,7 @@ def due(a):
     if getattr(a, "overflow", True):
         seen = {r["file"] for r in rows}
         rows += [r for r in overflow(a, done, orig) if r["file"] not in seen]
+    rows = [r for r in rows if format_ok(r)]   # 30 Nov platform split: Reels only gets feed-scroll formats
     import rights  # clips without a valid Instagram rights record (or on manual hold) never block the queue head
     rows = [r for r in rows if rights.gate_safe(r["file"], "instagram", r.get("streamer") or "", record=False)["ok"]]
     import ownergate  # panel: owner hold / reject / Instagram switched off for this clip
@@ -392,7 +415,7 @@ def with_cover(video):
         return out
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-t", "1", "-i", thumb, "-filter_complex",
            "[1:v]scale=1080:1920,format=yuv420p[c];[0:v][c]overlay=enable='lt(n,1)'[v]", "-map", "[v]", "-map", "0:a?",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy",
+           "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy",
            "-movflags", "+faststart", out]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
@@ -574,7 +597,8 @@ def main():
     ap.add_argument("--max-age", type=float, default=12, help="only clips YouTube posted in the last N hours (0 = any)")
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before Instagram")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
-    ap.add_argument("--max-secs", type=float, default=42, help="skip clips longer than N s (this account's uploads fail above ~43 s; 0 = no limit)")
+    ap.add_argument("--max-secs", type=float, default=cfg.get("max_secs", 42),
+                    help="skip clips longer than N s (config instagram.max_secs; uploads fail above ~43 s; 0 = no limit)")
     ap.add_argument("--no-overflow", dest="overflow", action="store_false",
                     help="only mirror YouTube's public posts (default: also approved clips waiting on YouTube's cap)")
     ap.add_argument("--overflow-age", type=float, default=36, help="overflow clips: made in the last N hours (0 = any)")

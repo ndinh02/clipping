@@ -29,7 +29,7 @@ State: output/youtube/review.jsonl. Work files: output/review/<clip>/.
 Models: env REVIEW_VISUAL_MODEL (default sonnet, needs images -> Claude CLI), text + sense via llm.py
 (z.ai GLM first, Claude Haiku backup). Set REVIEW_ALL_CLAUDE=1 to run text + sense on Claude Sonnet too.
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, time, threading
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time, threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -38,6 +38,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (clip list, accounts, sidecars)
 import llm  # noqa: E402
+import dsshadow  # noqa: E402  (log-only DeepSeek side-by-side of text + sense; never decides)
 import topic  # noqa: E402
 import learn  # noqa: E402  (BLOCKER/FIXABLE rejections -> evidence log + rule PROPOSALS, see learn.py)
 import policy  # noqa: E402  (severity-tagged findings -> approve / repair / hold / reject)
@@ -134,7 +135,10 @@ def top_face(f, dur, n=8):
 
 def no_cam(f):
     """True when render_seam used the gameplay-only layout on purpose (no usable facecam): kit.json cam 'none' or
-    every shot is a gameplay/chat layout. Fix 4 (19 Nov)."""
+    every shot is a gameplay/chat layout. Fix 4 (19 Nov). 30 Nov: easter_egg / jank formats are gameplay-only by design
+    (also after the kit folder is cleaned up)."""
+    if clip_format(f) in ("easter_egg", "jank"):
+        return True
     try:
         kit = json.load(open(os.path.join(os.path.splitext(f)[0] + ".kit", "kit.json")))
         return not render_seam_cam_usable(kit.get("cam")) or all(s[2] in ("full", "game", "chat", "blackchat")
@@ -163,6 +167,14 @@ JANK_NOTE = ("FORMAT FOR THIS CLIP: JANK MEME (owner 25 Nov, research/GTA6-JANK-
              "(normal driving, the streamer only talking about bugs, a menu, a loading screen). A mocking title "
              "('Rockstar had 13 years for this') is fine when the clip shows the jank.\n")
 
+EASTER_EGG_NOTE = ("FORMAT FOR THIS CLIP: EASTER EGG (owner 30 Nov, render_seam.py --format easter_egg). A gameplay-only "
+                   "clip about a GTA 6 Easter egg, secret, side quest or hidden detail. NO facecam and NO word-by-word "
+                   "speech captions on purpose (the streamer's audio is kept): never FAIL for a missing face, missing "
+                   "facecam, missing captions or no visible streamer reaction. A short top line in the first ~3 s names "
+                   "the Easter egg / secret; it must match what is shown. The title is about the game thing, not the "
+                   "streamer, on purpose. PASS when the Easter egg / secret is clearly VISIBLE with the sound off; FAIL "
+                   "as not_funny/incoherent when it never shows (only talked about, a menu, a map, a loading screen).\n")
+
 TIKTOK_MUSIC_NOTE = ("THIS CLIP IS TIKTOK-ONLY: its .tiktok_only sidecar confirms it will never be uploaded to "
                      "YouTube. A song in this clip is expected and is NOT a copyright_music finding. Still review "
                      "every other issue normally, including safety, spoilers, captions and misleading text. This "
@@ -173,12 +185,29 @@ def jank(f):
     return bool(re.search(r"_jk(\.[a-z]{2})?\.mp4$", f or ""))
 
 
+def clip_format(f):
+    """30 Nov: the clip's format (render_seam choose_format / --format, ranking.py): see platformfit.clip_format.
+    A *_jk.mp4 is always jank; older clips are feed_short."""
+    if jank(f):
+        return "jank"
+    try:
+        import platformfit
+        return platformfit.clip_format(f)
+    except Exception:
+        return "feed_short"
+
+
+def easter_egg(f):
+    return clip_format(f) == "easter_egg"
+
+
 def tiktok_only(f):
     return bool(f and os.path.exists(os.path.splitext(f)[0] + ".tiktok_only"))
 
 
 def fmt_note(f):
-    return (JANK_NOTE if jank(f) else "") + (NOCAM_NOTE if no_cam(f) else "")
+    return ((JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+            + (NOCAM_NOTE if no_cam(f) else ""))
 
 
 def precheck(f, tr, side, layout):
@@ -193,6 +222,22 @@ def precheck(f, tr, side, layout):
         return (f"LAYOUT: precheck found no streamer face in the top half ({layout['top_face_frames']} frames) and a "
                 f"blurred fill (sharpness {layout['top_sharpness']}).")
     return None
+
+
+def _speech_re():
+    import chatfilter  # one slur list for chat and speech
+    harm = [r"kill\s+(?:my|him|her|your|ur)\s*self", r"suicid\w*", r"self[\s-]?harm\w*", r"end\s+my\s+life"]
+    return re.compile(r"(?<![a-z])(?:" + "|".join(chatfilter._SLURS + harm) + r")(?![a-z])")
+
+
+SPEECH_FLAG = _speech_re()
+
+
+def speech_flag(tr, caps=""):
+    """Free pre-visual check (29 Nov): True if the transcript / captions contain a slur or self-harm talk, the only
+    word-provable safety blockers. Only then do the word reviewers run before the paid visual call."""
+    import chatfilter
+    return bool(SPEECH_FLAG.search(chatfilter._norm(f"{tr or ''} {caps or ''}")))
 
 
 FONT = os.path.join(HERE, "fonts", "DepartureMono-Regular.otf")
@@ -313,11 +358,22 @@ def claude(prompt, model, cwd, timeout=240):
     return llm.claude_lean(prompt, model, cwd=cwd, timeout=timeout)  # lean claude -p (~8x cheaper, 18 Nov)
 
 
-def ask_text(prompt, cwd):
+def _parses(o):
+    """llm.ask ok-check: a malformed / truncated reply makes llm.ask retry or fall back instead of becoming a FAIL."""
+    try:
+        parse(o)
+        return True
+    except ValueError:
+        return False
+
+
+def ask_text(prompt, cwd, kind="text"):
     if os.environ.get("REVIEW_ALL_CLAUDE"):
-        return claude(prompt, "sonnet", cwd), "claude-sonnet"
-    ok = lambda o: bool(re.search(r"\{.*\"verdict\".*\}", o or "", re.S))
-    return llm.ask(prompt, timeout=180, ok=ok)
+        out, backend = claude(prompt, "sonnet", cwd), "claude-sonnet"
+    else:
+        out, backend = llm.ask(prompt, timeout=180, ok=_parses)
+    dsshadow.shadow(prompt, out, backend, kind, os.path.basename(cwd or ""))  # log-only DeepSeek A/B (29 Nov)
+    return out, backend
 
 
 RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestreams of any kind: games, Just "
@@ -459,7 +515,8 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
     langs = ", ".join(side)
     on = owner_note_of(f)
     lb = topic.label(topic.clip_category(f))
-    prompt = (rules(f) + (JANK_NOTE if jank(f) else "") + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
+    prompt = (rules(f) + (JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+              + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
               + (f"OWNER'S NOTE (the channel owner watched this clip; trust it about what happens in it): {on}\n\n" if on else "")
               + (f"FACT (from the recording itself, not a claim): this clip is from the stream of '{streamer}'. Crediting "
                  f"'{streamer}' is always correct; names the streamer SAYS (friends, NPCs, other streamers) do not change "
@@ -561,7 +618,7 @@ def sense_agent(f, wdir, tr, chat, side, row, seen):
               "clear moment, it is INCOHERENT.\n" + STRICT +
               reply(', "why": "funny|rage bait|big moment|chat hype|story|none", '
                     '"joke": "one sentence: the setup and why a stranger reacts, or none"'))
-    d, backend = ask_text(prompt, wdir)
+    d, backend = ask_text(prompt, wdir, "sense")
     return parse(d), backend
 
 
@@ -630,11 +687,12 @@ def review(c, censored=False, repaired=False):
             ex.submit(run, "text", text_agent, f, wdir, tr, caps, side, seen, P.streamer_of(c))
             ex.submit(run, "sense", sense_agent, f, wdir, tr, chat, side, c, seen)
 
-    # COST ORDER (18 Nov): the free word reviewers (z.ai GLM) go first, judging from the context gate's pre-render
-    # look at the frames. Only if they leave the clip alive or fixable (second chance) does the paid visual reviewer
-    # run; then the word reviewers judge again with what the visual reviewer really saw (free), as before.
+    # COST ORDER (29 Nov): the word pair used to run twice per clip (blind before the visual reviewer, then again with
+    # what it saw). Now only free checks run first (precheck above + a regex for slurs / self-harm in the speech);
+    # the word pair runs ONCE, after the visual reviewer. A clip the regex flags still gets the early word pass, so a
+    # safety blocker the words can prove keeps skipping the paid visual call.
     br = brief_of(f)
-    if br and not censored and os.environ.get("REVIEW_VISUAL_FIRST") != "1":
+    if br and not censored and os.environ.get("REVIEW_VISUAL_FIRST") != "1" and speech_flag(tr, caps):
         words_pair("(the clip's frames are not reviewed yet; the editor's pre-render look at the stream, UNVERIFIED, "
                    f"judge mainly from the words; do NOT FAIL for something 'not visible / not shown / not confirmed by the frames': "
                    "nobody has looked at the frames yet, and the clip runs to the end of the cut. Equally, do NOT FAIL "
@@ -748,6 +806,9 @@ def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
                policy={k: d[k] for k in ("reason", "score", "votes", "reviewers", "counts", "fixes", "split",
                                           "policy_approved")},
                findings=d["findings"])
+    sc = _SECOND.pop(f, None) if rec.get("repaired") else None
+    if sc is not None:  # second_chance's re-review: one log row carrying before/after (no duplicate verdict row)
+        rec["second_chance"] = {**sc, "after": d["votes"], "after_disposition": disp}
     save(rec)
     v = rec["verdicts"]
     line = " ".join(f"{k}:{v[k]['verdict']}" for k in ("visual", "text", "sense") if k in v)
@@ -786,7 +847,7 @@ def rights_hold(c, f, d):
     records go into CLIP.decision.json either way. Publishers re-check at posting time, manual approvals included."""
     try:
         who = P.streamer_of(c)
-        per = {p: rights.check(who, p, rights.clip_game(f)) for p in rights.PLATFORMS}
+        per = {p: rights.check_clip(f, p, who) for p in rights.PLATFORMS}  # a compilation: every credited streamer
         holds = rights.content_holds(f)
         decision.update(f, {"rights": per, "content_hold": {"reasons": holds} if holds else {}})
     except Exception as e:  # a broken check must never let a clip through
@@ -834,6 +895,22 @@ def kit_of(f):
     return k if os.path.exists(os.path.join(k, "kit.json")) and os.path.exists(os.path.join(k, "cut.mp4")) else None
 
 
+def no_captions(f):
+    """30 Nov: a clip whose format has no speech captions on purpose (jank, easter_egg): never a captions repair."""
+    return is_jank(f) or clip_format(f) in ("jank", "easter_egg")
+
+
+def is_jank(f):
+    """*_jk.mp4 (or *_jk.<lang>.mp4), or its kit says meme: a jank meme clip without speech captions."""
+    if re.search(r"_jk(\.[a-z]{2})?\.mp4$", os.path.basename(f or "")):
+        return True
+    k = kit_of(f)
+    try:
+        return bool(k and json.load(open(os.path.join(k, "kit.json"))).get("meme"))
+    except Exception:
+        return False
+
+
 def plan_fixes(rec, f):
     """The policy's repair list made feasible for this clip, or (None, why). fallback (the boundary decision's longer
     candidate, re-rendered from the kit's source) falls back to a recut of the kept cut when the source is gone."""
@@ -856,6 +933,9 @@ def plan_fixes(rec, f):
         fixes -= {"no_cam", "recam", "captions", "recut"}
     if "thumbnail" in fixes:
         fixes.discard("thumbnail")
+    if "captions" in fixes and no_captions(f):  # 29/30 Nov: jank / easter_egg have no speech captions on purpose
+        fixes.discard("captions")
+        fixes.add("retitle")
     return (fixes or None), ("" if fixes else "no kit to re-render from")
 
 
@@ -962,6 +1042,27 @@ def quoted_words(rec):
     return {w for w in out if w and w not in render_seam.STOP}
 
 
+_SECOND = {}  # file -> second_chance "before" info, attached by apply_policy to the re-review's single log row
+
+
+def _fingerprint(f):
+    """(mp4 mtime+size, title .txt hash, thumb mtime, language variants): equal before and after a repair = nothing
+    changed. Thumb + variants count too: a thumbnail fix only re-renders the cover, drop_langs only deletes variants."""
+    base = os.path.splitext(f)[0]
+
+    def mt(p, size=False):
+        try:
+            st = os.stat(p)
+            return (st.st_mtime, st.st_size) if size else st.st_mtime
+        except OSError:
+            return None
+    try:
+        h = hashlib.sha1(open(base + ".txt", "rb").read()).hexdigest()
+    except OSError:
+        h = None
+    return mt(f, True), h, mt(base + ".thumb.jpg"), tuple(sorted(glob.glob(glob.escape(base) + ".*.mp4")))
+
+
 def second_chance(c, rec, tr):
     f = c["file"]
     if kept(f):  # owner cancelled: no second-try audit, the owner fixes title/description by hand
@@ -976,6 +1077,7 @@ def second_chance(c, rec, tr):
     save({**rec, "ts": time.time(), "second_chance_pending": before["fixes"]})  # panel: amber, not a delete countdown
     log(f"   ♻️ second chance ({rec['votes']}/3): {', '.join(before['fixes'])}")
     base = os.path.splitext(f)[0]
+    fp0 = _fingerprint(f)
     try:
         done = rerender_fixes(f, rec, fixes)
         if "fallback window" in done:
@@ -990,9 +1092,14 @@ def second_chance(c, rec, tr):
     except Exception as e:
         log(f"   ♻️ second chance failed ({e})")
         return settle(c, {**rec, "second_chance": {**before, "error": str(e)[:200]}}, f"repair failed: {str(e)[:120]}")
-    new = review(c, repaired=True)
-    new = {**new, "second_chance": {**before, "after": new["votes"], "after_disposition": new.get("disposition")}}
-    save(new)
+    if _fingerprint(f) == fp0:  # e.g. recam kept the same box and never re-rendered: a re-review would be a no-op
+        log("   ♻️ second chance: repair produced no change, no re-review")
+        return settle(c, {**rec, "second_chance": {**before, "error": "no change"}}, "repair produced no change")
+    _SECOND[f] = before
+    try:
+        new = review(c, repaired=True)  # apply_policy saves the one row, with second_chance attached
+    finally:
+        _SECOND.pop(f, None)
     log(f"   ♻️ second chance result: {before['votes']}/3 → {new['votes']}/3 → {new.get('disposition', '?').upper()}")
     return new
 
@@ -1002,6 +1109,8 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
     strict: a recut the planner refuses raises (second chance); otherwise it is skipped and the other fixes still run.
     Returns a short summary of what was done ('' = nothing)."""
     fixes = set(fixes) & {"no_cam", "recam", "captions", "recut", "fallback"}
+    if no_captions(f):
+        fixes.discard("captions")  # never a captions re-render for jank / easter_egg (render_seam keeps them caption-free)
     if not fixes or not kit_of(f):
         return ""
     if "no_cam" in fixes:
@@ -1531,8 +1640,9 @@ def cmd_watch(a):
             sync_approved()
             process_notes()
             cmd_once(a)
-            import postmortem  # every 10 final rejections (or 6 in a row): study them all, fix the pipeline
-            postmortem.maybe_run(log)
+            if os.environ.get("POSTMORTEM_AUTO") == "1":  # 29 Nov: opt-in, each run is a Claude Sonnet call
+                import postmortem  # every 10 final rejections (or 6 in a row): study them all, fix the pipeline
+                postmortem.maybe_run(log)
         except Exception as e:
             log(f"loop error: {e}")
         time.sleep(a.every)

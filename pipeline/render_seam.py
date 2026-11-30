@@ -288,6 +288,42 @@ def learned(limit=2500):
     return out
 
 
+
+def _display(streamer):
+    """'sweet_anita' -> 'Sweet Anita' (titler.DISPLAY), so the draft title never starts from the raw login."""
+    try:
+        import titler
+        return titler.DISPLAY.get((streamer or "").lower(), streamer)
+    except Exception:
+        return streamer
+
+
+def _voice_rules():
+    """30 Nov: the shared 25-44 gamer voice (titlestyle.VOICE), '' if unavailable."""
+    try:
+        import titlestyle
+        return titlestyle.VOICE
+    except Exception:
+        return ""
+
+
+def _pin_rule():
+    try:
+        import titlestyle
+        return titlestyle.PIN_RULE
+    except Exception:
+        return "binary debate question about this clip ('Who's actually at fault here?')"
+
+
+def _pronoun_note(streamer):
+    """29 Nov: she/they streamers (config streamer_pronouns) -> one prompt line; '' otherwise."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import clipcfg
+        return clipcfg.pronoun_note(streamer)
+    except Exception:
+        return ""
+
 def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad=False, brief=None, category=""):
     """One small-model call (z.ai GLM via `claudia`, Claude Haiku as backup; see llm.py): type, banner, caption.
     brief: the context gate's understanding of the moment (moment.py), which saw the frames; it is ground truth."""
@@ -310,10 +346,11 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
     lb, gtag, btag = topic.label(category), topic.hashtag(category), topic.broad_tag(category)
     stag = f"#{re.sub(r'[^A-Za-z0-9_]', '', streamer) or 'streamer'}"
     prompt = (
-        "You edit viral livestream clips (TikTok/Reels/Shorts) in Gen Z / Gen Alpha voice.\n"
+        "You edit viral livestream clips (TikTok/Reels/Shorts) for an audience of 25-44-year-old gamers.\n"
+        + _voice_rules() +
         f"Stream: {topic.what(category)}" + (f" (Twitch category: {category})" if category else "") + ".\n"
-        f"Streamer: {streamer}. Something happened around {moment:.0f}s; chat exploded at {spike or moment:.0f}s.\n"
-        + bt +
+        f"Streamer: {_display(streamer)}. Something happened around {moment:.0f}s; chat exploded at {spike or moment:.0f}s.\n"
+        + _pronoun_note(streamer) + bt +
         f"Streamer transcript with times: \"{tr}\"\nLive chat with times: \"{ch}\"\n\n"
         "1) TYPE: 'game' if the moment is caused by what is on screen: the game (bug, lag, glitch, jump scare, chaos, "
         "fail, clutch, crazy NPC or story dialogue) or, on IRL / Just Chatting streams, something that happens (a "
@@ -337,13 +374,12 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         "5) TITLE: Shorts title, max 70 characters. " + topic.title_shape(category, streamer or "name") +
         " Max 1 emoji, no story spoilers.\n"
         "6) PIN: our own pinned comment for YouTube. YouTube viewers weren't in the stream, so they're outsiders: give "
-        "them a side to take or something to answer (a 'who's wrong here', a 'rate this 1-10', or the question from the "
-        "clip left unanswered). Max 12 words, lowercase, max 1 emoji.\n"
+        "them a side to take: a " + _pin_rule() + ". Max 12 words, max 1 emoji.\n"
         "7) CUT: where the clip starts and ends, in seconds on the transcript's clock. It must contain the moment "
         f"({moment:.0f}s) and the reaction after it, up to {CUT_MAX:.0f} s for TYPE game and {CUT_MAX_TALK:.0f} s for "
         "TYPE talk. CONTEXT FIRST: start where a stranger understands the situation (where he is, what he is trying to "
-        "do, what was just said that leads to the moment), even 30-60 s before the moment. Silences and pauses are cut "
-        "out automatically afterwards, so a long window is fine. For talk: chat often explodes MID-story, so keep "
+        "do, what was just said that leads to the moment). 30 Nov (Shorts Feed data): for a game beat that is usually only "
+        "4-15 s before it; the finished Short aims at ~26 s. Silences and pauses are cut out automatically afterwards. For talk: chat often explodes MID-story, so keep "
         "going until the streamer has finished the point (the reason, the punchline, the conclusion), not where chat "
         "spiked.\n"
         "   - STANDS ALONE: start where the setup begins, the first line a stranger needs. Never start on a pronoun "
@@ -873,15 +909,190 @@ def caption_groups(words, max_words=4, max_chars=20):
 
 # ---------------------------------------------------------------- captions
 
+def _formats():
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import clipcfg
+        return clipcfg.get("formats")
+    except Exception:
+        return {}
+
+
+def _skip_talk(a, tmp, brief, why):
+    """29 Nov (PERFORMANCE.md: type=talk 0% hit): config formats.skip_talk_clips skips a talk moment before the render.
+    Only fresh renders (--type auto, gate on); re-renders and an explicit --type talk still render. Exit 3 = skip."""
+    import moment as mg
+    b = {"skip": "talk", "reason": f"formats.skip_talk_clips ({why})", "score": (brief or {}).get("score")}
+    mg.log_skip(a.out, a.streamer, b)
+    print(f"SKIP: talk | {b['reason']}", flush=True)
+    print("skipped: talk clip (formats.skip_talk_clips)", file=sys.stderr, flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    sys.exit(mg.SKIP_EXIT)
+
+
+JANK_RE = re.compile(r"_jk(\.[a-z]{2})?\.mp4$")
+STAMP_S = 3.0  # seconds the format stamp (searched mission / Easter egg name) stays on top
+
+
+FEED = "feed_short"
+
+
+def format_preset(name):
+    """30 Nov: the format preset (config formats.<name>), missing keys from formats.feed_short. 'default' (older
+    records) and unknown names -> feed_short."""
+    f = _formats() or {}
+    name = FEED if name in (None, "", "default") else name
+    base = dict(f.get(FEED) or f.get("default") or {})
+    p = f.get(name)
+    p = p if isinstance(p, dict) else {}
+    out = {**base, **p}
+    out["name"] = name if p else FEED
+    out.setdefault("captions", True), out.setdefault("tease", True), out.setdefault("flashes", True)
+    out.setdefault("boundary", {})
+    return out
+
+
+def search_hit(category, mission=None, brief=None, context="", words=()):
+    """The searched name this moment is about (searchname.find over the game's mission card, the context gate's
+    frame brief + the clip context as the scan, the transcript as speech), or {}."""
+    try:
+        import searchname
+        if not searchname._section(category):
+            return {}
+        b = brief or {}
+        scan = " ".join(str(b.get(k) or "") for k in ("setup", "beat", "why", "what")) + " " + (context or "")
+        said = " ".join(str(w.get("w", "")) for w in words or [])
+        return searchname.find("", scan, said, category, card=mission) or {}
+    except Exception as e:
+        print(f"search name lookup failed ({str(e)[:120]})", flush=True)
+        return {}
+
+
+def _hit_kind(hit):
+    return (hit or {}).get("kind") or ("mission" if (hit or {}).get("source") == "card" else "")
+
+
+def choose_format(brief, search_hit, has_cam, is_meme, explicit_fmt=None, category=""):
+    """30 Nov: deterministic format waterfall (no model guesses), first match wins:
+      1. explicit --format
+      2. jank: a meme render (--meme / *_jk.mp4), or the context gate saw the game itself be weird
+         (kind weird_world) with legible >= 8
+      3. easter_egg: the moment names a gta6.sidequests entry, or there is no usable facecam
+      4. search_mission: inside a mission with a search_boost, or a trailer callback the streamer recognizes
+      5. feed_short: everything else (a streamer moment with a usable facecam)
+    (The daily 5-to-1 compilation is 'ranking', made by ranking.py, never here.)"""
+    if explicit_fmt:
+        return format_preset(explicit_fmt)["name"]
+    b = brief or {}
+    try:
+        lg = float(b.get("legible") or 0)
+    except (TypeError, ValueError):
+        lg = 0.0
+    if is_meme or (b.get("kind") == "weird_world" and lg >= 8):
+        return "jank"
+    kind = _hit_kind(search_hit)
+    if kind == "sidequest" or not has_cam:
+        return "easter_egg"
+    boosted = False
+    if kind == "mission":
+        try:
+            import searchname
+            boosted = searchname.boost((search_hit or {}).get("term", ""), category) > 0
+        except Exception:
+            boosted = False
+    if boosted or b.get("trailer_callback") is True:
+        return "search_mission"
+    return FEED
+
+
+def stamp_text(hit, fallback=""):
+    """'GTA 6 · Breakfast Run' for the 3 s top stamp; the fallback (the banner) when nothing was named."""
+    if hit and hit.get("term") and hit.get("kind") != "ending":
+        try:
+            import searchname
+            return f"{hit.get('game') or 'GTA 6'} · {searchname.phrase({**hit, 'kind': hit.get('kind') or 'mission'})}"
+        except Exception:
+            return f"{hit.get('game') or 'GTA 6'} · {hit['term']}"
+    return (fallback or "").strip()
+
+
+def stamp_window(tease):
+    """Seconds of the stamp burned into the clip body: with a cold-open tease in front the stamp already shows over
+    the tease (apply_tease), so the body keeps only the rest of STAMP_S (at least 1 s)."""
+    return max(1.0, STAMP_S - float(tease["len"])) if tease else STAMP_S
+
+
+def stamp_events(text, t0, t1, pop=True, fade_out=True):
+    """The clean top context stamp (Banner style, white box) from t0 to t1."""
+    if not text or t1 - t0 < 0.1:
+        return []
+    from profanity import clean_text
+    fx = ("\\fscx80\\fscy80\\t(0,180,\\fscx100\\fscy100)" if pop else "") + ("\\fad(0,220)" if fade_out else "")
+    return [f"Dialogue: 5,{ass_time(t0)},{ass_time(t1)},Banner,,0,0,0,,{{{fx}}}{esc(clean_text(text))}"]
+
+
+def is_jank(kit=None, path=""):
+    """29 Nov: a JANK meme clip (kit meme flag OR a *_jk.mp4 / *_jk.<lang>.mp4 name). These never get speech captions,
+    whatever path renders them (first render, translation, second-chance captions / recut / fallback re-render)."""
+    return bool((kit or {}).get("meme")) or bool(JANK_RE.search(os.path.basename(path or (kit or {}).get("out") or "")))
+
+
+def apply_format_args(a, fp):
+    """The preset's argument-level switches: game_only -> no facecam; jank -> the meme renderer; flashes off -> no
+    black-screen chat jumps either (unless --chat-jumps was given)."""
+    if fp.get("game_only"):
+        a.game_only, a.cam = True, "none"
+    if fp.get("banner_mode") == "meme" or fp.get("title_mode") == "jank":
+        a.meme = a.game_only = True
+        a.cam = "none"
+    if not fp.get("flashes", True) and a.chat_jumps is None:
+        a.chat_jumps = 0.0
+
+
+def format_stamp(fp, route_hit=None, title_hit=None, banner=""):
+    """The 3 s top stamp text for this format, or ''. Prefers the name of the kind the format is about (sidequest for
+    easter_egg, mission for search_mission) from the routing or the titler's grounded search name; context_3s falls
+    back to the banner line when nothing was named. Story endings are never stamped."""
+    if not (fp.get("stamp") or fp.get("banner_mode") == "context_3s"):
+        return ""
+    want = {"easter_egg": "sidequest", "search_mission": "mission"}.get(fp.get("name"))
+    hits = [h for h in (route_hit, title_hit) if h and h.get("term") and h.get("kind") != "ending"]
+    h = next((h for h in hits if _hit_kind(h) == want), None)
+    if h:
+        return stamp_text(h)
+    if fp.get("banner_mode") == "context_3s":
+        return stamp_text({}, banner)
+    return stamp_text(hits[0]) if hits and not want else ""
+
+
+def kit_format(kit, path=""):
+    """The format a kit was rendered with (kit 'format'; jank for a *_jk / meme kit; older kits: default)."""
+    if is_jank(kit, path):
+        return "jank"
+    return format_preset((kit or {}).get("format"))["name"]
+
+
+def kit_ass_opts(kit, path=""):
+    """build_ass() options that keep a kit's format through every re-render (repairs, translations): no speech
+    captions for easter_egg / jank, the saved 3 s stamp (shortened by the tease in front)."""
+    fp = format_preset(kit_format(kit, path))
+    st = (kit or {}).get("stamp") or ""
+    return {"captions": bool(fp.get("captions", True)) and not is_jank(kit, path), "stamp": st,
+            "stamp_len": stamp_window((kit or {}).get("tease")), "stamp_pop": not (kit or {}).get("tease")}
+
+
 def meme_lines(banner):
     """'setup / punchline' -> ['setup', 'punchline'] (2-line meme template); a plain line -> [line]."""
     return [p.strip() for p in re.split(r"\s+/\s+|\s*\\N\s*", banner or "") if p.strip()][:2]
 
 
 def build_ass(words, chat, shots, dur, banner, streamer, end_len, link="", lang="en", subs=None, emph=None, kai=False, acts=(),
-              live=False, flashes=(), meme=False, meme_at=None):
+              live=False, flashes=(), meme=False, meme_at=None, captions=True, stamp="", stamp_len=STAMP_S,
+              stamp_pop=True):
     """subs: translated caption groups [(start, end, text)] instead of the English karaoke words.
-    emph: [(word_dict, text)] serif emphasis words (translated), default picked from the English words."""
+    emph: [(word_dict, text)] serif emphasis words (translated), default picked from the English words.
+    captions=False (format easter_egg): no speech captions / emphasis / stage directions; game + streamer audio stay.
+    stamp: the format's top context line (searched mission / Easter egg name) for the first stamp_len s."""
     L = LANGS.get(lang, LANGS["en"])
     hdr = f"""[Script Info]
 ScriptType: v4.00+
@@ -903,7 +1114,9 @@ Style: Meme,Helvetica Neue,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    ev = []
+    ev = stamp_events(stamp, 0.0, min(dur, stamp_len), pop=stamp_pop) if stamp else []
+    if not captions:
+        words, subs, emph, acts = [], [], [], ()
     if meme:  # JANK meme style (25 Nov): gameplay only, ONE meme line on top, no speech captions / flashes / emphasis.
         # 'setup / punchline' = 2-line template: the punchline pops in at the weird moment (meme_at)
         from profanity import clean_text
@@ -1207,10 +1420,11 @@ def render_lang(kit, cut, lang, out):
     tmp = tempfile.mkdtemp(prefix=f"tr_{lang}_", dir=os.path.dirname(os.path.abspath(out)))
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(kit["words"], kit["chat"], kit["shots"], kit["dur"],
-                                   "" if kit.get("style") == "kailive" and not kit.get("meme") else meta["banner"], kit["streamer"],
+                                   "" if kit.get("style") == "kailive" and not is_jank(kit, out) else meta["banner"], kit["streamer"],
                                    kit["end_len"], kit["link"], lang=lang, subs=subs, emph=emph,
                                    kai=kit.get("style") == "kaispeed", live=kit.get("style") == "kailive",
-                                   flashes=kit.get("flashes", ()), meme=bool(kit.get("meme")), meme_at=kit.get("meme_at")))
+                                   flashes=kit.get("flashes", ()), meme=is_jank(kit, out), meme_at=kit.get("meme_at"),
+                                   **kit_ass_opts(kit, out)))
     lo = lang_out(out, lang)
     final_render(cut, kit, ass, lo)
     write_sidecar(os.path.splitext(lo)[0] + ".txt", meta, kit["streamer"], kit.get("sidecar_link", ""), kit.get("ad"))
@@ -1258,6 +1472,9 @@ def rerender_window(kdir, window, out=None):
         cmd += ["--spike", str(a["spike"])]
     if a.get("ad"):
         cmd.append("--ad")
+    if is_jank(kit, out):  # 29 Nov: without this a fallback repair re-rendered a jank clip WITH speech captions
+        cmd.append("--meme")
+    cmd += ["--format", kit_format(kit, out)]  # 30 Nov: the repair keeps the clip's format (layout, captions, stamp)
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if r.returncode:
         shutil.rmtree(kdir + ".new", ignore_errors=True)
@@ -1322,7 +1539,9 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
         kit["shots"] = strip_cam(kit["shots"], bool(kit["chat"]))
     live, kai = kit.get("style") == "kailive", kit.get("style") == "kaispeed"
     acts = []  # no chat-guessed *LAUGHS* in the translated versions either (owner, 18 Nov 23:20)
-    meme = bool(kit.get("meme"))
+    meme = is_jank(kit, out)
+    if meme:  # a jank clip stays a jank clip through every repair: meme line only, no speech captions
+        kit["meme"] = True
     banner = "" if live and not meme else kit["meta"].get("banner", "")
     txt = os.path.splitext(out)[0] + ".txt"
     if (not live or meme) and os.path.exists(txt):  # a retitle may have written a new BANNER
@@ -1331,7 +1550,8 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
     ass = os.path.join(tmp, "caps.ass")
     open(ass, "w").write(build_ass(kit["words"], kit["chat"], kit["shots"], kit["dur"], banner, kit["streamer"],
                                    kit["end_len"], kit["link"], kai=kai, acts=acts, live=live,
-                                   flashes=kit.get("flashes", ()), meme=meme, meme_at=kit.get("meme_at")))
+                                   flashes=kit.get("flashes", ()), meme=meme, meme_at=kit.get("meme_at"),
+                                   **kit_ass_opts(kit, out)))
     new = os.path.join(tmp, "out.mp4")
     final_render(cut, kit, ass, new)
     shutil.move(new, out)
@@ -1339,7 +1559,7 @@ def rerender(kdir, no_cam=False, drop=(), min_p=0.0, trim=None):
     json.dump(kit, open(os.path.join(kdir, "kit.json"), "w"))
     rw, rc, _, rd = teased_review(kit["words"], kit["chat"], None, kit["dur"], kit.get("tease"))
     json.dump({"words": rw, "chat": rc, "meta": kit["meta"], "dur": rd, "tease": kit.get("tease"),
-               "shots": review_shots(kit.get("shots"), kit.get("tease"))},
+               "shots": review_shots(kit.get("shots"), kit.get("tease")), "format": kit_format(kit, out)},
               open(os.path.splitext(out)[0] + ".review.json", "w"), default=str)
     print(f"rerendered: {out}  no_cam={no_cam}  trim={trim}  captions {before}->{len(kit['words'])} words", flush=True)
     return out
@@ -1417,16 +1637,28 @@ def shift_tease(t, a, b, min_payoff=8.0):
     return dict(t, at=round(t["at"] - a, 2), impact=round(t["impact"] - a, 2))
 
 
-def apply_tease(out, tease):
-    """Rewrite OUT with the tease [at, at+len] of OUT itself (captions already burned) in front."""
+def apply_tease(out, tease, stamp=""):
+    """Rewrite OUT with the tease [at, at+len] of OUT itself (captions already burned) in front.
+    stamp (30 Nov, formats search_mission / easter_egg): the top context line is drawn over the tease too, so a
+    search viewer sees the mission / Easter egg name from the very first frame (the body carries the rest)."""
     at, ln = float(tease["at"]), float(tease["len"])
     tmp = os.path.splitext(out)[0] + ".tease.mp4"
+    over, sass = "", ""
+    if stamp:
+        sass = os.path.splitext(out)[0] + ".stamp.ass"
+        open(sass, "w").write(build_ass([], [], [], ln, "", "", 0, captions=False, stamp=stamp, stamp_len=ln + 0.05))
+        over = f";[vc]ass={sass.replace(':', chr(92) + ':')}:fontsdir={FONTS.replace(':', chr(92) + ':')}[v]"
     fc = (f"[0:v]trim={at:.3f}:{at + ln:.3f},setpts=PTS-STARTPTS[v1];[0:a]atrim={at:.3f}:{at + ln:.3f},"
           f"asetpts=PTS-STARTPTS,afade=t=out:st={max(0.0, ln - 0.06):.3f}:d=0.06[a1];"
-          f"[0:v]setpts=PTS-STARTPTS[v2];[0:a]asetpts=PTS-STARTPTS[a2];[v1][a1][v2][a2]concat=n=2:v=1:a=1[v][a]")
-    sh(["ffmpeg", "-v", "error", "-y", "-i", out, "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
-        "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k",
-        "-ar", "48000", "-movflags", "+faststart", tmp])
+          f"[0:v]setpts=PTS-STARTPTS[v2];[0:a]asetpts=PTS-STARTPTS[a2];[v1][a1][v2][a2]concat=n=2:v=1:a=1"
+          + ("[vc][a]" + over if stamp else "[v][a]"))
+    try:
+        sh(["ffmpeg", "-v", "error", "-y", "-i", out, "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
+            "-c:v", "h264_videotoolbox", "-b:v", "10M", "-profile:v", "high", "-c:a", "aac", "-b:a", "192k",
+            "-ar", "48000", "-movflags", "+faststart", tmp])
+    finally:
+        if sass and os.path.exists(sass):
+            os.remove(sass)
     os.replace(tmp, out)
 
 
@@ -1512,7 +1744,7 @@ def final_render(cut, kit, ass, out):
         "-ar", "48000", "-movflags", "+faststart", out])
     if kit.get("tease"):
         try:
-            apply_tease(out, kit["tease"])
+            apply_tease(out, kit["tease"], kit.get("stamp") or "")
         except SystemExit as e:  # sh() exits on ffmpeg errors: a failed tease must never cost the clip
             print(f"tease failed, clip kept without it: {str(e)[:200]}", flush=True)
             kit["tease"] = None
@@ -1543,6 +1775,9 @@ def main():
                     "(credit stays in the description). 24 Nov test: 77%% of winning GTA 6 Shorts name no streamer")
     ap.add_argument("--meme", action="store_true", help="JANK meme clip (implies --game-only): one meme line on top, "
                     "no speech captions/flashes/chat. research/GTA6-JANK-PLAN.md")
+    ap.add_argument("--format", default=None, help="format preset (config/clipping.json formats): feed_short, easter_egg, "
+                    "jank, search_mission. Unset: choose_format() decides (jank / easter_egg / search_mission / "
+                    "feed_short, see its docstring)")
     ap.add_argument("--ad", action="store_true", help="paid campaign clip: add #ad #Werbung to the caption + AD line")
     ap.add_argument("--langs", default="", help="also render translated versions, e.g. de -> OUT.de.mp4")
     ap.add_argument("--kit", help="keep cut + plan in this folder so --from-kit can translate later")
@@ -1564,6 +1799,17 @@ def main():
     a = ap.parse_args()
     if a.end_len is None:
         a.end_len = 2.0 if a.ad else 0.0
+    if a.out and JANK_RE.search(os.path.basename(a.out)):
+        a.meme = True  # 29 Nov: a *_jk.mp4 output is always rendered as a jank meme clip (no speech captions)
+    if a.meme:
+        a.format = "jank"
+    a.format_routed = a.format is None  # no --format: auto-routed after the context gate (route_format)
+    if a.format:
+        fp0 = format_preset(a.format)
+        if fp0["name"] != a.format:
+            print(f"unknown format {a.format!r}: using default", flush=True)
+        a.format = fp0["name"]
+        apply_format_args(a, fp0)
     if a.meme:
         a.game_only = True
     if a.game_only:
@@ -1667,6 +1913,19 @@ def main():
         except Exception as e:  # the gate must never crash a render; the review gate is still fail-closed
             print(f"context gate failed ({e}); rendering without a brief", flush=True)
             brief = None
+    # FORMAT (30 Nov): the searched mission / Easter egg decides the preset when no --format was given
+    mission = find_mission(a)
+    gb = brief if brief and not brief.get("error") else None
+    route_hit = search_hit(a.category, mission, gb, a.context, words)
+    if a.format_routed:
+        a.format = choose_format(gb, route_hit, cam_usable(a.cam), a.meme, None, a.category)
+        apply_format_args(a, format_preset(a.format))
+    fp = format_preset(a.format)
+    print(f"format: {fp['name']}{' (auto)' if a.format_routed else ''}"
+          + (f" | {route_hit.get('kind')} '{route_hit.get('term')}'" if route_hit.get("term") else ""), flush=True)
+    talk_gate = a.type == "auto" and not a.no_gate and _formats().get("skip_talk_clips", True)
+    if talk_gate and brief and not brief.get("error") and brief.get("kind") == "talk":  # before the meta call
+        _skip_talk(a, tmp, brief, "context gate kind talk")
     meta = claude_meta(words, chat, a.spike, moment, a.hint if a.type == "auto" else a.type, a.streamer,
                        os.path.splitext(a.out)[0] + ".txt",
                        link=a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), ad=a.ad, brief=brief,
@@ -1681,6 +1940,8 @@ def main():
     kind = meta["type"] if a.type == "auto" else a.type
     banner = meta["banner"] if a.banner == "auto" else a.banner
     print(f"type: {kind}\nbanner: {banner}\nmoment: {moment:.1f}s spike: {a.spike}", flush=True)
+    if talk_gate and kind == "talk":
+        _skip_talk(a, tmp, brief, "type talk")
 
     # story window: short build-up, the moment, the reaction. The LLM picks the edges; fixed windows are the fallback.
     kai, live = a.style == "kaispeed", a.style == "kailive"
@@ -1698,7 +1959,8 @@ def main():
     # the meta writer's suggestions are refined onto story-safe edges and scored (boundary.py); best wins, a longer
     # fallback is kept for the review repair. Decision -> CLIP.decision.json (decision.py).
     import boundary, decision
-    bcfg = boundary.clipcfg.get("boundary")
+    fbcfg = {k: v for k, v in (fp.get("boundary") or {}).items() if not k.startswith("_")}
+    bcfg = {**boundary.clipcfg.get("boundary"), **fbcfg}  # search_mission keeps the full payoff (36 / 48 s)
     sel, keep_until, cap = None, floor, bcfg["final_max"]
     if a.keep_cut:  # vodstory.py already picked the cuts from the whole context; render them as they are
         lo, hi = 0.0, length
@@ -1717,7 +1979,8 @@ def main():
                "candidates": [], "cap": cap}
     else:
         sel = boundary.select(words, env0, length, anchor=a.spike, moment=moment, kind=kind, floor=floor,
-                              brief=brief if brief and not brief.get("error") else None, editor=cut_ai)
+                              brief=brief if brief and not brief.get("error") else None, editor=cut_ai,
+                              cfg=fbcfg or None)
         lo, hi = sel["window"]
         keep_until, cap = max(floor, sel["keep_until"]), sel["cap"]
         print("cut candidates:\n" + boundary.summary(sel), flush=True)
@@ -1769,12 +2032,12 @@ def main():
         draft = {k: meta.get(k, "") for k in titler.FIELDS}
         trimmed_words = [w for w in win_words if not any(s0 <= w["s"] < e0 for s0, e0 in segs)]
         vodish = a.keep_cut or f"{os.sep}output{os.sep}vod{os.sep}" in os.path.abspath(a.out)
-        mission = find_mission(a)
+        tmode = "jank" if a.meme else (fp.get("title_mode") if fp.get("title_mode") == "game_only" else "")
         fields, trep = titler.write(cut, words, [m for m in chat if m[0] >= 0], a.streamer, tmp, brief=brief,
                                     context=(a.context or "") + (VOD_NOTE if vodish else ""), draft=draft,
                                     owner=MEME_NOTE.strip() if a.meme else GAME_NOTE.strip() if a.game_only else "",
                                     category=a.category, trimmed_words=trimmed_words, source=a.link, mission=mission,
-                                    fmt="jank" if a.meme else "")
+                                    fmt=tmode)
         if a.game_only and a.streamer:  # the game is the star: no streamer name in what the viewer sees first
             fields = {k: (no_name(v, a.streamer) if k in ("title", "banner") and isinstance(v, str) else v)
                       for k, v in fields.items()}
@@ -1824,12 +2087,12 @@ def main():
         shots, flashes = [[0.0, dur, "full"]], []
         if a.banner == "auto" and not banner:
             banner = meta.get("banner", "")
+    if not fp.get("flashes", True):  # easter_egg / jank: no red flashes (chat jumps are off via apply_format_args)
+        flashes = []
+    stamp = format_stamp(fp, route_hit, (meta.get("titler") or {}).get("search") or {}, meta.get("banner", ""))
+    if fp.get("banner_mode") == "context_3s":
+        banner = ""  # the context line is the 3 s stamp, never pinned over the whole clip
     print("shots:", " ".join(f"{k}@{s:.1f}" for s, e, k in shots), flush=True)
-    ass = os.path.join(tmp, "caps.ass")
-    open(ass, "w").write(build_ass(words, chat, shots, dur, banner, a.streamer, a.end_len, a.link, kai=kai, acts=acts,
-                                   live=live, flashes=flashes, meme=a.meme, meme_at=pm))
-    json.dump({"start": start, "segments": segs, "moment": moment, "shots": shots, "words": words, "meta": meta},
-              open(os.path.join(tmp, "plan.json"), "w"))
 
     beat_pm = None
     try:
@@ -1838,12 +2101,25 @@ def main():
             beat_pm = remap(bt, segs)
     except (TypeError, ValueError):
         pass
-    tease, twhy = plan_tease(env, dur, pm, beat_pm, kind, brief if brief and not brief.get("error") else None)
+    if fp.get("tease", True):
+        tease, twhy = plan_tease(env, dur, pm, beat_pm, kind, brief if brief and not brief.get("error") else None)
+    else:
+        tease, twhy = None, f"off for format {fp['name']}"
     print(f"tease: {'%.1fs from %.1fs, impact %.1fs (%s)' % (tease['len'], tease['at'], tease['impact'], tease['how']) if tease else twhy}",
           flush=True)
+    if stamp:
+        print(f"stamp: {stamp!r} ({STAMP_S:.0f}s{', over the tease too' if tease else ''})", flush=True)
+    ass = os.path.join(tmp, "caps.ass")
+    open(ass, "w").write(build_ass(words, chat, shots, dur, banner, a.streamer, a.end_len, a.link, kai=kai, acts=acts,
+                                   live=live, flashes=flashes, meme=a.meme, meme_at=pm,
+                                   captions=bool(fp.get("captions", True)) and not a.meme, stamp=stamp,
+                                   stamp_len=stamp_window(tease), stamp_pop=not tease))
+    json.dump({"start": start, "segments": segs, "moment": moment, "shots": shots, "words": words, "meta": meta},
+              open(os.path.join(tmp, "plan.json"), "w"))
     kit = {"out": os.path.abspath(a.out), "cam": a.cam, "game": a.game, "sw": sw, "sh": sh_h, "dur": dur, "tease": tease,
            "end_len": a.end_len, "shots": shots, "words": words, "chat": chat, "meta": meta, "streamer": a.streamer,
-           "link": a.link, "style": a.style, "flashes": flashes, "meme": a.meme, "meme_at": pm, "sidecar_link": a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), "ad": a.ad}
+           "link": a.link, "style": a.style, "flashes": flashes, "meme": a.meme, "meme_at": pm, "sidecar_link": a.link or (f"twitch.tv/{a.streamer}" if a.streamer else ""), "ad": a.ad,
+           "format": fp["name"], "stamp": stamp}
     final_render(cut, kit, ass, a.out)
     print(f"done: {a.out} ({dur + a.end_len:.1f}s)  plan: {tmp}/plan.json", flush=True)
     try:  # transcript + chat for the 3-agent review gate (pipeline/review.py)
@@ -1851,7 +2127,7 @@ def main():
         rw, rc, rpm, rd = teased_review(words, chat, pm, dur, tease)
         json.dump({"words": rw, "chat": rc, "meta": meta, "dur": rd, "pm": rpm, "tease": tease,
                    "flashes": [f_ + tease["len"] for f_ in flashes] if tease else flashes,
-                   "shots": review_shots(shots, tease)},
+                   "shots": review_shots(shots, tease), "format": fp["name"]},
                   open(os.path.splitext(a.out)[0] + ".review.json", "w"), default=str)
     except Exception as e:
         print(f"review.json not written: {e}", flush=True)
@@ -1859,6 +2135,9 @@ def main():
         trig = json.loads(a.trigger) if a.trigger else {}
         trep = meta.get("titler") or {}
         decision.update(a.out, {
+            "format": fp["name"], "legible": (brief or {}).get("legible"),
+            "format_route": {"auto": bool(a.format_routed), "kind": route_hit.get("kind"), "term": route_hit.get("term"),
+                             "stamp": stamp},
             "trigger": {**trig, "spike_s": a.spike, "moment_s": round(moment, 2), "source_len": round(length, 1)},
             ("boundary_repair" if a.window else "boundary"):
                 decision.compact_boundary(sel) if sel else {"selected": "keep_cut" if a.keep_cut else "kaispeed"},
@@ -1879,7 +2158,7 @@ def main():
     if a.kit:
         kit["args"] = {"cam": a.cam, "start": start, "len": length, "type": a.type, "hint": a.hint, "spike": a.spike,
                        "streamer": a.streamer, "category": a.category, "link": a.link, "style": a.style, "ad": a.ad,
-                       "chat": chat_src, "fallback": (sel or {}).get("fallback"), "selected": (sel or {}).get("window")}
+                       "meme": a.meme, "format": fp["name"], "chat": chat_src, "fallback": (sel or {}).get("fallback"), "selected": (sel or {}).get("window")}
         save_kit(a.kit, cut, kit, src=a.src if not a.keep_cut and not kai else None)
     for l in langs:
         try:

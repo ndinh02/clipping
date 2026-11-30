@@ -35,7 +35,8 @@ STATE = os.path.join(ROOT, "output", "youtube")
 APPROVED = os.path.join(STATE, "approved.txt")
 POSTED = os.path.join(STATE, "posted.jsonl")
 LOGS = [os.path.join(ROOT, "output", "live", "clips.jsonl"), os.path.join(ROOT, "output", "vod", "clips.jsonl"),
-        os.path.join(ROOT, "output", "repost", "clips.jsonl")]   # repost.py: fixed-up second posts of dead Shorts
+        os.path.join(ROOT, "output", "repost", "clips.jsonl"),   # repost.py: fixed-up second posts of dead Shorts
+        os.path.join(ROOT, "output", "ranking", "clips.jsonl")]  # ranking.py: the 5-to-1 daily compilation (29 Nov)
 try:   # every lane's clip log (lanes/*/lane.json "clip_logs"), so a new lane's clips are reviewed + posted too
     import lanes as _lanes
     LOGS += [p for p in _lanes.clip_logs() if p not in LOGS]
@@ -351,8 +352,19 @@ def search_words(c, m, streamer):
         if mission:
             kw = [f"gta 6 {mission}", f"gta 6 {mission} reaction", f"{mission} gta 6"] + kw
             hashtags.append(re.sub(r"\W", "", mission))
-        if re.search(r"\b(neon|n3on)\b", text):   # the N3on lookalike streamer in GTA 6 ('why is neon in gta 6')
-            kw = ["neon in gta 6", "n3on gta 6"] + kw
+        # 30 Nov: a searched Easter egg / side quest / cameo named in our title or caption (config/search_terms.json
+        # sidequests + characters with a search_boost: 'why is neon in gta 6', 'gta 6 alien easter egg', 'skunk ape')
+        try:
+            import searchname
+            rules = searchname.egg_rules("Grand Theft Auto VI", loose=True)
+        except Exception:
+            rules = []
+        hits = [(pts, keys, term) for keys, term, pts in rules
+                if any(re.search(rf"\b{re.escape(k.strip())}\b", text) for k in keys)]
+        if hits:
+            pts, keys, term = max(hits)
+            if term.lower() != mission:
+                kw = [f"{term.lower()} in gta 6"] + [f"{k.strip()} gta 6" for k in keys[1:2]] + kw
     line = " · ".join(kw[:3])
     return hashtags, kw, line
 
@@ -539,6 +551,11 @@ def review_failed():
     return {f for f, r in last.items() if r.get("passed") is False and r.get("disposition") != "hold"}
 
 
+def is_gameplay(c):
+    """A gta6-gameplay lane clip (scored from viewer-clip views, so it has its own auto floor; see posting cfg)."""
+    return "/output/gameplay/" in (c.get("file") or "")
+
+
 def is_vod(c):
     """Backlog footage (VOD story / farm / vod.py catch-up, gameplay lane), not a live or overflow clip."""
     f = c.get("file") or ""
@@ -565,6 +582,7 @@ def pending(a):
     claimed = {x.lower().removeprefix("yt:") for k, v in load_accounts().items() if k != ACCOUNT
                for x in v.get("streamers", [])} - only
     out = []
+    pcfg = posting_cfg() or {}
     try:  # repost.py: a repost waits for its window (best hours for this channel); missed ones are rolled by repost.py
         import repost
         sched = repost.schedule()
@@ -584,12 +602,16 @@ def pending(a):
             continue  # already on another channel and no translated version: never post it twice
         score = c.get("score")
         age_h = (time.time() - (c.get("ready") or os.path.getmtime(c["file"]))) / 3600
-        auto_ok = (a.auto and score is not None and score >= a.min_score
+        # 28 Nov: gameplay clips are scored on a lower scale (viewer-clip views): their own floor, gate still applies
+        floor = (min(a.min_score or 0, float(pcfg.get("gameplay_min_score", a.min_score or 0)))
+                 if is_gameplay(c) else a.min_score)
+        auto_ok = (a.auto and score is not None and score >= (floor or 0)
                    and (not getattr(a, "max_age", 0) or age_h <= (VOD_MAX_AGE_H if is_vod(c) else a.max_age))
                    and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
                    # DE: auto-post only translated renders or the account's own (native-language) streamers
                    and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
-                   and (gate is None or c["file"] in gate))  # review gate on: auto never skips the 3 reviewers
+                   and (gate is None or c["file"] in gate)  # review gate on: auto never skips the 3 reviewers
+                   and probation_ok(c, pcfg))
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
         if good and not ownergate.allowed(c["file"], "youtube"):
             good = False  # owner gate (panel): held / rejected / YouTube switched off; never loosens a gate
@@ -603,6 +625,25 @@ def pending(a):
                 log(f"⛔ not posting {os.path.basename(c['file'])}: {r['reason']}")
         out.append((c, good))
     return out
+
+
+def review_q(f):
+    """The 3-agent review score (q, 0-10) saved in the clip's decision.json, or None."""
+    try:
+        with open(os.path.splitext(f)[0] + ".decision.json") as fh:
+            r = json.load(fh).get("review") or {}
+        return float(r["score"]) if isinstance(r, dict) and r.get("score") is not None else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def probation_ok(c, pcfg):
+    """29 Nov: a streamer on probation (posting.probation) auto-posts only with review q >= min_review_q."""
+    pr = (pcfg or {}).get("probation") or {}
+    if streamer_of(c) not in {s.lower() for s in pr.get("streamers", [])}:
+        return True
+    q = review_q(c["file"])
+    return q is not None and q >= float(pr.get("min_review_q", 6.0))
 
 
 RIGHTS_SEEN = {}  # file -> last logged rights refusal (log once per reason, not every watch tick)
@@ -854,6 +895,11 @@ def pick(rows, a):
     last, n = streak()
     ready = [c for c in ready if not is_vod(c)] + [c for c in ready if is_vod(c) and vod_ok
                                                    and not (streamer_of(c) == last and n >= 2)]
+    # 28 Nov (owner): right after a live/overflow upload, the next slot is a gameplay clip (live, gameplay, live...)
+    prev = (posts() or [{}])[-1]
+    if (posting_cfg() or {}).get("gameplay_after_live", True) and prev.get("file") and not is_vod(prev):
+        ready = (sorted([c for c in ready if is_gameplay(c)], key=lambda c: -(c.get("score") or 0))   # best first
+                 + [c for c in ready if not is_gameplay(c)])
     if not ready:
         return None, 0
     if a.max_streak and n >= a.max_streak:

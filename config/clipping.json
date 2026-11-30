@@ -22,13 +22,14 @@
         "post": 120
       }
     },
-    "min_setup": 8.0,
+    "_doc_feed": "30 Nov (Nov Studio: Shorts Feed winners 44.5 s long, 13.8 s AVD = 30.7% AVP, distribution stops at ~1-1.4K views): feed-first clips cut setup earlier and land 14-21 s of watch time at 65-85% AVP. Search clips keep the full payoff via formats.search_mission.boundary.",
+    "min_setup": 4.0,
     "react_pad": 1.5,
     "react_max_after": 45.0,
     "start_slack": 6.0,
     "late_payoff_db": 3.0,
-    "target_len": 50.0,
-    "final_max": 58.0,
+    "target_len": 26.0,
+    "final_max": 38.0,
     "final_max_extended": 90.0,
     "weights": {
       "setup": 1.5,
@@ -44,7 +45,81 @@
   },
   "moment": {
     "_doc": "Context gate (moment.py) is a ranking + boundary hint now. Only hard reasons (nudity, mostly menus, nothing happens) skip a render.",
-    "hard_min": 4.0
+    "hard_min": 6.0
+  },
+  "formats": {
+    "_doc": "29 Nov (research/PERFORMANCE.md: type=talk 0% hit, trigger=audio 0% hit): skip_talk_clips = render_seam.py skips a moment the gate or meta calls 'talk' before rendering (fresh renders only; re-renders and an explicit --type talk still run). skip_audio_only_triggers = live.py drops audio-triggered moments (streamer reaction, no chat spike) before cutting.",
+    "skip_talk_clips": true,
+    "skip_audio_only_triggers": true,
+    "_doc_presets": "30 Nov: clip format presets, picked with render_seam.py --format NAME (vod.py / produce.py pass it through). Without --format render_seam.choose_format() decides top to bottom: --meme / *_jk.mp4 or context gate kind weird_world with legible >= 8 -> 'jank'; a gta6.sidequests name (config/search_terms.json) or no usable facecam -> 'easter_egg'; a mission with a search_boost or a trailer callback -> 'search_mission'; else 'feed_short' (older records say 'default'). The daily 5-to-1 compilation (ranking.py) is 'ranking'. game_only = no facecam + game-first text; captions = word-by-word speech captions; tease = 1.5 s cold open; banner_mode auto|meme|context_3s; stamp = 3 s top line naming the searched mission / Easter egg; flashes = red flashes + black chat jumps; title_mode default|game_only|jank; boundary = overrides of the boundary section for this format.",
+    "feed_short": {
+      "game_only": false,
+      "captions": true,
+      "tease": true,
+      "banner_mode": "auto",
+      "stamp": false,
+      "flashes": true,
+      "title_mode": "default",
+      "boundary": {
+        "target_len": 24.0,
+        "final_max": 32.0,
+        "final_max_extended": 32.0,
+        "min_setup": 4.0
+      }
+    },
+    "easter_egg": {
+      "game_only": true,
+      "captions": false,
+      "tease": false,
+      "banner_mode": "context_3s",
+      "stamp": true,
+      "flashes": false,
+      "title_mode": "game_only",
+      "boundary": {
+        "target_len": 22.0,
+        "final_max": 30.0,
+        "final_max_extended": 30.0
+      }
+    },
+    "jank": {
+      "game_only": true,
+      "captions": false,
+      "tease": false,
+      "banner_mode": "meme",
+      "stamp": false,
+      "flashes": false,
+      "title_mode": "jank",
+      "boundary": {
+        "target_len": 15.0,
+        "final_max": 22.0,
+        "final_max_extended": 22.0
+      }
+    },
+    "search_mission": {
+      "game_only": false,
+      "captions": true,
+      "tease": true,
+      "banner_mode": "auto",
+      "stamp": true,
+      "flashes": true,
+      "title_mode": "default",
+      "boundary": {
+        "target_len": 36.0,
+        "final_max": 48.0,
+        "final_max_extended": 48.0,
+        "min_setup": 6.0
+      }
+    }
+  },
+  "cutscene_reactions": {
+    "_doc": "29 Nov owner decision (research/yt-studio-2026-11-27/RISK-ENDINGS-CUTSCENES.md option 3): farm facecam reactions to MID-STORY cutscenes he recognizes from the trailers (nostalgia, the Breakfast Run kind). moment.py stops capping them, they still wait for the owner (rights.py holds / clear), and clear allows at most max_clears_per_7d. boost = ranking points a viewer-clip 'trailer/chills/nostalgia' title adds in the gameplay lane. Endings, deaths and story reveals are never rendered. Set enabled false the day a Rockstar notice arrives.",
+    "enabled": true,
+    "max_clears_per_7d": 1,
+    "boost": 10
+  },
+  "streamer_pronouns": {
+    "_doc": "29 Nov: prompts (moment.py, render_seam.py meta, vodstory.py, titler.py) get a PRONOUNS line for these logins (clipcfg.pronoun_note), so women streamers never get 'he'/'bro' titles. Add new logins here when they join the watchlist/farm.",
+    "she": ["tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]
   },
   "review": {
     "_doc": "Severity policy (pipeline/policy.py). BLOCKER rejects after verification/repair; FIXABLE gets one repair, unresolved -> hold for the owner; PREFERENCE never vetoes.",
@@ -58,8 +133,8 @@
     "auto_post_split": false,
     "hold_expire_h": 12,
     "require_evidence": true,
-    "frames_max": 36,
-    "frame_every_s": 1.5
+    "frames_max": 16,
+    "frame_every_s": 2.5
   },
   "learning": {
     "_doc": "Distilled/post-mortem rules are PROPOSALS until enabled. Only BLOCKER/FIXABLE evidence counts as support.",
@@ -90,7 +165,12 @@
     "window": "",
     "slots": [],
     "slot_min": 240,
-    "jitter_min": 4
+    "jitter_min": 4,
+    "_doc_gameplay": "28 Nov (owner): gameplay-lane clips are scored from viewer-clip views (35-65), not chat spikes, so the auto/sleep min_score (75) never let one out. gameplay_min_score = their auto floor instead (the 3-agent review gate and rights gate stay mandatory). gameplay_after_live = when the last upload was a live/overflow clip, the next slot goes to a ready gameplay clip (live, gameplay, live, ...).",
+    "gameplay_min_score": 35,
+    "gameplay_after_live": true,
+    "_doc_probation": "29 Nov (owner): newly added streamers (the 12 women) posted at gate 5-6 / review 4-6.7 and got 0-1 views. A probation streamer's clip auto-posts only when its 3-agent review score is at least min_review_q (manual approve still works). Remove a login once their clips earn views.",
+    "probation": {"min_review_q": 6.0, "streamers": ["tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]}
   },
   "instagram": {
     "_doc": "publish_ig.py. story = also post every Reel as a Story (log output/instagram/stories.jsonl). 27 Nov IG audit (median 127 views, 0 shares at ~40 reposts/day): daily_max reels per rolling 24 h, gap_min minutes apart, pick 'best' = highest priority first (review quality x10, + bonus.jank for gameplay-only *_jk clips, + bonus.search for a mission/ending name); min_priority = floor, below it nothing goes out. 'newest' = old behaviour. opener (27 Nov IG research: breakouts open on the game joke, not a streamer name) = caption line 1 is a streamer-free one-liner from igline.py (cached CLIP.igline.json); the 🎥 credit line keeps the name.",
@@ -100,7 +180,11 @@
     "pick": "best",
     "min_priority": 60,
     "bonus": {"jank": 40, "search": 15},
-    "opener": true
+    "opener": true,
+    "_doc_formats": "30 Nov (platform split): Reels is pure feed-scroll, so only these formats go out (platformfit.py); search_mission clips stay on YouTube. A feed_short needs the context gate's legible >= min_legible. max_secs = hard length cap (publish_ig.py --max-secs default). jank / easter_egg clips that passed review are taken straight from the clip logs without waiting for YouTube.",
+    "allowed_formats": ["jank", "easter_egg", "feed_short"],
+    "max_secs": 35,
+    "min_legible": 7
   },
   "tiktok": {
     "_doc": "publish_tiktok.py (launch.sh service 'tiktok'). mode 'draft' = video to the TikTok inbox + caption pushed to the phone (ntfy topic: NTFY_TOPIC env or ntfy_topic here; keep it hard to guess). mode 'direct' = posts itself; until TikTok audits the app only privacy SELF_ONLY works, then PUBLIC_TO_EVERYONE. search_tags = fallback for the 2 trend tags (`publish_tiktok.py tags` overrides for 3 days).",
@@ -109,6 +193,11 @@
     "gap_min": 240,
     "pick": "best",
     "min_priority": 55,
+    "_doc_formats": "30 Nov (platform split, platformfit.py): only allowed_formats are sent; search_mission stays on YouTube. feed_short needs legible >= min_legible and <= max_secs; the daily ranking compilation may run up to ranking_max_secs. direct_formats that passed review are sent without waiting for YouTube to post them.",
+    "allowed_formats": ["jank", "easter_egg", "feed_short", "ranking"],
+    "min_legible": 7,
+    "ranking_max_secs": 55,
+    "direct_formats": ["jank", "easter_egg"],
     "max_secs": 35,
     "length_penalty": 6,
     "mode": "draft",
@@ -122,7 +211,8 @@
     "hide_original": true
   },
   "reminders": [
-    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"}
+    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"},
+    {"text": "Renew/review config/rights.json records: all accepted_risk records expire 2026-12-31", "due": "2026-12-20 09:00"}
   ],
   "cleanup": {
     "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): below-bar raw windows in */low/. Score < delete_below_score and older than delete_after_days -> deleted; the rest older than shrink_after_h -> shrunk to shrink_width px (kept for replay_eval). keep_days > 0 deletes all low/ files older than that.",
