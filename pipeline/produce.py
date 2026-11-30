@@ -337,8 +337,15 @@ def run_job(j):
     if out and os.path.exists(out):
         _update(j["id"], status="done", file=out, finished=time.time())
     else:
-        tail = open(lf, encoding="utf-8", errors="replace").read().strip().splitlines()[-1:] or ["?"]
-        _update(j["id"], status="failed", finished=time.time(), error=f"vod.py exit {rc}: {tail[0][:200]}")
+        lines = open(lf, encoding="utf-8", errors="replace").read().strip().splitlines() or ["?"]
+        # 30 Nov: a context-gate skip (talk / NSFW / cutscene / low score) is a verdict, not a crash: show it as
+        # "skipped" with the gate's own reason instead of vod.py's last line ("done: 0 clips")
+        gate = [m.group(1) for m in map(re.compile(r"context gate skipped it: (.*)").search, lines) if m]
+        if rc == 0 and gate:
+            why = re.sub(r"^skipped( by context gate)?:\s*", "", gate[-1])
+            _update(j["id"], status="skipped", finished=time.time(), error=f"Context gate: {why[:200]}")
+        else:
+            _update(j["id"], status="failed", finished=time.time(), error=f"vod.py exit {rc}: {lines[-1][:200]}")
     try:
         os.remove(ev)
     except OSError:

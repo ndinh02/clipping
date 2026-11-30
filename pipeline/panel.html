@@ -1888,7 +1888,7 @@ async function prJobs(){
   const active = d.jobs.filter(j => ["queued", "running"].includes(j.status)).length;
   $("#nav-requests").textContent = active ? `Produce (${active})` : "Produce";
   $("#pr-worker").textContent = d.worker ? "worker running" : active ? "worker starting…" : "idle";
-  const col = { queued: "muted", running: "acc-txt", done: "ok-txt", failed: "bad-txt", cancelled: "subtle" };
+  const col = { queued: "muted", running: "acc-txt", done: "ok-txt", skipped: "warn-txt", failed: "bad-txt", cancelled: "subtle" };
   const clip = f => S?.clips?.find(c => c.file === f);
   $("#pr-jobs").innerHTML = d.jobs.length ? d.jobs.slice(0, 8).map(j => {
     const last = (j.stages || []).slice(-1)[0];

@@ -354,6 +354,12 @@ def main():
                 log(f"[{tag}] {'⏭ context gate skipped it' if r.returncode == 3 else 'render failed'}: {why}")
                 tried[tag] = "gate" if r.returncode == 3 else "failed"
                 json.dump(tried, open(tried_p, "w"))
+                # 30 Nov: tried.json means this moment is never redone, so drop the ~180 MB source and the
+                # title/caption sidecars + .kit the renderer wrote before it stopped (they used to pile up)
+                if os.path.exists(src):
+                    os.remove(src)
+                for f in glob.glob(glob.escape(os.path.splitext(out)[0]) + ".*"):
+                    rmrf(f) if os.path.isdir(f) else os.remove(f)
                 continue
             done += 1  # only finished clips count toward --top (a gate skip used to use up a slot)
             tried[tag] = "ok"
