@@ -58,6 +58,14 @@ def phrase(hit):
     return hit["term"] + (" Ending" if hit["kind"] == "ending" and "ending" not in hit["term"].lower() else "")
 
 
+def _keys(e):
+    """Normalised spellings that ground an entry. {"strict": true}: only the 'also' spellings, never the bare term
+    (30 Nov: 'Neon' the streamer cameo is also neon lights / signs, which every Vice City night scan mentions)."""
+    if not isinstance(e, dict):
+        return [_norm(e)]
+    return ([] if e.get("strict") else [_norm(e.get("term", ""))]) + [_norm(a) for a in e.get("also", [])]
+
+
 def find(on_screen="", scan="", said="", category="", card=None):
     """-> {'term', 'kind', 'source', 'game'} or {} when nothing grounded.
     card: the mission card missionwatch.py read off the stream before this clip (wins: it is the game's own label)."""
@@ -74,8 +82,8 @@ def find(on_screen="", scan="", said="", category="", card=None):
                         ("character", sec.get("characters", [])), ("sidequest", sec.get("sidequests", [])),
                         ("place", sec.get("places", []))):
         for e in names:
-            n, also = (e.get("term", ""), e.get("also", [])) if isinstance(e, dict) else (e, [])
-            for k in [_norm(n)] + [_norm(a) for a in also]:
+            n = e.get("term", "") if isinstance(e, dict) else e
+            for k in _keys(e):
                 if len(k.strip()) < 4 or k in common:
                     continue
                 hit = None
@@ -161,6 +169,34 @@ def boost(term, category=""):
         if _norm(name) == k:
             return int(pts)
     return 0
+
+
+def egg_rules(category="", sec=None, loose=False):
+    """[(spellings, term, points)] for side quests / Easter eggs / cameos that have a search_boost (never endings).
+    loose=True: the bare term counts even for 'strict' entries, and spellings[0] is the term (publish.py reads our own
+    finished title, where 'Neon' is a deliberate claim)."""
+    sec = sec if sec is not None else (_section(category) or {})
+    w = {_norm(k): int(v) for k, v in (sec.get("search_boost") or {}).items()}
+    endings = {_norm(x if isinstance(x, str) else x.get("term", "")) for x in sec.get("endings", [])}
+    out = []
+    for e in list(sec.get("sidequests", [])) + list(sec.get("characters", [])):
+        n = e.get("term", "") if isinstance(e, dict) else e
+        if w.get(_norm(n)) and _norm(n) not in endings:
+            keys = _keys(e) if not loose else [_norm(n)] + [k for k in _keys(e) if k != _norm(n)]
+            out.append(([k for k in keys if len(k.strip()) >= 4], n, w[_norm(n)]))
+    return out
+
+
+def text_boost(text, category="", rules=None):
+    """30 Nov: a viewer-clip title naming a searched Easter egg / side quest / cameo ('finding skunk ape' -> Bigfoot)
+    -> (points, term) or (0, ''). SELECTION ONLY (lifts a VOD moment toward --min-score, ranks Produce search): a
+    title is text, so it never grounds the clip's title or caption; find() still needs on-screen / scan evidence."""
+    t = _norm(text)
+    best = (0, "")
+    for keys, term, pts in (rules if rules is not None else egg_rules(category)):
+        if pts > best[0] and any(k in t for k in keys):
+            best = (pts, term)
+    return best
 
 
 def max_boost(category=""):

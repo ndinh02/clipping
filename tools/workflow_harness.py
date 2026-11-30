@@ -26,6 +26,7 @@ OFFLINE_TESTS = [
     "pipeline/test_igline.py",
     "pipeline/test_rights.py",
     "pipeline/test_cutscene_reactions.py",
+    "pipeline/test_formats.py",
 ]
 
 

@@ -352,8 +352,19 @@ def search_words(c, m, streamer):
         if mission:
             kw = [f"gta 6 {mission}", f"gta 6 {mission} reaction", f"{mission} gta 6"] + kw
             hashtags.append(re.sub(r"\W", "", mission))
-        if re.search(r"\b(neon|n3on)\b", text):   # the N3on lookalike streamer in GTA 6 ('why is neon in gta 6')
-            kw = ["neon in gta 6", "n3on gta 6"] + kw
+        # 30 Nov: a searched Easter egg / side quest / cameo named in our title or caption (config/search_terms.json
+        # sidequests + characters with a search_boost: 'why is neon in gta 6', 'gta 6 alien easter egg', 'skunk ape')
+        try:
+            import searchname
+            rules = searchname.egg_rules("Grand Theft Auto VI", loose=True)
+        except Exception:
+            rules = []
+        hits = [(pts, keys, term) for keys, term, pts in rules
+                if any(re.search(rf"\b{re.escape(k.strip())}\b", text) for k in keys)]
+        if hits:
+            pts, keys, term = max(hits)
+            if term.lower() != mission:
+                kw = [f"{term.lower()} in gta 6"] + [f"{k.strip()} gta 6" for k in keys[1:2]] + kw
     line = " · ".join(kw[:3])
     return hashtags, kw, line
 

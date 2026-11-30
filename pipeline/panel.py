@@ -716,7 +716,7 @@ class H(BaseHTTPRequestHandler):
                 import produce
                 try:
                     job = produce.submit(str(body.get("vod", "")), body.get("t"), str(body.get("streamer", "")),
-                                         str(body.get("title") or ""))
+                                         str(body.get("title") or ""), fmt=str(body.get("format") or ""))
                 except (ValueError, TypeError) as ex:
                     return self.send(400, {"error": str(ex)})
                 return self.send(200, {"ok": True, "job": job})

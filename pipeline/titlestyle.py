@@ -20,6 +20,26 @@ from collections import Counter
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
+# 30 Nov (Nov Studio, 71 videos / 20.6K views): the audience is 95.5% male, 72.3% 25+ (62.8% men 25-44, 35-44 holds
+# best), 57.3% Tier-1 English, only 7.2% 13-17. Gen Z / Gen Alpha slang talks past them. One voice block for every
+# text writer (titler.py title/banner/caption/pin, render_seam.py claude_meta draft) + a hard filler ban.
+VOICE = ("VOICE: sharp, dry, observant, gamer to gamer, for 25-44-year-old GTA veterans who have played every GTA. "
+         "Concrete stakes, deadpan contrast and game-first observations ('13 years of development for this AI', "
+         "'one pistol, no armor - solid plan', 'the cops showed up before the tow truck did'). Say the specific thing "
+         "that happened, not how anyone felt about it. NO filler hype or kid slang: never 'ahh', 'bro was ...', "
+         "'left speechless', 'had him speechless', 'gng', 'no cap', 'fr fr', 'skibidi', 'rizz', 'it's giving', "
+         "'unc', 'chat is this real'.\n")
+PIN_RULE = ("binary debate question the viewer answers with one word or a side, about THIS clip: 'Who's actually at "
+            "fault here?', 'Genius AI or completely broken?', 'Skill or pure luck?', 'Fair arrest or not?'")
+FILLER_RE = re.compile(r"\b(a+h{2,}|bro (?:was|is|really|just)|(?:left|had) (?:him |her |them |chat )?speechless|"
+                       r"speechless|gng|no cap|fr fr|skibidi|rizz|it'?s giving)\b", re.I)
+
+
+def filler(text):
+    """The banned filler/slang phrases in a text ([] = clean)."""
+    return sorted({m.group(0).lower() for m in FILLER_RE.finditer(text or "")})
+
+
 # (id, how to write it, real example from the research with its views). {name} / {game} are filled in per clip.
 SHAPES = [
     ("did", "{name} + past-tense verb + the concrete thing he did + 'in {game}'",
@@ -92,6 +112,9 @@ def problems(title, recent, name="", game=""):
         out.append(f"ends in ' - {name}': put the name FIRST instead")
     if re.search(r"\bhad (him|her|them)\b", p):
         out.append("'had him' is in too many of our titles: say what he DID")
+    fl = filler(title)
+    if fl:
+        out.append(f"filler slang ({', '.join(fl)}): our audience is 25-44 gamers; name the concrete thing instead")
     if game and re.match(rf"^{re.escape(game.lower())}\s*[:\-]?\s", p):
         out.append(f"starts with '{game}': start with {name or 'the streamer'} + a verb, put '{game}' later")
     op = openers(title, 3)

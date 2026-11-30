@@ -291,6 +291,7 @@ def build(force=False):
     import decision
     streamers = [s["streamer"] for s in reversed(p["segments"])]
     decision.update(out, {
+        "format": "ranking",
         "compilation": {"kind": "ranking", "streamers": streamers,
                         "clips": [{k: s[k] for k in ("rank", "file", "streamer", "start", "len", "payoff", "at", "q")}
                                   for s in p["segments"]]},

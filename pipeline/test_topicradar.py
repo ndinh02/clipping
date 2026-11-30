@@ -127,6 +127,20 @@ def test_gameplay_moment_carries_topic_radar():
     assert hit["ratio"] > plain["ratio"] and ms[0]["clip_id"] == "a" and "topic_radar" not in plain
 
 
+def test_live_audience_search_terms_replace_frozen_export():
+    d = sandbox()
+    aud = os.path.join(d, "audience.json")
+    studio = os.path.join(d, "studio.txt")
+    R.jsave(aud, {"search_terms": [{"insightTrafficSourceDetail": "gta 6 bigfoot", "views": 40},
+                                   {"insightTrafficSourceDetail": "minecraft", "views": 9}]})
+    open(studio, "w").write("SEARCH TERMS\ngta 6 breakfast run 1311 | breakfast run gta 6 1022\n")
+    rows = R.collect_rows({"sources": {"audience": aud, "studio_search": studio}})
+    assert [(r["query"], r["source"], r["demand"]) for r in rows] == [("gta 6 bigfoot", "studio_search", 40)]
+    os.remove(aud)   # no audience.json yet -> the Studio export is still read
+    rows = R.collect_rows({"sources": {"audience": aud, "studio_search": studio}})
+    assert {r["query"] for r in rows} == {"gta 6 breakfast run", "breakfast run gta 6"}
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

@@ -50,7 +50,7 @@ def prompt(fields, ev, streamer="", category=""):
         "something else (reminiscing, chatting) while it happens. Never mark an event NO just because he doesn't say "
         "it; mark it NO only when no frame evidence shows it, or his words contradict it. Opinions and reactions ('insane', 'bro "
         "was not ready', '😭') are not claims. Chat guesses are not evidence.\n"
-        "Step 2: rewrite ONLY what holds a NO claim, keeping the same voice and format: Gen Z lowercase banner/pin, "
+        "Step 2: rewrite ONLY what holds a NO claim, keeping the same voice and format: dry gamer-to-gamer voice, lowercase banner, pin a two-sided question, "
         "TITLE max 70 characters, keep the title's own shape (name first + a verb; never add a ' - name' ending), "
         "max 2 "
         "emoji, BANNER max 9 words, PIN max 12 words. If unsure what happened, describe the streamer's reaction "

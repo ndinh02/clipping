@@ -419,3 +419,33 @@
 ### BIGGER IDEAS (notes only)
 - Watchdog (launchd KeepAlive + push alert) for live.py and publish.py. This is now the #1 loss.
 - The yt-dlp sandbox blocks DNS, so this loop needs network access outside the sandbox. Even then `-j` on our own Shorts times out while search works, which points to throttling of per-video extraction. Use the YouTube Data API (videos.list statistics) for our stats, and run `yt-dlp -U`.
+
+## 2026-11-30 00:42 — run 15 (first logged run since 20 Nov)
+
+### Data looked at
+- Competitors (4 flat searches, 115 results): only 3 Shorts ≤70 s. Two were promos (Rockstar "Out Now" 21.7M, Netflix extended look 7.1M, ignored). The one real clip Short was Hangarr57 "Killing NPC's on the beach - GTA 6" (39 s, 968k, uploaded 18 Nov, 1.4k comments). Near-Short: Player7 "What happens when Lucia finds out about Mandy?" (81 s, 1.36M, 23 Nov, story-character cutscene, which is in our BLOCKED lane). Search is now dominated by long VODs (Kai Cenat Day 1 12.7M, CaseOh full game 7.0M).
+- Contact sheets FAILED: `-f "best[height<=720]"` downloaded nothing for either video (same format issue as before). Nothing left on disk.
+- Our posts: I used output/perf/stats.json (perf.py snapshot from 29 Nov 21:02, 175 YT posts) instead of ~300 per-URL `yt-dlp -j` calls, which hung in earlier runs. Last 4 days, 64 posts: ohnePixel pool deal 1239 (43 s), Ludwig "creative financing" crash 1155 (39 s), Agent 00 slick tires 1127 (58 s), Ludwig bank with one pistol 1006 (34 s), Quin69 chasing cars 982 (39 s). Median of all 64 is ~4. By streamer: Ludwig 3 posts with median 1006, agent00 median 565, quin69 104; ohnePixel 13 posts with median 1 (one hit); angryginge13 11 posts with median 13; darkviperau, typicalgamer and nickmercs are all ≤7. By length (mean views): 31–45 s 161, 46–58 s 67, ≤30 s 33, >58 s 36.
+- learn.py top FAILs: other/tags 190 (#gta6 missing), no_payoff 134, title_mismatch 133, layout 71, menu_screen 57, nsfw 38, spoiler 37.
+- Gate: 1 skip in the last 2 h (lacy, sexual talk with no visible moment), so no starvation. 13 pipeline/lane processes are running.
+- post.json is {pre 70, game 45, talk 45}. Post-mortem now owns it (raised pre 40→70 over its last runs), and game and talk sit outside this loop's 12–30 / 18–40 window. I did NOT touch it.
+
+### WHAT WORKS
+- Name-first + verb statement titles: all top 5 use them. The core game-first/name-first title rule stays.
+- Visible vehicle/robbery mishaps plus the streamer's own spin line. Ludwig is the best streamer per post, which matches the owner's high-priority preference.
+- The 30–60 s continuous-escalation bullet holds at the low end: 31–45 s is clearly best.
+
+### APPLIED THIS HOUR (2 of 3 budget)
+- Adjusted the "question titles" TRY bullet so a plain Name + verb + event statement is the default and a question is only an occasional variation. Evidence: our top 5 have 0 questions.
+- Added a TRY bullet for a visible mishap + the streamer's own excuse/spin line, ending right after that line, with the excuse in the title. Evidence: 5 of 5 top posts follow this, and calm opinion talk scores 0.
+- Backup: backups/LEARNED-20261130-0042.md. post.json unchanged.
+
+### WATCHING
+- FIRST CONTRADICTION (protected 30–60 s bullet): 46–58 s averages 67 views vs 161 for 31–45 s (n = 22 vs 30). perf.py already caps at 58 s. If the next run confirms this, narrow the bullet to "30–45 s, run longer only while it still escalates".
+- ohnePixel has 13 posts with median 1. perf.py owns streamer bars, so I am not acting here.
+- No stats yet for posts from the last ~8 h (the perf snapshot is 15 h old).
+
+### BIGGER IDEAS (notes only)
+- The tags FAIL (#gta6 missing, 190) is now the #1 reviewer FAIL. Post-mortem already asks for a deterministic tag append; this is the cheapest fix.
+- Change the competitor step to `bv*[height<=720]+ba/b[height<=720]/b` and run `yt-dlp -U`. ytsearch also now returns almost no Shorts, so search `ytsearch40:GTA 6 #shorts` or the /hashtag/gta6/shorts feed instead.
+- This log was not written from 20 Nov to 30 Nov. Check whether the scheduled task was paused or failing.

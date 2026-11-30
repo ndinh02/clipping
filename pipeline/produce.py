@@ -79,6 +79,11 @@ def index():
     if _IDX["sig"] == sig:
         return _IDX
     by_vod, vods = {}, {}
+    try:   # 30 Nov: searched Easter eggs / side quests / cameos (config search_boost) named by a moment's viewer clips
+        import searchname
+        eggs = searchname.egg_rules("Grand Theft Auto VI")
+    except Exception:
+        eggs = []
     for p in files:
         for c in _jload(p, []) or []:
             if c.get("vod_offset") is None or not c.get("video_id"):
@@ -100,12 +105,15 @@ def index():
             top = max(g["clips"], key=lambda y: y.get("view_count") or 0)
             titles = sorted({(y.get("title") or "").strip() for y in g["clips"]} - {""},
                             key=lambda t: -max(y.get("view_count") or 0 for y in g["clips"] if (y.get("title") or "").strip() == t))
+            # 'finding skunk ape' -> Bigfoot +8: ranks the moment up and makes 'bigfoot' find it (selection only)
+            boost, egg = max((searchname.text_boost(t, rules=eggs) for t in titles), default=(0, "")) if eggs else (0, "")
             g.update(vod=vid, streamer=vods[vid]["streamer"], t=round(top["vod_offset"] + (top.get("duration") or 30) - 3, 1),
                      views=sum(y.get("view_count") or 0 for y in g["clips"]), top_views=top.get("view_count") or 0,
                      n_clips=len(g["clips"]), title=top.get("title") or "", titles=titles[:6],
                      clip_id=top["id"], clip_url=top.get("url"), thumb=top.get("thumbnail_url"),
                      game_id=top.get("game_id"), nsfw=any(NSFW.search(t) for t in titles),
-                     created=top.get("created_at"), text=_norm(" ".join(titles)))
+                     created=top.get("created_at"), text=_norm(" ".join(titles + [egg])),
+                     **({"egg": egg, "search_boost": boost} if egg else {}))
             del g["clips"]
         by_vod[vid] = groups
     moments = [m for gs in by_vod.values() for m in gs]
@@ -170,14 +178,13 @@ def search(q="", streamer="", source="all", limit=40, include_unrighted=False, a
             continue
         near = [st for t, st in made.get(m["vod"], []) if abs(t - m["t"]) < 120]
         rows.append({**{k: m.get(k) for k in ("vod", "streamer", "t", "views", "top_views", "n_clips", "title", "titles",
-                                             "clip_url", "thumb", "created", "mission")},
+                                             "clip_url", "thumb", "created", "mission", "egg", "search_boost")},
                      "kind": kind, "rights_ok": ok, "rights": why, "made": near[0] if near else None,
                      "nsfw": bool(m.get("nsfw")),
                      "vod_url": f"https://www.twitch.tv/videos/{m['vod']}", "at": hms(m["t"])})
-    if words:
-        rows.sort(key=lambda r: (-(r["made"] is None), -r["views"]))
-    else:   # no query: the biggest moments nobody has made yet, newest VODs first
-        rows.sort(key=lambda r: (-(r["made"] is None), -(r["views"] or 0)))
+    # 30 Nov: a searched Easter egg / side quest named by the viewer clips ranks like gameplay.py: views x (1 + boost/10)
+    # (no query: the biggest moments nobody has made yet)
+    rows.sort(key=lambda r: (-(r["made"] is None), -(r["views"] or 0) * (1 + (r.get("search_boost") or 0) / 10)))
     return rows[:limit]
 
 
@@ -186,8 +193,9 @@ def suggestions(n=12):
     idx = index()
     out = {}
     for m in idx["moments"]:
-        if m.get("mission"):
-            out[m["mission"]] = out.get(m["mission"], 0) + 1
+        for name in (m.get("mission"), m.get("egg")):   # 30 Nov: + boosted Easter eggs / side quests / cameos
+            if name:
+                out[name] = out.get(name, 0) + 1
     try:
         g6 = json.load(open(os.path.join(ROOT, "config", "search_terms.json")))["gta6"]
         weights, endings = g6.get("search_boost") or {}, set(g6.get("endings") or [])
@@ -223,8 +231,14 @@ def _locked():
     return P.locked(JOBS)
 
 
-def submit(vod, t, streamer, title="", note=""):
-    """Queue one moment. Refused without a rights record (it could never be posted) or when already queued."""
+FORMATS = ("", "feed_short", "easter_egg", "jank", "search_mission")  # "" = render_seam auto-routes (30 Nov)
+
+
+def submit(vod, t, streamer, title="", note="", fmt=""):
+    """Queue one moment. Refused without a rights record (it could never be posted) or when already queued.
+    fmt: render_seam.py --format preset for this job ('' = auto-route)."""
+    if fmt not in FORMATS:
+        raise ValueError(f"unknown format {fmt!r} (one of {', '.join(f for f in FORMATS if f)})")
     ok, why = rights_ok(streamer)
     if not ok:
         raise ValueError(why)
@@ -238,7 +252,8 @@ def submit(vod, t, streamer, title="", note=""):
         if sum(1 for j in js if j["status"] in ("queued", "running")) >= MAX_ACTIVE:
             raise ValueError(f"{MAX_ACTIVE} jobs already waiting: let them finish first")
         job = {"id": f"{vod}-{int(t)}-{int(time.time())}", "vod": vod, "t": t, "at": hms(t), "streamer": streamer.lower(),
-               "title": title[:200], "note": note[:300], "status": "queued", "created": time.time(), "stages": []}
+               "title": title[:200], "note": note[:300], "format": fmt, "status": "queued", "created": time.time(),
+               "stages": []}
         js.append(job)
         _save(js[-200:])
     start_worker()
@@ -306,7 +321,8 @@ def run_job(j):
     out = None
     with open(lf, "w") as fh:
         p = subprocess.Popen([PY, os.path.join(HERE, "vod.py"), url, "--events", ev, "--top", "1", "--min-score", "0",
-                              "--streamer", j["streamer"]], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              "--streamer", j["streamer"]] + (["--format", j["format"]] if j.get("format") else []),
+                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True)
         for ln in p.stdout:
             fh.write(ln)

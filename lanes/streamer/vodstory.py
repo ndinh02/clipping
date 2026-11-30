@@ -26,7 +26,7 @@ LOG = os.path.join(ROOT, "output", "vod", "clips.jsonl")   # publish.py / review
 DONE = os.path.join(OUT, "done.jsonl")
 GERMAN = {"montanablack88", "trymacs", "zarbex"}   # DE channel group (live.py --native)
 PAD_PRE, PAD_POST, WIN_MAX, GAP = 75, 40, 420, 120
-STORY_MIN, STORY_MAX = 28.0, 58.0
+STORY_MIN, STORY_MAX = 28.0, 58.0   # fallback only: story_range() reads config boundary (30 Nov)
 # JANK LANE (owner 25 Nov, research/GTA6-JANK-PLAN.md): the game itself is the joke (broken physics, weird NPCs,
 # glitches, "13 years for this"). Short single-event gameplay-only clips with one meme line on top (render --meme).
 JANK = re.compile(r"glitch|\bbug(s|ged|gy)?\b|physics|ragdoll|\bnpcs?\b|jank|\bbroken\b|t-?pose|floating|"
@@ -275,7 +275,7 @@ def loud_peaks(src, length, top=8):
     return sorted(round(p, 1) for p in peaks)
 
 
-PROMPT = """You are the editor of a livestream Shorts channel (Gen Z voice). Below is a {L:.0f}-second stretch of {who}'s
+PROMPT = """You are the editor of a livestream Shorts channel for 25-44-year-old gamers (dry, observant). Below is a {L:.0f}-second stretch of {who}'s
 stream ({lang}). Viewers clipped moments in it (their clip titles + times are strong hints of what popped off).
 
 Build ONE vertical Short made of SEVERAL cuts from this same context: setup -> escalation -> payoff -> reaction.
@@ -284,8 +284,9 @@ argue in the comments) or a huge moment. Drop dead air, menus, loading, off-topi
 If the stretch is about a strip club, strippers, lap dances or nudity, answer skip.
 
 Rules:
-- 3 to 8 cuts, chronological, no overlap, each 2-15 s, starting and ending on line boundaries below (never mid-sentence).
-- Total {smin:.0f}-{smax:.0f} s. The payoff must be inside a cut; keep 2-4 s of reaction after it.
+- 2 to 6 cuts, chronological, no overlap, each 2-15 s, starting and ending on line boundaries below (never mid-sentence).
+- Total {smin:.0f}-{smax:.0f} s, aim for about {aim:.0f} s: start late, only the setup a stranger needs. The payoff
+  must be inside a cut; keep 2-4 s of reaction after it.
 - Only describe what the transcript/clip titles actually show. No invented events.
 - If nothing here stands alone as funny/rage-bait/hype, answer {{"skip": "why"}}.
 
@@ -358,13 +359,31 @@ def sheet(src, length, out, every=None, big=False):
     return one(0.0, length, every, "8x6", out)
 
 
-def pick(words, clips, peaks, length, who, lang, img=None, jank=False, hint=None, talk=None):
+def story_range(search=False, game_only=False):
+    """30 Nov (Nov Studio: Shorts Feed winners ran 44.5 s at 30.7% AVP): story totals follow the format's length caps
+    (config formats.<format>.boundary over boundary), like every other clip. feed_short: 16-32 s, aim 24. Gameplay-only
+    (easter_egg): 15-30 s. A context inside a searched mission (search_boost): search_mission, 28-48 s, aim 36.
+    -> (min, max, aim). Old 28-58 s if the config can't be read."""
+    try:
+        import clipcfg
+        b = dict(clipcfg.get("boundary"))
+        fmt = "search_mission" if search else "easter_egg" if game_only else "feed_short"
+        b.update((clipcfg.get("formats").get(fmt) or {}).get("boundary") or {})
+        aim, hi = float(b["target_len"]), float(b["final_max"])
+        return max(15.0, aim - 8.0), hi, aim
+    except Exception:
+        return STORY_MIN, STORY_MAX, (STORY_MIN + STORY_MAX) / 2
+
+
+def pick(words, clips, peaks, length, who, lang, img=None, jank=False, hint=None, talk=None, search=False,
+         game_only=False):
     from llm import ask, claude_lean
     tr = "\n".join(f"{a:6.1f}-{b:6.1f}: {t}" for a, b, t in lines(words))
     cl = "\n".join(f"{c['_t']:6.1f}s  {c['view_count']:>6} views  {c['title']!r}" for c in clips)
+    smin, smax, aim = (JANK_MIN, JANK_MAX, JANK_MAX) if jank else story_range(search, game_only)
     p = (JANK_PROMPT if jank else PROMPT).format(
         L=length, who=who, lang=lang, clips=cl or "(none)", peaks=peaks, tr=tr[:14000] or "(no speech)",
-        smin=JANK_MIN if jank else STORY_MIN, smax=JANK_MAX if jank else STORY_MAX)
+        smin=smin, smax=smax, aim=aim)
     try:
         import clipcfg
         p = clipcfg.pronoun_note(who) + p
@@ -562,14 +581,17 @@ def edit(ctx, lane, hint=None, avoid=None, why=""):
     talk = None if jk else trailer_talk(words)
     if talk:
         log(f"[{login}] 🎬 trailer talk at {talk[0]}s: '{talk[1]}'")
-    d = pick(words, g["clips"], ctx["peaks"], length, v["user_name"], ctx["lang"], img, jank=jk, hint=hint, talk=talk)
+    searched = bool(g.get("search")) and not jk   # inside a mission people search (search_boost): longer payoff
+    d = pick(words, g["clips"], ctx["peaks"], length, v["user_name"], ctx["lang"], img, jank=jk, hint=hint, talk=talk,
+             search=searched, game_only=bool(g.get("game_only")))
     if not d.get("skip") and nsfw(f"{d.get('story', '')} {d.get('title', '')}"):
         d["skip"] = f"NSFW context: {d.get('story', '')[:160]}"
     if d.get("skip"):
         log(f"[{login}] ⏭ {'jank sweep' if sweep else 'editor'} skipped context: {d['skip']}")
         st(status="skip", why=d["skip"])
         return {"d": d}
-    cuts = clean_cuts(d["cuts"], words, length, cap=JANK_MAX if jk else STORY_MAX)
+    cuts = clean_cuts(d["cuts"], words, length,
+                      cap=JANK_MAX if jk else story_range(searched, bool(g.get("game_only")))[1])
     dur = sum(b - a_ for a_, b in cuts)
     log(f"[{login}] {d.get('angle')} via {d['backend']}: {d.get('story')}\n    title: {d.get('title')}\n    "
         f"cuts: {' '.join(f'{a_:.1f}-{b:.1f}' for a_, b in cuts)} = {dur:.1f}s")
@@ -630,6 +652,8 @@ def edit(ctx, lane, hint=None, avoid=None, why=""):
         cmd.append("--game-only")
     if jk:
         cmd.append("--meme")
+    elif searched and not go:
+        cmd += ["--format", "search_mission"]  # 30 Nov: 3 s mission-name stamp for search clickers
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         why_ = ((r.stderr or "").strip().splitlines() or ["?"])[-1]

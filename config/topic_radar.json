@@ -12,7 +12,9 @@
     "weak_lift": 0.65,
     "step": 2
   },
+  "_doc_audience": "30 Nov: sources.audience = live YouTube search terms (output/perf/audience.json 'search_terms', refreshed by audience.py from the YouTube Analytics API). When it has rows it replaces the frozen studio_search export, which stays as the fallback.",
   "sources": {
+    "audience": "output/perf/audience.json",
     "studio_search": "research/yt-studio-2026-11-27/02-traffic-geo-search.txt",
     "outliers": "research/yt-studio-2026-11-27/06-research-outliers.txt",
     "autocomplete": "research/yt-studio-2026-11-27/suggest/raw.json",

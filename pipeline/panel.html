@@ -1760,6 +1760,11 @@ function renderResults(){
         ${r.nsfw ? `<div class="bad-txt" style="font-size:12px">Title looks NSFW: the reviewers will likely reject it</div>` : ""}
       </div>
       <div class="acts">
+        <select class="pr-fmt" data-f="${i}" title="Clip format (Auto = picked from the mission / Easter egg name)">
+          <option value="">Auto format</option><option value="feed_short">Feed short</option>
+          <option value="easter_egg">Easter egg</option><option value="jank">Jank</option>
+          <option value="search_mission">Search mission</option>
+        </select>
         <button type="button" class="primary" data-i="${i}" ${!r.rights_ok || q ? "disabled" : ""}>${q ? "Queued" : made ? "Produce again" : "Produce"}</button>
         ${r.clip_url ? `<a href="${esc(r.clip_url)}" target="_blank" rel="noopener"><button type="button">Viewer clip ↗</button></a>` : ""}
         <a href="${esc(r.vod_url)}?t=${esc(r.at)}" target="_blank" rel="noopener"><button type="button">VOD ↗</button></a>
@@ -1769,7 +1774,8 @@ function renderResults(){
   $$("#pr-results button[data-i]").forEach(b => b.onclick = async () => {
     const r = rows[+b.dataset.i];
     b.disabled = true; b.textContent = "Queuing…";
-    const res = await postJson("/api/produce/submit", { vod: r.vod, t: r.t, streamer: r.streamer, title: r.title });
+    const fmt = $(`#pr-results select[data-f="${b.dataset.i}"]`)?.value || "";
+    const res = await postJson("/api/produce/submit", { vod: r.vod, t: r.t, streamer: r.streamer, title: r.title, format: fmt });
     if (res) toast("Queued: it shows up in Review once rendered and reviewed (a few minutes)");
     await prJobs(); renderResults();
   });

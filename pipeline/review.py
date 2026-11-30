@@ -135,7 +135,10 @@ def top_face(f, dur, n=8):
 
 def no_cam(f):
     """True when render_seam used the gameplay-only layout on purpose (no usable facecam): kit.json cam 'none' or
-    every shot is a gameplay/chat layout. Fix 4 (19 Nov)."""
+    every shot is a gameplay/chat layout. Fix 4 (19 Nov). 30 Nov: easter_egg / jank formats are gameplay-only by design
+    (also after the kit folder is cleaned up)."""
+    if clip_format(f) in ("easter_egg", "jank"):
+        return True
     try:
         kit = json.load(open(os.path.join(os.path.splitext(f)[0] + ".kit", "kit.json")))
         return not render_seam_cam_usable(kit.get("cam")) or all(s[2] in ("full", "game", "chat", "blackchat")
@@ -164,6 +167,14 @@ JANK_NOTE = ("FORMAT FOR THIS CLIP: JANK MEME (owner 25 Nov, research/GTA6-JANK-
              "(normal driving, the streamer only talking about bugs, a menu, a loading screen). A mocking title "
              "('Rockstar had 13 years for this') is fine when the clip shows the jank.\n")
 
+EASTER_EGG_NOTE = ("FORMAT FOR THIS CLIP: EASTER EGG (owner 30 Nov, render_seam.py --format easter_egg). A gameplay-only "
+                   "clip about a GTA 6 Easter egg, secret, side quest or hidden detail. NO facecam and NO word-by-word "
+                   "speech captions on purpose (the streamer's audio is kept): never FAIL for a missing face, missing "
+                   "facecam, missing captions or no visible streamer reaction. A short top line in the first ~3 s names "
+                   "the Easter egg / secret; it must match what is shown. The title is about the game thing, not the "
+                   "streamer, on purpose. PASS when the Easter egg / secret is clearly VISIBLE with the sound off; FAIL "
+                   "as not_funny/incoherent when it never shows (only talked about, a menu, a map, a loading screen).\n")
+
 TIKTOK_MUSIC_NOTE = ("THIS CLIP IS TIKTOK-ONLY: its .tiktok_only sidecar confirms it will never be uploaded to "
                      "YouTube. A song in this clip is expected and is NOT a copyright_music finding. Still review "
                      "every other issue normally, including safety, spoilers, captions and misleading text. This "
@@ -174,12 +185,29 @@ def jank(f):
     return bool(re.search(r"_jk(\.[a-z]{2})?\.mp4$", f or ""))
 
 
+def clip_format(f):
+    """30 Nov: the clip's format (render_seam choose_format / --format, ranking.py): see platformfit.clip_format.
+    A *_jk.mp4 is always jank; older clips are feed_short."""
+    if jank(f):
+        return "jank"
+    try:
+        import platformfit
+        return platformfit.clip_format(f)
+    except Exception:
+        return "feed_short"
+
+
+def easter_egg(f):
+    return clip_format(f) == "easter_egg"
+
+
 def tiktok_only(f):
     return bool(f and os.path.exists(os.path.splitext(f)[0] + ".tiktok_only"))
 
 
 def fmt_note(f):
-    return (JANK_NOTE if jank(f) else "") + (NOCAM_NOTE if no_cam(f) else "")
+    return ((JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+            + (NOCAM_NOTE if no_cam(f) else ""))
 
 
 def precheck(f, tr, side, layout):
@@ -487,7 +515,8 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
     langs = ", ".join(side)
     on = owner_note_of(f)
     lb = topic.label(topic.clip_category(f))
-    prompt = (rules(f) + (JANK_NOTE if jank(f) else "") + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
+    prompt = (rules(f) + (JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+              + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
               + (f"OWNER'S NOTE (the channel owner watched this clip; trust it about what happens in it): {on}\n\n" if on else "")
               + (f"FACT (from the recording itself, not a claim): this clip is from the stream of '{streamer}'. Crediting "
                  f"'{streamer}' is always correct; names the streamer SAYS (friends, NPCs, other streamers) do not change "
@@ -866,6 +895,11 @@ def kit_of(f):
     return k if os.path.exists(os.path.join(k, "kit.json")) and os.path.exists(os.path.join(k, "cut.mp4")) else None
 
 
+def no_captions(f):
+    """30 Nov: a clip whose format has no speech captions on purpose (jank, easter_egg): never a captions repair."""
+    return is_jank(f) or clip_format(f) in ("jank", "easter_egg")
+
+
 def is_jank(f):
     """*_jk.mp4 (or *_jk.<lang>.mp4), or its kit says meme: a jank meme clip without speech captions."""
     if re.search(r"_jk(\.[a-z]{2})?\.mp4$", os.path.basename(f or "")):
@@ -899,7 +933,7 @@ def plan_fixes(rec, f):
         fixes -= {"no_cam", "recam", "captions", "recut"}
     if "thumbnail" in fixes:
         fixes.discard("thumbnail")
-    if "captions" in fixes and is_jank(f):  # 29 Nov: a jank clip has no speech captions; its only text is the meme line
+    if "captions" in fixes and no_captions(f):  # 29/30 Nov: jank / easter_egg have no speech captions on purpose
         fixes.discard("captions")
         fixes.add("retitle")
     return (fixes or None), ("" if fixes else "no kit to re-render from")
@@ -1075,8 +1109,8 @@ def rerender_fixes(f, rec, fixes, owner="", strict=True):
     strict: a recut the planner refuses raises (second chance); otherwise it is skipped and the other fixes still run.
     Returns a short summary of what was done ('' = nothing)."""
     fixes = set(fixes) & {"no_cam", "recam", "captions", "recut", "fallback"}
-    if is_jank(f):
-        fixes.discard("captions")  # never a captions re-render for a jank clip (render_seam keeps it caption-free too)
+    if no_captions(f):
+        fixes.discard("captions")  # never a captions re-render for jank / easter_egg (render_seam keeps them caption-free)
     if not fixes or not kit_of(f):
         return ""
     if "no_cam" in fixes:
