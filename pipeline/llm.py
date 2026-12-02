@@ -81,7 +81,10 @@ def claude_lean(prompt, model="haiku", cwd=None, timeout=240, tools="Read"):
     r = subprocess.run(claude_cmd(model, tools) + [prompt], capture_output=True, text=True, timeout=timeout,
                        stdin=subprocess.DEVNULL, cwd=cwd)
     if r.returncode:
-        raise RuntimeError(f"claude exit {r.returncode}: {(r.stderr or r.stdout).strip()[-200:]}")
+        # 2 Dec: stdout first. The real cause ("You've hit your 5-hour limit") is on stdout; stderr carried only a
+        # sign-in expiry warning, and showing stderr alone made a usage limit look like a broken login.
+        msg = " | ".join(x.strip() for x in (r.stdout, r.stderr) if x and x.strip())
+        raise RuntimeError(f"claude exit {r.returncode}: {msg[:300]}")
     return r.stdout
 
 
