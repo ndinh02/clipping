@@ -1,14 +1,14 @@
 # What works: real views vs the pipeline (perf.py)
 
-_Generated 2026-12-12 23:59 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
+_Generated 2026-12-13 00:07 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
 
 ## youtube_en
 
-116 posts (116 settled) · 39355 views · 316 likes · 42 hits · 44 dead · median 9.0
+117 posts (116 settled) · 39379 views · 316 likes · 42 hits · 44 dead · median 9.0
 
 Top posts:
 
-- **12287** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
+- **12311** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
 - **1425** · jasontheween · 50s · morning 6-12 ET · GTA 6 NPC crash made him say oh my god 😳 - jasontheween #shorts
 - **1344** · ludwig · 39s · evening 18-24 ET · Ludwig Calls His GTA 6 Car Crash Creative Financing 💀 #shorts
 - **1341** · emiru · 30s · evening 18-24 ET · Emiru Says It Was Barely a Bump After Her Car Flips in GTA 6 💀 #shorts
@@ -16,7 +16,7 @@ Top posts:
 
 | feature | value | n | hit rate | avg views | lift |
 |---|---|---|---|---|---|
-| streamer | jasontheween | 4 | 100% | 3835 | 11.3 |
+| streamer | jasontheween | 4 | 100% | 3841 | 11.32 |
 | streamer | emiru | 7 | 43% | 418 | 1.23 |
 | streamer | ludwig | 9 | 44% | 388 | 1.14 |
 | streamer | kaicenat | 5 | 40% | 316 | 0.93 |
@@ -46,48 +46,48 @@ Top posts:
 | streamer_src | nickmercs / live | 4 | 0% | 2 | 0.01 |
 | format | facecam | 108 | 36% | 347 | 1.02 |
 | format | jank | 6 | 17% | 37 | 0.11 |
-| length | 45-60s | 36 | 19% | 466 | 1.37 |
+| length | 45-60s | 36 | 19% | 467 | 1.37 |
 | length | 30-45s | 53 | 47% | 333 | 0.98 |
 | length | >60s | 5 | 60% | 333 | 0.98 |
 | length | <30s | 22 | 32% | 148 | 0.44 |
-| post_et | morning 6-12 ET | 46 | 24% | 432 | 1.27 |
+| post_et | morning 6-12 ET | 46 | 24% | 433 | 1.28 |
 | post_et | evening 18-24 ET | 44 | 55% | 368 | 1.08 |
-| post_et | afternoon 12-18 ET | 4 | 50% | 161 | 0.48 |
+| post_et | afternoon 12-18 ET | 4 | 50% | 161 | 0.47 |
 | post_et | night 0-6 ET | 22 | 23% | 119 | 0.35 |
-| post_berlin | 12-15 Berlin | 28 | 21% | 543 | 1.6 |
+| post_berlin | 12-15 Berlin | 28 | 21% | 544 | 1.6 |
 | post_berlin | 00-03 Berlin | 39 | 62% | 415 | 1.22 |
 | post_berlin | 15-18 Berlin | 18 | 28% | 260 | 0.77 |
-| post_berlin | 21-24 Berlin | 4 | 50% | 161 | 0.48 |
+| post_berlin | 21-24 Berlin | 4 | 50% | 161 | 0.47 |
 | post_berlin | 09-12 Berlin | 17 | 29% | 149 | 0.44 |
 | post_berlin | 06-09 Berlin | 5 | 0% | 16 | 0.05 |
 | post_berlin | 03-06 Berlin | 5 | 0% | 5 | 0.01 |
-| crowd_2h | 2+ others | 59 | 39% | 468 | 1.38 |
+| crowd_2h | 2+ others | 59 | 39% | 469 | 1.38 |
 | crowd_2h | 0 others | 23 | 43% | 255 | 0.75 |
 | crowd_2h | 1 other | 34 | 26% | 173 | 0.51 |
 | source | live | 73 | 34% | 421 | 1.24 |
 | source | vod-story | 38 | 37% | 184 | 0.54 |
-| type | game | 72 | 39% | 448 | 1.32 |
+| type | game | 72 | 39% | 449 | 1.32 |
 | type | story | 38 | 37% | 184 | 0.54 |
 | type | talk | 6 | 0% | 11 | 0.03 |
 | trigger | chat | 71 | 32% | 412 | 1.21 |
 | trigger | vod_story | 38 | 37% | 184 | 0.54 |
 | kind | story | 12 | 42% | 376 | 1.11 |
 | kind | crash_fail | 45 | 42% | 265 | 0.78 |
-| kind | action | 23 | 13% | 100 | 0.3 |
+| kind | action | 23 | 13% | 100 | 0.29 |
 | kind | weird_world | 9 | 11% | 30 | 0.09 |
 | kind | talk | 8 | 12% | 28 | 0.08 |
 | score | 70+ | 57 | 40% | 418 | 1.23 |
 | score | 50-69 | 58 | 31% | 266 | 0.78 |
 | review_q | 6-7.9 | 83 | 28% | 183 | 0.54 |
 | review_q | <6 | 16 | 38% | 141 | 0.42 |
-| late_stream | late | 33 | 27% | 518 | 1.53 |
+| late_stream | late | 33 | 27% | 519 | 1.53 |
 | late_stream | early/mid | 83 | 40% | 268 | 0.79 |
 | tease | no tease | 55 | 33% | 251 | 0.74 |
 | tease | tease | 51 | 31% | 161 | 0.48 |
 | title_question | statement | 113 | 35% | 234 | 0.69 |
 | title_name | name in title | 91 | 38% | 387 | 1.14 |
 | title_name | no name | 25 | 28% | 166 | 0.49 |
-| title_len | long 45+ | 113 | 36% | 346 | 1.02 |
+| title_len | long 45+ | 113 | 36% | 347 | 1.02 |
 | title_emoji | no emoji | 7 | 71% | 372 | 1.1 |
 | title_emoji | emoji | 109 | 34% | 337 | 0.99 |
 | search_desk | feed | 116 | 36% | 339 | 1.0 |
