@@ -449,3 +449,625 @@
 - The tags FAIL (#gta6 missing, 190) is now the #1 reviewer FAIL. Post-mortem already asks for a deterministic tag append; this is the cheapest fix.
 - Change the competitor step to `bv*[height<=720]+ba/b[height<=720]/b` and run `yt-dlp -U`. ytsearch also now returns almost no Shorts, so search `ytsearch40:GTA 6 #shorts` or the /hashtag/gta6/shorts feed instead.
 - This log was not written from 20 Nov to 30 Nov. Check whether the scheduled task was paused or failing.
+
+## 2026-11-30 03:16 — run 16
+
+### Data looked at
+- Competitors (4 flat searches, 115 results): still only 5 Shorts ≤70 s. Four are promos (Rockstar "Out Now" 21.7M, PlayStation features 7.9M, Netflix 7.1M, IGN 3.0M; ignored). The only clip Short is Hangarr57 "Killing NPC's on the beach - GTA 6" (39 s, 971k, up from 968k at 00:42). The rest of the results are "how to clip GTA 6 shorts with AI" tutorials (NoCodeHack 247k, "I Made a GTA 6 Shorts Channel Using Claude" 85k). The niche is getting crowded with AI clip farms.
+- Contact sheet: WORKED this time with `-f "bv*[height<=720]+ba/b[height<=720]/b"`; the old `best[height<=720]` still returns nothing. Hangarr57 is one unbroken 39 s shot: a white pickup drives along a busy Vice City beach, plowing through sunbathers and tents. There are no cuts, no facecam, no captions and no effects. The hook is "truck on a crowded beach" in frame 1, and it escalates as more NPCs come into view. This matches our jank lane (gameplay-only, continuous), so no new bullet is needed. The download was deleted.
+- Our posts: output/perf/stats.json (perf.py snapshot 30 Nov 03:08, 177 YT posts). Last 4 days, 62 posts, median 3. Top: ohnePixel pool deal 1251 (43 s), Ludwig "creative financing" 1177 (39 s), Ludwig one pistol at the bank 1020 (34 s), Quin69 chasing cars 981 (39 s), ohnePixel roof flip 211 (11 s), Quin69 cruiser into railing 205, CohhCarnage tiger after pushing a van 195, Kai Cenat "Run" dark figure 181 (56 s, 17 h). Only 2 posts in the last 10 h: Zerkaa tiger 4 (0.7 h) and Quin69 wipeout 0 (3.2 h). By length (mean/median): 31–45 s 164/4.5 (n 30), 46–58 s 18/3.5 (n 20), ≤30 s 30/3 (n 8), >58 s 0 (n 4). Questions: 1 post, 0 views.
+- learn.py top FAILs: other 191 (endings on a half-finished reaction), no_payoff 135, title_mismatch 134, layout 71, menu_screen 57, nsfw 38, spoiler 37.
+- Gate: 7 skips in 2 h (story cutscenes, a talk-format skip, a weak pull-up rep), so no starvation. The latest post-mortem is #79 (29 Nov 22:16), with no change since the last run.
+- post.json is {pre 70, game 45, talk 45}, owned by the post-mortem and outside this loop's window. Not touched.
+
+### WHAT WORKS
+- Visible vehicle/robbery mishap + the streamer's own spin line, in a Name + verb statement title. The top 4 are unchanged and all follow it.
+- 31–45 s single continuous situations. All 4 of the top 4 sit in that range.
+
+### APPLIED THIS HOUR (1 of 3 budget)
+- Protected bullet "30–60 s continuous escalation", NARROWED on its 2nd contradiction (1st was logged in run 15): the default is now one 30–45 s piece, running toward 60 s only while it is still clearly escalating, ending right after the payoff line. The core idea (one continuous situation, don't trim to ~20 s) is kept. Evidence: 46–58 s mean 18 vs 164 for 31–45 s, and >58 s at 0. Caveat: the medians are close (3.5 vs 4.5), so the gap is driven by the hits, and every hit is ≤45 s.
+- Backup: backups/LEARNED-20261130-0316.md. post.json unchanged.
+
+### WATCHING
+- FIRST CONTRADICTION (core rule "every game-stream title must contain the game name"): both of the last 2 posts drop "GTA 6" ("Zerkaa ... Mauled By A Tiger In The Game", "Quin69 Taunts Them To Keep Up, Then Wipes Out On The Grass"), while 7 of the top 8 contain "GTA 6". This is not a contradiction of the rule itself but a sign that titlestyle.py or the retitle path is dropping it. If the next run's posts also lack the game name, add an explicit reminder bullet.
+- ohnePixel: 1 hit (1251) and a median of ~1 otherwise. perf.py owns streamer bars, so no action here.
+- Post volume is low (2 posts in 10 h at night CET). Recheck in the morning; if it is still under 1/h, note starvation.
+
+### BIGGER IDEAS (notes only)
+- Update this task's contact-sheet format to `bv*[height<=720]+ba/b[height<=720]/b` (confirmed working). Install deno so yt-dlp stops warning about the missing JS runtime.
+- AI clip-farm tutorials are trending (NoCodeHack 247k, "GTA 6 Shorts Channel Using Claude" 85k), so expect more same-template competition. Our edge should be the context gate and the spin-line payoff, not volume.
+- Make a deterministic check that the game name is in the title just before upload (append "in GTA 6" if missing) instead of relying on the reviewers.
+
+## 2026-11-30 06:15 — run 17
+
+### Data looked at
+- Competitors (4 flat searches, 115 results, plus a new `ytsearch40:GTA 6 #shorts` search, 40 results): no clip Shorts ≤70 s at all this time. The `#shorts` search only gave promos (Rockstar "Out Now" 21.7M, Netflix 7.1M, IShowSpeed trailer 4.5M). Near-Shorts: Player7 "What happens when Lucia finds out about Mandy?" (82 s, 1.38M, up from 1.36M; story cutscene, BLOCKED lane) and MajesticDrama "RaKai left Kai Cenat speechless asking how to play GTA 6 after 5 hours..." (71 s, 36k). With no new clip Short, I skipped the contact sheets. Hangarr57's beach truck (sheet made in run 16) is still the only clip reference.
+- Our posts: no new uploads since run 16. The last post is Zerkaa tiger (02:34), so that is ~3.7 h with 0 posts, and 2 posts in ~13 h. mode.txt = sleep, which explains the night pause. output/perf/stats.json is still the 03:08 snapshot, so there are no fresh view numbers. Per-URL `yt-dlp -j` FAILED again (empty output) for luX3AQ2K7qI, 8tLJGrH40M0 and aW3FZ-AvCaI, so I have no stats for the 2 newest posts.
+- Review gate, last 4 h: 2 passed / 37 failed (5%). learn.py top FAILs: other 193 (claimed events such as a wheelie not visible in frames), title_mismatch 135, no_payoff 135, layout 71, menu_screen 57, spoiler 39, nsfw 38. The loop owns these, so I did not copy them here.
+- Gate: 7 skips in 2 h (plain pool plunge, audio-only complaint, chase not visible, nothing happening on a balcony), so no starvation. The reasons look correct.
+- post.json is {pre 70, game 45, talk 45}, owned by the post-mortem and outside this loop's 12–30 / 18–40 window. Not touched.
+
+### WHAT WORKS
+- No change from run 16: visible vehicle/robbery mishap + spin line, Name + verb statement titles, 31–45 s single continuous situations (top 4 unchanged).
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. There is no new view data (no new posts, perf snapshot unchanged, yt-dlp per-video still failing) and no new competitor clip Short, so any change would be a guess. LEARNED.md is unchanged, so no backup was taken. post.json is unchanged.
+
+### WATCHING
+- Game-name-in-title (first noted run 16): still unconfirmed because there were no new posts. Check the first morning posts.
+- Pass rate is 5% over 4 h. If it stays under ~10% once sleep mode ends and posts stay under 1/h in daytime, that is real starvation. Note it for the post-mortem, which owns the review bar.
+- ohnePixel: 1 hit, median ~1 (perf.py owns it).
+
+### BIGGER IDEAS (notes only)
+- Plain `ytsearch` no longer finds GTA 6 clip Shorts (0 of 155 results this run). The competitor step needs a different source: channel `/shorts` tabs of known clip channels (MajesticDrama, Kai Cenat Live clips, xQc Clips, Hangarr57) via `--flat-playlist`, sorted by views and filtered to the last 48 h.
+- Our own stats depend on perf.py's snapshot, which was 3 h old at this run. Per-URL yt-dlp is dead; the YouTube Data API videos.list (batch of 50 IDs) would fix both this loop and perf.py.
+
+## 2026-11-30 09:15 — run 18
+
+### Data looked at
+- Competitors: the 4 flat searches (115 results) again gave no clip Shorts ≤70 s, only promos (Rockstar "Out Now" 21.7M, PlayStation features 7.9M, Netflix 7.1M). I tried the run-17 idea of reading channel `/shorts` tabs. @Hangarr57/shorts works, but it returns only old GTA 4 / Hitman 3 uploads (top: 1.5k) with no durations. @MajesticDrama returned nothing. No new GTA 6 clip reference, so I made no contact sheets.
+- Our posts: output/perf/stats.json (fresh perf snapshot from 09:13, 178 YT posts). New since run 17: Zerkaa tiger has 43 views at 6.7 h (best post of the last 18 h), Quin69 wipeout has 1 at 9.2 h, and a new jank post "GTA 6 Ragdoll Physics Sends A Rider Over An SUV's Hood" (8 s) has 0 at 0.2 h, too early to judge. Kai "Run" dark figure: 188 views at 23 h. Last 5 days (n 74, >1 h old) median 4. By length (mean/median): ≤30 s 32/3 (n 11), 31–45 s 162/5 (n 31), 46–58 s 62/5 (n 25, lifted by Agent 00's 58 s clip at 1127), >58 s 26/1 (n 7). The top 5 are unchanged: ohnePixel pool 1260, Ludwig creative financing 1186, Agent 00 slick tires 1127, Ludwig one pistol 1037, Quin69 chasing cars 981. Jank lane: 3 posts, with 211/6/3 views.
+- DE channel: no new posts since 24 Nov (DE is switched off).
+- learn.py top FAILs (not copied here): other 193 (claimed events not shown in frames), title_mismatch 135, no_payoff 135, layout 71, menu_screen 57. Gate skips in the last ~3 h are normal (cabin stash, lecture, firefight, a talk-format skip, prison room), so there is no starvation. post.json is still {pre 70, game 45, talk 45}, owned by the post-mortem and outside this loop's window. Not touched.
+
+### WHAT WORKS
+- No change: visible vehicle/robbery mishap + the streamer's own spin line, in a Name + verb statement title. The top 5 are unchanged.
+- 31–45 s remains the best length (mean 162 vs 62 for 46–58 s). This confirms the bullet narrowed in run 16.
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. The only new view data (3 posts) fits the existing bullets, and there is still no competitor clip Short to learn from. LEARNED.md is unchanged, so no backup was taken. post.json is unchanged.
+
+### WATCHING
+- CLOSED: the game-name-in-title watch from run 16. The newest post has "GTA 6" again. The tiger post without it got 43 views, and over 5 days titles without "GTA 6" (n 8) have a median of 5.5 vs 3.5 with it, so the data does not support a reminder bullet. The core rule stays.
+- Very short clips (≤15 s, mostly jank: 7 s → 3 views, 11 s → 211): mixed. Wait for the 8 s ragdoll post's 24 h number before saying anything.
+- ohnePixel: 1 hit, median ~1 (perf.py owns streamer bars).
+
+### BIGGER IDEAS (notes only)
+- The competitor step is effectively blind: ytsearch returns no GTA 6 clip Shorts, and the Hangarr57 /shorts tab now shows unrelated games. Replace it with a fixed list of GTA 6 streamer clip channels (e.g. official Kai Cenat / xQc / CaseOh clip channels) read via `--flat-playlist` on their /shorts tab, or with the YouTube Data API search (videoDuration=short, publishedAfter=48 h, order=viewCount).
+- Our 5-day median is still 4 views with a handful of ~1k hits. Volume isn't the lever; the hits share one shape (mishap + spin line). A moment.py score bonus for that shape (crash/robbery event + a streamer excuse line within 5 s) could surface more of them.
+
+## 2026-11-30 12:15 — run 19
+
+### Data looked at
+- Competitors: the 4 flat searches (115 results) again gave no clip Shorts ≤70 s. The only ≤70 s results were promos: Rockstar "Out Now" 21.7M (30 s) and PlayStation features trailer 7.9M (49 s). The rest were long VODs (Kai Cenat day 1 12.7M, CaseOh 7.1M, Speed $1M 6.4M) and compilations (Zynxize WTF #2 5.1M, 18 min). No contact sheets made.
+- Our posts (per-URL `yt-dlp -j` WORKS again; the earlier "FAIL" this run came only from the `timeout` command, which macOS doesn't have): BrookeAB "Panics Mid-Flight, Then Says She's Good In GTA 6" 36 s → 65 views at 2.4 h (well above the 5-day median of 4). Zerkaa tiger 38 s → 44 at 9.7 h (43 at 6.7 h, so it has flattened). Jank "GTA 6 Ragdoll Physics Sends A Rider Over An SUV's Hood" 8 s → 0 at 3.2 h. CaseOh "Blames the White Sedan" is only 0.2 h old, too early. Old check: aW3FZ-AvCaI (24 s) has 194.
+- posted.jsonl writes every post TWICE (same video_id on 2 consecutive lines for the last 4 posts). Dedupe by video_id when counting. This may also inflate counts elsewhere (perf/analytics).
+- learn.py top FAILs (owned there, not copied): other 194, no_payoff 136, title_mismatch 135, layout 71, menu_screen 57, spoiler 39, nsfw 38. Gate: 5 skips in 2 h with sensible reasons (routine scuffle, mundane repair, nothing shown), so no starvation. post.json is still {pre 70, game 45, talk 45}, owned by the post-mortem and outside this loop's window. Not touched.
+
+### WHAT WORKS
+- No change: a visible vehicle/flight mishap + the streamer's own spin line in a Name + verb statement title. BrookeAB "Panics..., Then Says She's Good" is the newest example (65 at 2.4 h).
+- 31–45 s holds again: both recent posts with >40 views are 36–38 s.
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. The new data confirms the existing bullets, and there is still no competitor clip Short. LEARNED.md is unchanged, so no backup was taken. post.json is unchanged.
+
+### WATCHING
+- Very short jank (≤10 s): 8 s ragdoll 0 at 3.2 h, 7 s jank 3 views earlier, vs 11 s → 211. FIRST SIGNAL that sub-10 s jank clips get no views. If the ragdoll post is still under 10 at 24 h, add an Adjustments bullet: jank clips should be ≥11 s, with a clear setup before the physics moment.
+- ohnePixel: 1 hit, median ~1 (perf.py owns streamer bars).
+
+### BIGGER IDEAS (notes only)
+- Fix the duplicate posted.jsonl writes in publish.py (each upload appended twice), or dedupe in readers.
+- Per-URL yt-dlp works, so the "per-URL dead" notes in runs 16–17 were probably transient. A per-post refresh in this loop is viable (~5 s per URL).
+- The competitor step is still blind via ytsearch (3 runs in a row). Use a fixed list of GTA 6 clip channels, or the Data API search with videoDuration=short and publishedAfter=48 h.
+
+## 2026-11-30 run 20
+
+### Data looked at
+- Competitors: the 4 flat searches again gave no clip Shorts ≤70 s. The only ≤70 s results were the Rockstar "Out Now" promo (21.8M, 30 s) and the PlayStation features trailer (7.9M, 49 s). No contact sheets made. (The first attempt used `timeout`, which macOS lacks and which silently returned nothing; the rerun without it worked.)
+- Our posts (posted.jsonl deduped by video_id: 167 EN, 18 DE): BrookeAB "Panics Mid-Flight, Then Says She's Good" 36 s → 106 views at 5.4 h (65 at 2.4 h, still growing). Zerkaa tiger 38 s → 48 at 12.7 h (flat). Quin69 "Taunts Them..., Then Wipes Out" 20 s → 1 at 15.2 h. Jank ragdoll 8 s → 0 at 6.2 h. CaseOh "Blames the White Sedan" 20 s → 0 at 3.2 h. Cinna forklift 34 s → 0 at 2.6 h. Jynxzi "Asks An Officer To Arrest..." 58 s → 0 at 2.0 h. Jynxzi "Feels Like Jason Bourne" 53 s → 0 at 1.4 h.
+- learn.py top FAILs (owned there): other/tags 195, title_mismatch 136, no_payoff 136, layout 71, menu_screen 57, spoiler 40, nsfw 38. Gate: 0 skips in the last 2 h (the last one was a valkyrae talk skip via formats.skip_talk_clips). The last post-mortem was #79 on 29 Nov 22:16, with none since. post.json is still {pre 70, game 45, talk 45}, outside this loop's 12–30 / 18–40 window and owned by the post-mortem, so it is not touched.
+
+### WHAT WORKS
+- No change: a visible mishap + the streamer's own spin line in a Name + verb statement title. BrookeAB keeps climbing (106 at 5.4 h) and is the strongest new post.
+- 31–45 s holds: the only two new posts with views >40 are 36 s and 38 s. Both 20 s posts are at ≤1 view.
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. The new data confirms the existing bullets, and there is still no competitor clip Short to learn from. LEARNED.md is unchanged, so no backup was taken. post.json is unchanged.
+
+### WATCHING
+- Sub-10 s jank: the 8 s ragdoll post is at 0 after 6.2 h (2nd data point after the 7 s → 3). Still waiting for the 24 h number promised in run 19 before adding a "jank ≥11 s" bullet.
+- ~20 s talk/streamer clips: Quin69 20 s → 1 at 15 h, CaseOh 20 s → 0 at 3 h. FIRST SIGNAL that ~20 s streamer clips underperform 31–45 s. It already fits the 30–45 s bullet, so no new bullet yet.
+- 53–58 s Jynxzi posts are too young (≤2 h). Check them next run against the 46–58 s weakness.
+- Quiet pipeline: 0 gate skips in 2 h and no post-mortem for ~14 h. If this is still the case next run, check whether live/VOD intake has stalled (notes only).
+
+### BIGGER IDEAS (notes only)
+- The competitor step has been blind for 4 runs in a row. Switch to a fixed list of GTA 6 clip channels (their /shorts tab via --flat-playlist) or the Data API search (videoDuration=short, publishedAfter=48 h).
+- posted.jsonl has no timestamp/duration fields in these rows (ts/posted_at/duration are all None). Adding posted_at + duration would let this loop and perf.py skip per-URL fetches for age/length.
+- Fix the duplicate posted.jsonl writes (from run 19).
+
+## 2026-11-30 run 21
+
+### Data looked at
+- Competitors: the 4 flat searches (115 results) again gave no clip Shorts ≤70 s. Most rows have no view count, and the only ≤70 s items were promos: Rockstar "Out Now" (21.8M, 30 s) and the Netflix "Extended Look" (27 s). No contact sheets made. This is the 5th blind run in a row.
+- Our posts (deduped by video_id, per-URL `yt-dlp -j`): BrookeAB "Panics Mid-Flight, Then Says She's Good" 36 s → 134 at 8.5 h (still growing). Zerkaa tiger 38 s → 47 at 15.7 h (flat). Quin69 "Taunts..., Then Wipes Out" 20 s → 2 at 18.3 h. Jank ragdoll 8 s → 0 at 9.3 h. **Every post after BrookeAB is at 0:** CaseOh sedan 20 s (6.3 h), Cinna forklift 34 s (5.7 h), Jynxzi officer 58 s (5.0 h), Jynxzi Bourne 53 s (4.4 h), Kai Cenat "Thank You For The Win While His Car Wrecks" 31 s (2.2 h), Jynxzi dispatch radio 46 s (1.6 h). The 4 oldest refreshes (Kai/Jay, vanillamace, sweet_anita, truck float) were still running when the log was written and are not included.
+- learn.py top FAILs (owned there): other/spoiler-ish 197, title_mismatch 137, no_payoff 137, layout 73, menu_screen 57, spoiler 41, nsfw 38. Gate: skips continue at a normal rate with concrete reasons (Kai vault, Quin69 shack, BrookeAB flipped pickup, Loserfruit boat), so intake has not stalled. The last post-mortem is still #79 (29 Nov 22:16). post.json {pre 70, game 45, talk 45} is still owned by the post-mortem and outside this loop's window, so it is not touched.
+
+### WHAT WORKS
+- No change: a visible mishap + the streamer's own spin line in a Name + verb statement title, at 31–45 s. BrookeAB (134 and climbing) is still the proof.
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. LEARNED.md is unchanged, so no backup was taken, and post.json is unchanged. The new zeros include clips that already fit the winning shape (Kai 31 s mishap + spin line, Cinna 34 s apology), so they point to a reach/distribution problem, not a format problem. Changing format rules on that data would be noise.
+
+### WATCHING
+- NEW, most important: 6 posts in a row at 0 views after 1.6–6.3 h. Before this, BrookeAB had 65 at 2.4 h. If the next run still shows 0 for posts older than 3 h, treat it as a channel-level stall (shadow-limit, upload/visibility issue, or posting too often) rather than a clip-quality issue.
+- Sub-10 s jank: ragdoll 8 s is at 0 at 9.3 h. Still waiting for the 24 h number, but the channel-wide zeros now confound it.
+- 46–58 s Jynxzi posts are at 0, which matches the 46–58 s weakness, but the stall confounds this too. No action.
+- ~20 s streamer clips: Quin69 20 s → 2 at 18 h (2nd look, still weak). This fits the existing 30–45 s bullet, so no new bullet.
+
+### BIGGER IDEAS (notes only)
+- Check the 0-view stall outside this loop: confirm in YouTube Studio that the last 6 uploads are Public and not "Limited/age-restricted", check the posting cadence (6 posts in ~5 h vs the earlier rhythm), and look for duplicate uploads (posted.jsonl double-writes, from run 19).
+- The competitor step is still blind (5 runs). Replace ytsearch with a fixed list of GTA 6 clip channels' /shorts tabs or a Data API search (videoDuration=short, publishedAfter=48 h, order=viewCount).
+- Add posted_at + duration to posted.jsonl rows so this loop needs fewer per-URL fetches. Each fetch takes ~15–20 s, and the 14-post refresh overran 200 s this run.
+- Run 21 addendum (the late refreshes finished): Kai Cenat "Asks 'How Bad Is This?' As Jay Bleeds Out" 34 s → 0 at 25.9 h, vanillamace "Knuckle Sandwiches" 34 s → 27 at 27.8 h, sweet_anita "Coffee Shop" 32 s → 4 at 28.4 h, jank truck float 7 s → 3 at 29.0 h. The sub-10 s jank clip is still at 3 views a day later, a 3rd weak point for the "jank ≥11 s" watch. Act on it once the 8 s ragdoll's 24 h number is in. Being 31–45 s is not enough on its own: Kai/Jay is 34 s and got 0, and it is a talk/injury beat with no mishap or spin line.
+
+## 2026-11-30 run 22
+
+### Data looked at
+- Competitors: the 4 flat searches (115 rows), plus a new `ytsearchdate40:GTA 6 #shorts` try, again gave no clip Shorts ≤70 s. The only ≤70 s items were promos (Rockstar "Out Now" 21.8M/30 s, Netflix "Extended Look" 7.1M/27 s). The date-sorted #shorts search returned no ≤70 s rows with durations. No contact sheets made. This is the 6th blind run in a row.
+- Our posts (per-URL `yt-dlp -j`, all `public`, age_limit 0): BrookeAB mid-flight 36 s → 153 at 11.4 h (134 at 8.5 h, still growing). Zerkaa tiger 38 s → 51 at 18.7 h. **Still 0:** jank ragdoll 8 s (12.2 h), CaseOh sedan 20 s (9.3 h), Cinna forklift 34 s (8.6 h), Jynxzi officer 58 s (8.0 h), Jynxzi Bourne 53 s (7.4 h), Kai "Thank You For The Win" 31 s (5.2 h), Jynxzi dispatch 46 s (4.6 h). No new EN upload in the last 4.6 h. DE posted.jsonl has 35 lines, unchanged.
+- learn.py top FAILs (owned there): other/spoiler-ish 197, title_mismatch 139, no_payoff 138, layout 74, menu_screen 57, spoiler 43, nsfw 38. Gate skips keep coming with concrete reasons (vanillamace wrecked car, lacy hotel/pool hall, caseoh_ patio). The last post-mortem is still #79 (29 Nov 22:16). post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's window, so it is not touched.
+
+### WHAT WORKS
+- No change: a visible mishap + the streamer's own spin line in a Name + verb statement title, at 31–45 s. BrookeAB (153) and Zerkaa (51) are the only posts that are earning views.
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. LEARNED.md is unchanged, so no backup was taken, and post.json is unchanged. The zeros cover every length, streamer and title shape, including clips that match the winning shape. That is a distribution signal, not a format signal, so changing render/review bullets on it would be noise.
+
+### WATCHING
+- **CONFIRMED (2nd run): channel-level reach stall.** All 7 posts after BrookeAB are at exactly 0 views after 4.6–9.3 h, while the 2 older posts keep growing. Before the stall, BrookeAB had 65 at 2.4 h. All 7 are public with no age limit according to yt-dlp. Exactly 0 (not even 1–3) on 7 public Shorts is unusual and points to YouTube not serving them at all (possibly a spam/duplicate/reused-content limit or a Shorts-feed hold), not to weak clips. The owner needs to check this in YouTube Studio; this loop cannot see it.
+- Sub-10 s jank: ragdoll 8 s is at 0 at 12.2 h. The stall confounds it, so the "jank ≥11 s" bullet is still on hold until there is a 24 h number from a non-stalled period.
+- Intake: gate skips are flowing, but there has been no EN upload for 4.6 h. This may be the free-slot/buffer rhythm, or the publisher may be holding. Notes only.
+
+### BIGGER IDEAS (notes only)
+- URGENT for the owner: in YouTube Studio, open the 7 zero-view uploads (S69UBbll8Vo, 33SXC9a2_wg, Q8Vdkjwab9Q, -nfxvWHUXw8, UVuvm5xyvFY, xCsPdAogpRg, sNICWPdqwC8). Check the Checks/copyright/"reused content" flags, the Shorts-feed impressions, and whether any duplicate re-uploads exist (posted.jsonl double-writes, from run 19). Consider pausing uploads for a few hours if Studio shows a limit, so the stall doesn't burn good clips.
+- Have perf.py (or a small watchdog) alert when N≥4 consecutive posts are at 0 views after 3 h. That is a channel-health signal that no format loop can fix.
+- The competitor step is still blind (6 runs). Replace ytsearch with fixed GTA 6 clip channels' /shorts tabs or a Data API search (videoDuration=short, publishedAfter=48 h, order=viewCount).
+
+## 2026-12-01 run 23 (23:59)
+
+### Data looked at
+- Competitors: the 4 flat searches (115 rows) plus a filtered search URL (`sp=EgQIAxgB`, short + this week) again gave no clip Shorts ≤70 s. The only ≤70 s items were promos: Rockstar "Out Now" 21.9M/30 s and Netflix "Extended Look" 7.1M/27 s. The filtered URL returned only 2 NickEh30 rows with no view counts. No contact sheets made. This is the 7th blind run in a row.
+- Our posts (16 unique, per-URL `yt-dlp -j`, all `public`): **the stall broke.** Emiru "Brags About Her Driving Skills, Then Flies Off A Bridge" 34 s → **875** (10 likes) at 21.4 h. Lacy "Yells Wheelie, Wipes Out On The Bike, Then Says I'm Good" 26 s → **738** at 22.7 h. BrookeAB mid-flight 36 s → 278 at 38 h. Zerkaa tiger 38 s → 133 at 45 h. Everything else is at 0–4: BrookeAB libs rant → smoking car 20 s 4, CaseOh handling 34 s 0, Jynxzi dispatch 46 s 1, Kai "Thank You For The Win" 31 s 0, Jynxzi Bourne 53 s 0, Jynxzi officer 58 s 3, Cinna forklift 34 s 0, CaseOh sedan 20 s 0, Quin69 20 s 3, Kai/Jay 34 s 0. Jank: SUV rooftops 8 s → 1 (22 h), ragdoll 8 s → 1 (39 h). The newest EN upload is 21.4 h old, so nothing was uploaded today. There is no DE posted.jsonl (output/youtube/de/posted.jsonl is missing; the DE account is off since 25 Nov).
+- learn.py top FAILs (owned there): other 200, title_mismatch 140, no_payoff 139, layout 75, menu_screen 57, spoiler 43, nsfw 38, dark_night 29, incoherent_scenes 28 (jank stray captions). Gate skips are still flowing with concrete reasons (ironmouse, lacy, ludwig, vanillamace, heyyouvideogame small-streamer tests). The last post-mortem is still #79 (29 Nov 22:16). post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's window, so it is not touched.
+
+### WHAT WORKS
+- Boast/announce → visible fail → spin line, in a 'Name + verb, Then <fail>' title at 26–38 s. Emiru (875) and Lacy (738) are the two best posts in 2 days, and BrookeAB/Zerkaa (same shape) keep growing slowly.
+- The 30–45 s bullet holds: every post ≥46 s is at 0–3.
+
+### APPLIED THIS HOUR (2 of 3 budget; backup backups/LEARNED-20261201-2359.md)
+1. CHANGED the "visible mishap + spin line" TRY bullet → REINFORCED. It now also asks for the boast/announce line before the fail, keeps that line in the cut, and gives the 'Name Brags/Yells X, Then <visible fail>' title shape. Evidence: Emiru 875 and Lacy 738 vs 0–4 for the 11 other recent posts.
+2. ADDED an AVOID bullet: jank clips must run ≥~12 s (4–6 s of normal lead-up + 2–3 s of aftermath). This acts on the sub-10 s jank watch from runs 19–22, which now has 24 h+ numbers: 7 s → 3, 8 s → 1 at 39 h, 8 s → 1 at 22 h.
+- post.json unchanged.
+
+### WATCHING
+- The reach stall is resolved for posts from ~22 h ago (2 of the 3 newest posts broke out). The 7 zero-view posts from 31–36 h ago are still at 0, so that batch looks lost to the stall, not to clip quality.
+- No EN upload for 21 h while the gate keeps skipping/approving. This could be a deliberate pause, the buffer/slot rhythm, or a stuck publisher. If it is still the case next run, flag it more strongly.
+- ~20 s streamer clips: BrookeAB rant 20 s → 4 at 23 h (3rd weak 20 s point after Quin69 and CaseOh). If the next 20–25 s post is also weak, fold it into the length bullet (Lacy at 26 s shows ~25 s+ can work).
+- Talk-then-unrelated-payoff (BrookeAB "rants about libs, then the pink car smokes") got 4. First signal that a rant joined to an unrelated wreck doesn't read as one story. Watching only.
+
+### BIGGER IDEAS (notes only)
+- The competitor step has been blind for 7 runs. Replace it with fixed GTA 6 clip channels' /shorts tabs (e.g. MajesticDrama, xQc Clips) via --flat-playlist, or a Data API search (videoDuration=short, publishedAfter=48 h, order=viewCount). This needs a task-prompt change by the owner.
+- Have moment.py score a "boast/announce before fail" cue (transcript lines like "watch this", "I got this", "wheelie", "I'm the best driver" in the 3–8 s before a crash/fall). This is the strongest shape the data shows.
+- posted.jsonl still double-writes every row (each video_id appears twice) and has no posted_at/duration fields (from runs 19–21).
+- An upload-gap alert: warn when there has been no EN upload for >12 h while clips are being approved.
+
+## 2026-12-02 run 24 (00:20)
+
+### Data looked at
+- Competitors: I ran the 4 flat searches again (115 rows) and still found no streamer-clip Shorts of 70 s or less. The short items were the Rockstar "Out Now" promo (21.9M, 30 s), the IGN trailer (9.4M, 91 s), Player7 "What happens when Lucia finds out about Mandy?" (1.47M, 82 s, a search-question title) and MajesticDrama "RaKai left Kai Cenat speechless…" (36k, 71 s). I made no contact sheets; this is the 8th blind run. I also tried channel /shorts tabs as the runs 21–23 ideas suggested: @MajesticDrama returned a 404, and @xQcClips worked but had no GTA 6 items (top: "xQc top 5 manly screams" 62k, "hired an actor for his sponsored PS5 stream" 11k). The channel-tab approach works mechanically but needs a list of channels that post GTA 6 Shorts.
+- Our posts (14 newest older than 1 h, per-URL `yt-dlp -j`, all public). Almost nothing moved, because run 23 was only 21 minutes ago: Emiru 875, Lacy 737, BrookeAB mid-flight 278, Zerkaa 133, and every other post at 0–4. Both jank clips (8 s) are at 1. **The upload gap ended:** a NICKMERCS clip ("Took 'Put Him Down' Literally", recorded live on 24 Nov) was posted about 0.1 h ago. It is too new to judge. There is still no DE posted.jsonl (DE is off).
+- learn.py top FAILs (owned by learn.py): other 200, title_mismatch 140, no_payoff 139, layout 75, menu_screen 57. Gate skips are still coming in (vanillamace gym 'Failed', ludwig restricted lot, lacy, ironmouse, heyyouvideogame), last one at 23:49. The last post-mortem is still #79. post.json {pre 70, game 45, talk 45} is unchanged.
+
+### WHAT WORKS
+- Same as run 23: a boast or announcement, then a visible fail, then the streamer's spin line, at 26–38 s, titled 'Name + verb, Then <fail>' (Emiru 875, Lacy 737).
+
+### APPLIED THIS HOUR (0 of 3 budget)
+- Nothing. LEARNED.md content is unchanged (a backup was taken anyway: backups/LEARNED-20261202-0020.md). post.json is unchanged. With only 21 minutes of new data, any change would be noise.
+
+### WATCHING
+- ~20 s streamer clips: still 3 weak points (Quin69, CaseOh sedan, BrookeAB rant 20 s → 4). I'm waiting for one more 20–25 s post before folding this into the length bullet.
+- NICKMERCS: it is a 7–8-day-old live clip posted into a free slot. Check at 6 h and 24 h whether older live-stream clips perform like fresh VOD stories.
+- Talk-then-unrelated-payoff (BrookeAB libs rant → pink car smokes, 4 views): still a single data point.
+
+### BIGGER IDEAS (notes only)
+- Competitor step: channel /shorts tabs via `--flat-playlist` work (xQcClips returned rows; durations are NA but the views are there). The owner should give a fixed list of channels that post GTA 6 streamer clips, or allow a Data API search. The @MajesticDrama handle is wrong (404); find the real handle from a video's channel_url.
+- This loop now often fires within about 20 minutes of the last run. Skip it when the previous entry is less than 45 minutes old, or the per-URL refresh (~3 min) costs money for no new signal.
+
+## 2026-12-02 run 25 (19:54)
+
+### Data looked at
+- Competitors: the 4 flat searches (115 rows) gave only one item ≤70 s, a 0-view "Chat in Leonida" climb clip. A second try with filtered search URLs (short + this week + video, 3 queries) returned GTA 5 lives, Brazilian Davy Jones essay cuts (8.7k/143 s) and kids' cartoons, so there was no streamer-clip Short to study. No contact sheets were made. This is the 9th blind run in a row. Note: about 70 other yt-dlp processes are running on the machine, so per-URL fetches took more than 5 minutes.
+- Our posts (29 unique posts aged 1 h–4 d; 20 returned stats, the rest failed or timed out): Emiru bridge 34 s **948** (41 h), Lacy wheelie 26 s **864** (42 h), BrookeAB mid-flight 36 s 371 (58 h), **joe_bartolozzi "Loves the Truck Even After the Crash" 30 s 250 at 2.8 h** (a fast start), Kai "Yells Run When a Dark Figure Appears" 56 s 237 (82 h), Cohh tiger 37 s 216, Zerkaa tiger 38 s 172, **Zerkaa "Hid His Car In A Garage" 58 s 56 at 2.1 h**, vanillamace 34 s 33. Everything else is at 0–10, including NICKMERCS (the 7-day-old live clip) 51 s → 1 at 19.5 h, ohnePixel "Says Not One Crash Then Crashes" 37 s → 0 at 91 h, Kai/Jay 0, and all 8 s jank clips at 1–6. There is still no DE posted.jsonl (DE is off).
+- learn.py top FAILs (owned there): other 204, title_mismatch 143, no_payoff 143, layout 75, menu_screen 57, spoiler 47, nsfw 41. Gate skips are still flowing with concrete reasons (arckon talk with no visual, carmen with no visual payoff, darkviperau glitch not in frames; 993 rows). The last post-mortem is still #79 (29 Nov). post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's 12–30/18–40 window, so it was not touched.
+
+### WHAT WORKS
+- A visible vehicle mishap followed by the streamer's own spin line, at 26–38 s, titled 'Name + verb, Then/Even After <fail>'. joe_bartolozzi is at 250 in 2.8 h, the fastest start in days; Emiru and Lacy keep climbing (948/864).
+- The ≥12 s jank rule holds: every 7–8 s jank post is at 1–6 after 41–83 h.
+
+### APPLIED THIS HOUR (1 of 3 budget; backup backups/LEARNED-20261202-1954.md)
+1. CHANGED the evidence tag on the mishap + spin / boast→fail TRY bullet. The numbers are refreshed to Emiru 948 and Lacy 864, and joe_bartolozzi 250 in 2.8 h is added as a new repeat. The instruction text is unchanged.
+- post.json unchanged.
+
+### WATCHING
+- **First contradiction to the 30–45 s bullet:** Zerkaa garage at 58 s got 56 in 2.1 h, and Kai dark figure at 56 s got 237. The 46–58 s band was a mean of 18. NICKMERCS at 51 s got 1, so the evidence is mixed. Not acted on; the bullet stays.
+- First contradiction to boast→fail: ohnePixel "Says Not One Crash Then Crashes" got 0 at 91 h. It was posted during the 30 Nov–1 Dec reach-stall window, so it is probably the stall, not the format.
+- Old live clips posted into free slots: NICKMERCS (7 days old) got 1 at 19.5 h, but Zerkaa garage (24 Nov live) got 56 in 2 h. No conclusion yet.
+- Titles still ship logins ("joe_bartolozzi", "vanillamace", "sweet_anita", "brookeab") despite the fan-name bullet. This is a titlestyle/render issue, not a LEARNED gap; it is noted for the owner. joe_bartolozzi did well anyway.
+- ~20 s streamer clips: there were no new 20–25 s posts, so this is still waiting.
+
+### BIGGER IDEAS (notes only)
+- The competitor step is still blind (9 runs). It needs a fixed channel list (the /shorts tabs of GTA 6 clip channels) or a Data API search. This needs an owner change to the task prompt.
+- titlestyle.py: map Twitch logins to display names (joe_bartolozzi → Joe Bartolozzi, sweet_anita → Sweet Anita, vanillamace → VanillaMace, brookeab → BrookeAB) before the title ships.
+- yt-dlp contention: about 70 concurrent yt-dlp processes make this loop's refresh slow. perf.py already collects views, so this loop could read perf.py's cache instead of re-fetching.
+
+## 2026-12-02 run 26 (21:15)
+
+### Data looked at
+- Competitors: the 4 flat searches returned 115 rows. Only the Rockstar "Out Now" promo (21.9M, 30 s) and the Netflix extended look (7.1M, 27 s) had durations of 70 s or less. All other results were long VODs or videos (TmarTn2 jet 13.4M, Kai Day 1 12.8M, Speedy Boykins "iShowSpeed Finds A HULK-LIKE MONSTER" 5.2M at 129 s). The flat search gives no Shorts, so I made no contact sheets. This is the 10th blind run in a row.
+- Our posts: there have been no new uploads since run 25 (posted.jsonl last written 17:38). I re-fetched the 5 newest: Emiru bridge 34 s **950**, Lacy wheelie 26 s **866**, **joe_bartolozzi truck 30 s 387 at ~4.1 h** (up from 250 at 2.8 h), **Zerkaa garage 58 s 136 at ~3.4 h** (up from 56), NICKMERCS 51 s 1. There is still no DE posted.jsonl. The per-URL fetch of the 5 posts took about 1 minute (42 yt-dlp processes are running, down from ~70).
+- learn.py top FAILs (owned there, not copied): other 204, title_mismatch 143, no_payoff 143, layout 75, menu_screen 57, spoiler 47, nsfw 41. The last post-mortem notes are about caption re-transcription, dense menu-edge trimming and a tighter facecam crop. post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's window, so I left it alone.
+
+### WHAT WORKS
+- A visible vehicle mishap plus the streamer's spin line, at 26–38 s, with a 'Name + verb, Then/Even After <fail>' title. joe_bartolozzi gained another 137 views in 1.3 h.
+- A single continuous escalating situation can run to about 58 s: the Zerkaa garage chase gained 80 views in 1.3 h.
+
+### APPLIED THIS HOUR (1 of 3 budget; backup backups/LEARNED-20261202-2116.md)
+1. CHANGED the evidence tag on the protected 30–45 s length bullet. This is the second contradiction in two runs (run 25: first). The tag now says 26–38 s holds the top 3, but 46–58 s is not dead when the situation keeps escalating (Zerkaa 136 in 3.4 h, Kai 237; NICKMERCS 1). The instruction text ("30–45 s; run toward 60 s only while still clearly escalating") is unchanged, because the data supports it as written. Only the old "46–58 s mean 18" evidence was stale.
+- post.json: unchanged.
+
+### WATCHING
+- Gate skips: skipped.jsonl has not been written since 17:55 (3 h 20 min), while review.jsonl is still active (21:14). The last skip was a config skip (formats.skip_talk_clips). This could be quiet streams, or the context gate not being reached. If it is still silent next run, flag it.
+- No new EN upload for about 3.5 h (the last was 17:38). This is fine for now; the slot rhythm could explain it.
+- ~20 s streamer clips: there are still no new 20–25 s posts.
+- boast→fail first contradiction (ohnePixel 0, posted during the stall): there is no new data on it.
+
+### BIGGER IDEAS (notes only)
+- The competitor step is still blind (10 runs). Same proposal: a fixed channel list of /shorts tabs, or a Data API search with videoDuration=short. This needs the owner to change the task prompt.
+- titlestyle.py should map display names (joe_bartolozzi → Joe Bartolozzi). This is still open from run 25.
+
+## 2026-12-03 run 27 (00:15)
+
+### Data looked at
+- Competitors: the 4 flat searches returned 115 rows. The only results of 90 s or less were Rockstar "Out Now" (21.9M, 30 s), the PlayStation Features Trailer (7.9M, 49 s) and Player7 "What happens when Lucia finds out about Mandy?" (1.5M, 82 s, a long video). None were streamer-clip Shorts, so I made no contact sheets. This is the 11th blind run in a row.
+- Our posts (EN; there is still no DE posted.jsonl): Emiru bridge 34 s **970**, Lacy wheelie 26 s **867**, **joe_bartolozzi truck 30 s 662 at ~7.3 h** (up from 387 at 4.1 h), Zerkaa garage 58 s **255 at ~6.6 h** (up from 136), NICKMERCS 51 s 1 (~24 h), jank white SUV 8 s 1 (~46 h). There is one new upload, Zerkaa "Blames Lucia After Getting Flattened Mid Tail" (posted ~00:03), which is under 1 h old and was not fetched. Two earlier posts are now "removed by the uploader": CaseOh "Blames The Handling While Fleeing The Cops In GTA 6 Phoenix" (pXtdqnQC2ak) and BrookeAB "Rants About Libs, Then The Pink Car Smokes" (fSncC6Rg3Dg). This is probably repost/rescue.py pulling flops; I did not investigate, because it is outside this loop's scope.
+- learn.py top FAILs (owned there): other 204, title_mismatch 143, no_payoff 143, layout 75, menu_screen 57, spoiler 47, nsfw 41. The latest POSTMORTEM-LOG entry is still #79 (29 Nov). post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's 12–30/18–40 window, so I left it alone.
+- Gate skips: skipped.jsonl was last written 2 Dec 17:55, **6 h 20 min of silence**. review.jsonl is active (sweet_anita at 00:08), so clips still reach review.
+
+### WHAT WORKS
+- Mishap + spin line at 26–38 s remains the only reliable format. joe_bartolozzi's 30 s truck crash is now our 3rd-best post (662) and still climbing roughly 70 views/h.
+- A continuously escalating chase up to ~58 s keeps growing (Zerkaa garage 255).
+
+### APPLIED THIS HOUR (1 of 3 budget; backup backups/LEARNED-20261203-0018.md)
+1. CHANGED the evidence tag on the mishap + spin / boast→fail TRY bullet: Emiru 970, Lacy 867, joe_bartolozzi 662 in ~7 h. The instruction text is unchanged.
+- post.json: unchanged.
+
+### WATCHING
+- **Gate-skip silence is now 2 runs in a row (6 h 20 min).** Under the task rule this is "the context gate skips almost nothing", not "almost everything", so it is not a failure signal by itself. But the last skip type before the silence was a config skip, and moment.py may no longer be logging skips. Flagged for the owner to check that moment.py still writes skipped.jsonl.
+- Removed posts: 2 uploads deleted by the uploader. If this is repost.py, fine. If not, the owner should know.
+- boast→fail first contradiction (ohnePixel 0, posted during the stall): there is no new data on it.
+- ~20 s streamer clips: there are still no 20–25 s posts.
+
+### BIGGER IDEAS (notes only)
+- The competitor step is still blind (11 runs). Same proposal: a fixed channel list of /shorts tabs, or a Data API search with videoDuration=short. This needs the owner to change the task prompt.
+- titlestyle.py display-name mapping (joe_bartolozzi → Joe Bartolozzi) is still open. The new Zerkaa title is fine.
+- Let this loop read perf.py's cached views instead of re-fetching per URL (38 yt-dlp processes are running).
+
+## 2026-12-10 run 28 (23:39)
+
+### Data looked at
+- Competitors: the 4 flat searches returned 115 rows with no view counts. The only results of 70 s or less were Rockstar/PlayStation trailers and a "Dogpoo" South Park promo (22 s). None were streamer-clip Shorts, so I made no contact sheets. This is the 12th blind run in a row.
+- Our posts (EN; there is still no DE posted.jsonl). This is the first run since 3 Dec. I fetched the 14 newest uploads (3–9 Dec):
+  - Winners: Emiru "Barely a Bump After Her Car Flips" 30 s **1341**, DarkViperAU "Hasn't Failed as His Car Smokes" 32 s **1339**, Kai Cenat "Says Breakfast Is On Him" 39 s **1260** (posted 9 Dec), CohhCarnage "Calls His Wipeout 'Actually Amazing'" 32 s **989**, Sweet Anita "'Ignite?' ambulance fire" 33 s 582, LilyPichu pink coupe hits a pedestrian 33 s 460, JasonTheWeen "'That Wasn't Me' Near Cops" 36 s 348.
+  - Flops: Sweet Anita heli 28 s 287 and DarkViperAU monorail 33 s 236 are middling. **Flat at 0–9:** "Emiru Couldn't Believe This" 24 s 1, "Emiru Can't Believe Jason Is on a Normal Bike" 34 s 4, "Emiru Asks How a Mission Gets Done Without Casualties" 32 s 0, "DarkViperAU Was Sure He Had a Parachute. The Ledge Disagreed" 32 s 1, BrookeAB "Racer's Ride Is Ours Now" 28 s 9.
+  - All 14 are 24–39 s, so length did not separate winners from flops. The title and the visible event did.
+- perf.py cache: snapshots.jsonl was last written 8 Dec 21:31 and has no rows for these 14 IDs, so I fetched each URL directly.
+- learn.py status: skipped, because `timeout` is missing in zsh and I did not retry it (owned there anyway). The last POSTMORTEM-LOG entry lists code fixes only (moment_min on the VOD path, #gta6 tag, sentence-boundary snapping, facecam crop). post.json {pre 70, game 45, talk 45} is post-mortem-owned and outside this loop's 12–30/18–40 window, so I left it alone.
+- Gate skips: skipped.jsonl is active (last 22:41). In its last 300 rows: talk 83, crash_fail 42, action 38, formats.skip_talk_clips 30, story 26, cutscene 14.
+
+### WHAT WORKS
+- Visible vehicle mishap + the streamer's own spin line at 30–34 s is still the format. The top 4 of this batch (989–1341) are all crash, flip or wipeout clips titled "Name Says/Calls <spin> As/After <fail>".
+- A warm, clear standalone talk line can also work (Kai breakfast 1260). This is consistent with the existing talk-only bullet.
+
+### APPLIED THIS HOUR (2 of 3 budget; backup backups/LEARNED-20261210-2339.md)
+1. WIDENED the "speechless" AVOID bullet. It now covers all reaction-only titles ("can't believe", "couldn't believe this", "asks how"), with evidence of 4 posts at 0–4 views against 989–1341 for event-naming titles.
+2. CHANGED the evidence tag on the mishap + spin TRY bullet. I added Emiru 1341, DarkViperAU 1339 and Cohh 989, and noted that "Says <spin> As/After <fail>" works as well as "Then". The instruction text is unchanged.
+- post.json: unchanged.
+
+### WATCHING
+- **No upload for about 34 h** (the last was 9 Dec 13:40). This could be the freeze (max 6/day, review gate off) or slot rules. Meanwhile, VOD story candidates keep getting skipped as `formats.skip_talk_clips`, yet Kai's talk clip was our #3. The owner may want to check why nothing has posted since 9 Dec.
+- DarkViperAU parachute (1 view) had a visible fail, but its title was a two-sentence joke with no crash word. This is the first data point that a "cute" two-sentence title hurts. Not acted on yet.
+- boast→fail (ohnePixel 0) contradiction: no new data.
+
+### BIGGER IDEAS (notes only)
+- The competitor step is still blind (12 runs). The fix is a fixed list of /shorts tabs (e.g. clip channels), or a Data API search with videoDuration=short. This needs a change to the task prompt.
+- perf.py stopped snapshotting on 8 Dec 21:31. If it is meant to run during the freeze, it is down. This loop could read its cache if it were fresh.
+- Consider lifting skip_talk_clips for standalone talk lines that score at least 6 (Kai breakfast 1260 proves the type). That is the owner's config call.
+
+## 2026-12-10 manual analysis (23:50, owner asked "learn from the new videos")
+
+### Data looked at
+- Ran `perf.py collect` and `perf.py analyze` by hand. The perf service had been failing since 8 Dec with `PermissionError` on output/youtube/accounts.json, because the background loops had lost macOS file access. perf, panel and supervisor were restarted at 23:46 and collect again. 201 YouTube posts and 76 Reels were fetched. analyze proposed 0 new lessons.
+- Since the freeze started (3 Dec evening) there have been 13 YouTube posts with a **median of 348 views**, against the 2 Jan bar of 150. Eight of the 13 reached 236 to 1341 views. The 3 Dec burst (11 posts that day) left its last 8 posts at 0 to 9 views.
+
+### Findings (all 217 settled YouTube posts)
+- **Posting density matters most.** Hit = 100+ views.
+  - 0–2 posts in the 24 h before: 70% hit, median 271 (n=10).
+  - 3–5 posts: 32% hit (n=19).
+  - 6–8 posts: 50% hit (n=20).
+  - 9 or more posts: 12% hit, median 1 (n=168).
+- **Stacking the same streamer hurts.** With 2 or more posts of the same streamer in the 6 h before, the hit rate is 8% (n=51). With 0 or 1, it is 22–24%. Example: on 5 Dec three Emiru posts went out 22 min apart and got 0, 1 and 4 views.
+- **Moment kind.** crash_fail 30% hit (n=61), story 33% (n=15), action 12% (n=24), weird_world 8% (n=12), talk 10% (n=10), roast_take 0% (n=4). Kai breakfast (1252 views) is tagged `story`, not `talk`. So the data does NOT support lifting skip_talk_clips, contrary to run 28's idea.
+- **Title names a physical event** (crash, flip, smoke, fire, wipeout, hits): 44% hit (n=32). Talk and other titles: 16% (n=185). This agrees with run 28's widened AVOID bullet.
+- **Brightness checked and rejected.** I tested whether night or dark footage explains the 5 Dec flops. Mean luma of the gameplay area shows no effect: Spearman −0.11, and every brightness quartile has a 15–25% hit rate. No rule was made.
+
+### APPLIED
+- LEARNED.md: added 1 Adjustments bullet on moment kind (crash_fail/story first, then action/weird_world/roast). Backup: backups/LEARNED-20261210-2350-manual.md.
+- Nothing applied for posting density or same-streamer stacking. These belong to the posting side (owner approvals; publish.py `--max-streak`, default 3), and changing them is the owner's call under the freeze.
+
+## 2026-12-11 run 29 (00:14)
+
+### Data looked at
+- Competitors: the 4 flat searches again returned no streamer-clip Shorts of 70 s or less. The only short results were Rockstar "Out Now" 22.4M, PlayStation features trailer 8.0M and the Dogpoo/South Park promo 1.2M, so no contact sheets. This is the 13th blind run in a row.
+- Our posts: still **no new upload since 9 Dec 13:40** (about 35 h), and there is no DE posted.jsonl. I re-fetched the 4 newest posts: Emiru car flip 30 s 1341, Kai Cenat breakfast 39 s 1260, JasonTheWeen "That Wasn't Me" 36 s 348, DarkViperAU parachute/ledge 32 s 1. All are unchanged from run 28, so there is no new signal.
+- Gate skips: 4 in the last 2 h (3 talk, 1 skip_talk_clips). The live recorder is active (darkviperau 00:11). This is not an "everything skipped for 2 h" situation.
+- post.json {pre 70, game 45, talk 45}: owned by the post-mortem and outside this loop's 12–30/18–40 window. I left it alone.
+
+### WHAT WORKS
+- No change: a visible vehicle mishap plus the streamer's spin line at 30–34 s, with titles that name the physical event (44% hit vs 16%).
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget). No new posts means no new evidence, and evolving without data would be noise. Backup made anyway: backups/LEARNED-20261211-0014.md.
+
+### WATCHING
+- The posting stall is now about 35 h. Under the freeze (max 6/day) this is likely slots or approvals, but the owner should confirm it is intended.
+- The "cute two-sentence title" (DarkViperAU 1 view) still has only one data point. I will act if a second one appears.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- The competitor step is still blind (13 runs). It needs a fixed /shorts channel list or a Data API videoDuration=short search, which means a change to the task prompt.
+- While nothing posts, this hourly loop has nothing to learn. Consider pausing it, or running it daily, until posting resumes.
+
+## 2026-12-11 run 30 (03:15)
+
+### Data looked at
+- Competitors: the 4 searches plus an extra "GTA 6 #shorts funny" search found no streamer-clip Shorts of 70 s or less. Only Rockstar "Out Now" (22.4M) and the Dogpoo/South Park promo (1.2M) came back, so no contact sheets. This is the 14th blind run.
+- Our posts: still **no new upload since 9 Dec 13:40** (about 38 h). There is no DE posted.jsonl. Views now: Emiru car flip 1341 (unchanged), Kai breakfast 1273 (+13), LilyPichu pink coupe 460, JasonTheWeen 352 (+4), DarkViperAU parachute 1 (unchanged).
+- Gate skips: 0 in the last 2 h. The last darkviperau skips were at 00:35, all of them browser/Reddit/no-gameplay segments, which were correct refusals. At 03:00 the stream is likely offline, so this is not the "gate skips everything" case.
+- post.json {pre 70, game 45, talk 45}: still owned by the post-mortem and outside this loop's window. Left alone.
+
+### WHAT WORKS
+- No change: a visible vehicle mishap plus the streamer's spin line at 30–39 s, with titles that name the physical event. LilyPichu 460 fits this pattern too: the event ("Clips a Pedestrian") is in the title.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget), because there was no new evidence. Backup made: backups/LEARNED-20261211-0315.md.
+
+### WATCHING
+- The posting stall is about 38 h. The owner should confirm it is intended under the freeze.
+- The "cute two-sentence title" (DarkViperAU 1 view) is still a single data point.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- Same as run 29: the competitor step needs a /shorts channel list or a Data API videoDuration=short search. While nothing posts, run this loop daily instead of hourly.
+
+## 2026-12-11 run 31 (12:20)
+
+### Data looked at
+- Competitors: none of the 4 searches (115 results) returned a video of 70 s or less. The shortest were CarbotAnimations "How to get GTA6" at 77 s (922k), the IGN and Rockstar DE launch trailers at 91 s (8.4M and 8.7M), and Kai Cenat Live "Road To Doomsday" at 95 s (1.9M). No contact sheets. This is the 15th blind run.
+- Our posts: still **no new upload since 9 Dec 13:40** (about 47 h). There is no DE posted.jsonl. Views now: Emiru car flip 1341 (unchanged), Kai breakfast 1279 (+6), LilyPichu pink coupe 460 (unchanged), JasonTheWeen 360 (+8). The DarkViperAU and CohhCarnage lookups returned no data this run; both were flat last run.
+- Gate skips: 0 in the last 2 h. The recorder wrote files today for darkviperau, vanillamace and typicalgamer. The last skips (vanillamace, 04:32–04:56) were correct refusals: parking, radio menu, makeup screen.
+- post.json {pre 70, game 45, talk 45}: still owned by the post-mortem and outside this loop's window. Left alone.
+- POSTMORTEM-LOG: 4 rules are only PROPOSED (cut boundaries, captions, title claims, attempt outcome), plus code fixes waiting on the owner. Not copied here.
+
+### WHAT WORKS
+- No change: a visible vehicle mishap plus the streamer's spin line at 30–39 s, with titles that name the physical event.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget), because there was no new evidence. Backup made in backups/.
+
+### WATCHING
+- The posting stall is now about 47 h. Under the freeze (max 6/day), at least a few posts would be expected, so the owner should check approvals and the publish service.
+- The "cute two-sentence title" (DarkViperAU 1 view) is still a single data point.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- The flat ytsearch has been blind for 15 runs. Swap step 1 for a fixed list of clip channels' /shorts tabs (MajesticDrama, Mosat Clips, Kai Cenat Live) or a Data API videoDuration=short search.
+- While nothing posts, run this loop daily instead of hourly.
+
+## 2026-12-11 run 32 (13:55)
+
+### Data looked at
+- Competitors: the 4 searches (115 results) found only 2 videos of 70 s or less, Rockstar "Out Now" 30 s (22.5M) and the Dogpoo/South Park promo 22 s (1.16M). Neither is a streamer clip, so no contact sheets. Next shortest: CarbotAnimations 77 s (922k) and Player7 "Lucia finds out about Mandy" 82 s (1.65M). This is the 16th blind run. Note: the first attempt failed because macOS has no `timeout` command. I reran it without one.
+- Our posts: still **no new upload since 9 Dec 13:39** (about 49 h). There is no DE posted.jsonl. Views: Emiru car flip 30 s 1341 (unchanged), Kai breakfast 39 s 1279 (unchanged), CohhCarnage wipeout 32 s 989, LilyPichu pink coupe 33 s 460, JasonTheWeen 36 s 368 (+8), DarkViperAU parachute 32 s 1.
+- Top FAIL reasons (learn.py): vague claimed-reaction titles 221, caption/clock mismatch 154, no_payoff 147, layout/menu 134. No change in the order.
+- Gate skips: 0 in the last 2 h. The last skips (vanillamace, 04:32–04:56) were correct refusals.
+- post.json {pre 70, game 45, talk 45}: still owned by the post-mortem. Left alone.
+
+### WHAT WORKS
+- No change: a visible vehicle mishap plus the streamer's spin line at 30–39 s, with a title that names the physical event.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget), because there was no new evidence. Backup made: backups/LEARNED-20261211-1355.md.
+
+### WATCHING
+- Posting has stalled for about 49 h. Even under the freeze (max 6/day) about 12 posts would be expected by now. The owner should check approvals and the publish service.
+- The "cute two-sentence title" (DarkViperAU 1 view) is still a single data point.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- Same as run 31. Replace the flat ytsearch with the /shorts tabs of known clip channels, or a Data API videoDuration=short search. Run this loop daily while nothing posts.
+
+## 2026-12-11 run 33 (15:30)
+
+### Data looked at
+- Competitors: none of the 4 searches (115 results) returned a video of 70 s or less. Shortest: CarbotAnimations "How to get GTA6" 77 s, Player7 "What happens when Lucia finds out about Mandy?" 82 s (1.65M), launch trailers 91 s. No contact sheets. This is the 17th blind run.
+- Our posts: still **no new upload since 9 Dec 13:40** (about 50 h; posted.jsonl last written 9 Dec 13:40). No DE posted.jsonl. Views: Emiru car flip 30 s 1341 (unchanged), DarkViperAU car smokes 32 s 1339, Kai breakfast 39 s 1289 (+10), CohhCarnage wipeout 32 s 989 (15 likes, best like rate), LilyPichu pink coupe 33 s 460, JasonTheWeen 36 s 375 (+7), DarkViperAU parachute 32 s 1.
+- Top FAIL reasons (learn.py): vague claimed-reaction titles 221, caption/clock mismatch 154, no_payoff 147, layout 76 + menu_screen 58. Order unchanged.
+- Gate skips: 0 in the last 2 h; last skips vanillamace 04:32–04:56 (correct refusals).
+- post.json {pre 70, game 45, talk 45}: still owned by the post-mortem. Left alone.
+
+### WHAT WORKS
+- No change: visible vehicle mishap + the streamer's spin line at 30–39 s, title names the physical event. All six 375+ posts fit it.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new evidence. Backup made: backups/LEARNED-20261211-1532.md.
+
+### WATCHING
+- Posting stall about 50 h. Under the freeze (max 6/day) ~12 posts would be expected; owner should check approvals / the publish service.
+- "Cute two-sentence title" (DarkViperAU parachute, 1 view) still a single data point.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- Same as runs 31–32: replace the flat ytsearch with clip channels' /shorts tabs or a Data API videoDuration=short search; run this loop daily while nothing posts.
+
+## 2026-12-11 run 34 (18:15)
+
+### Data looked at
+- Competitors: the 4 searches found only 1 video of 70 s or less, the Dogpoo/South Park promo (22 s, 1.16M). It is not a streamer clip, so there are no contact sheets. This is the 18th blind run.
+- Our posts: still **no new upload since 9 Dec 13:40** (about 52.5 h). There is no DE posted.jsonl. Views: Emiru car flip 30 s 1341 (unchanged), DarkViperAU car smokes 32 s 1339, Kai breakfast 39 s 1297 (+8), CohhCarnage wipeout 32 s 989 (15 likes), LilyPichu pink coupe 33 s 460, JasonTheWeen 36 s 375, DarkViperAU parachute 32 s 1.
+- Top FAIL reasons (learn.py): same order as before. Vague claimed-reaction titles 221, caption/clock mismatch 154, no_payoff 147, layout 76 + menu_screen 58.
+- Gate skips: 4 in the last 2 h (emiru VOD story, cohhcarnage live 16:40 and 17:05). So the live and VOD pipelines are producing and the gate is working, but nothing reaches posted.jsonl.
+- post.json {pre 70, game 45, talk 45}: still owned by the post-mortem and outside this loop's 12–30/18–40 range. Left alone.
+
+### WHAT WORKS
+- No change: a visible vehicle mishap plus the streamer's spin line at 30–39 s, with a title that names the physical event.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget), because there was no new evidence. LEARNED.md backed up to backups/.
+
+### WATCHING
+- Posting has stalled for about 52.5 h while the gate is still processing moments. The owner should check approvals and the publish service.
+- The "cute two-sentence title" (DarkViperAU parachute, 1 view) is still a single data point.
+- boast→fail contradiction (ohnePixel 0): no new data.
+
+### BIGGER IDEAS (notes only)
+- Same as runs 31–33. Replace the flat ytsearch with clip channels' /shorts tabs or a Data API videoDuration=short search, and run this loop daily while nothing posts.
+
+## 2026-12-11 (hourly run, light)
+**Data looked at:** Competitor flat search returned no usable Shorts in the 48 h window (top hit was a 1.16M-view 22 s non-clip "Dogpoo" gameplay upload, not comparable). Our posted.jsonl: last post still 9 Dec 13:39 CET, so posting has been stalled about 2 days. View checks on the last 8 posts: Sweet Anita flight 288, Sweet Anita ambulance fire 586, DarkViperAU car smokes 1339, CohhCarnage wipeout 989 (15 likes), LilyPichu pink coupe 460, Emiru "Couldn't Believe This" 1, Emiru normal bike 4, Emiru mission casualties 0. Gate skips continue (cohhcarnage live, cohhcarnage and vanillamace VOD stories on 11 Dec), so the pipeline is processing but nothing publishes.
+
+### WHAT WORKS
+- Unchanged: 28–34 s clips with a named physical event in the title (car smokes, wipeout, ambulance fire) get 500–1300. Vague "Couldn't Believe This" titles get 0–4. This is a second confirmation of the existing AVOID bullet.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new evidence. LEARNED.md backed up to backups/. post.json {70/45/45} is owned by the post-mortem and is outside this loop's range, so it was left alone.
+
+### WATCHING
+- Posting stalled about 2 days while the gate keeps skipping. The owner should check approvals and the publish service (the process count shows live/publish still running).
+- A full per-post view sweep timed out (yt-dlp is slow today), so only 8 posts were checked.
+
+### BIGGER IDEAS
+- Replace the flat ytsearch with the clip channels' /shorts tabs or a Data API videoDuration=short search. While nothing posts, run this loop daily instead of hourly.
+
+## 2026-12-12 00:15 (hourly run, light)
+**Data looked at:** Competitor flat searches (4 queries) returned no Shorts of 70 s or less with view counts, so there were no contact sheets. Per-video `yt-dlp -j` calls for our newest posts returned no JSON (empty output, probably throttling or a network block), so no fresh view counts this hour; the last known numbers stand (Emiru car flip 1341, DarkViperAU car smokes 1339, Kai breakfast ~1297). Our posted.jsonl: last upload still 9 Dec 13:39 CET, now about 58 h ago. Top FAIL reasons (learn.py) unchanged: vague "Couldn't Believe This" titles 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips: 8 recent (cohhcarnage live and VOD, vanillamace, emiru VOD).
+
+### WHAT WORKS
+- Unchanged: a visible vehicle mishap plus the streamer's spin line at 28–39 s, with a title that names the physical event.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget), because there was no new evidence. LEARNED.md backed up to backups/. post.json {70/45/45} is owned by the post-mortem and outside this loop's range, so it was left alone.
+
+### WATCHING
+- Posting has stalled about 58 h while the gate keeps skipping. The owner should check approvals and the publish service.
+- yt-dlp metadata fetches failed this hour. If that repeats, the view data is stale.
+
+### BIGGER IDEAS
+- Replace the flat ytsearch with the clip channels' /shorts tabs or a Data API videoDuration=short search. Run this loop daily while nothing posts.
+
+## 2026-12-12 03:16 (hourly run, light)
+**Data looked at:** Competitor searches again gave only a 1.16M-view 22 s non-clip "Dogpoo" gameplay upload and a 0-view 15 s UFO trophy short, so no usable comparison and no contact sheets. Our 13 posts from the last 8 days (yt-dlp worked this time): Emiru car flip 1341, DarkViperAU car smokes 1339, Kai breakfast run 1314, CohhCarnage wipeout 989 (15 likes), Sweet Anita ambulance fire 587, LilyPichu pink coupe 460, JasonTheWeen "That Wasn't Me" 375, Sweet Anita flight 290, DarkViperAU monorail 236, and the vague-title posts ("Couldn't Believe This", "Normal Bike", "Mission Without Casualties") 0-4. Last upload is still 9 Dec, about 3 days ago. Top FAIL reasons (learn.py): vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. The gate is still skipping cohhcarnage, emiru and vanillamace moments.
+
+### WHAT WORKS
+- Unchanged: 28-34 s clips with a named physical event in the title (car flip, smoking car, breakfast run) get about 1.3k views; vague titles get 0-4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new evidence. LEARNED.md backed up. post.json {70/45/45} is owned by the post-mortem, so it was left alone.
+
+### WATCHING
+- Posting has stalled for about 3 days while the gate keeps skipping. The owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- Replace the flat ytsearch with the clip channels' /shorts tabs or a Data API videoDuration=short search.
+
+## 2026-12-12 06:14 (hourly run, light)
+**Data looked at:** The 4 competitor flat searches (115 rows) again returned only long-form videos, none ≤70 s (for example CaseOh "GTA 6 FULL GAME" 8.8M, "CaseOh's Funniest GTA 6 Moments" 275k at 38 min), so there are no contact sheets. `yt-dlp -j` on our 6 newest posts returned empty output (throttled or blocked, as at 00:15), so there are no fresh view counts. The last known numbers stand: Emiru car flip 1341, DarkViperAU car smokes 1339, Kai breakfast 1314, CohhCarnage wipeout 989. posted.jsonl: the last upload is still JasonTheWeen "That Wasn't Me" from 9 Dec, now about 3.5 days ago. Top FAIL reasons (learn.py) are unchanged: vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips today: darkviperau live ×3 and vanillamace live + VOD, all around 05:00–06:00.
+
+### WHAT WORKS
+- Unchanged: 28–34 s clips with a visible vehicle mishap, a named physical event in the title and the streamer's line on it (~1.3k views). Vague titles get 0–4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): there is no new evidence. LEARNED.md is backed up to backups/LEARNED-20261212-0614.md. post.json {70/45/45} is owned by the post-mortem and is outside this loop's range, so it was left alone.
+
+### WATCHING
+- Posting has stalled for about 3.5 days while the gate keeps skipping. Under the freeze (only live + CR desk, max 6/day), the owner should check approvals and the publish service.
+- yt-dlp metadata fetches failed in 2 of the last 3 runs, so the view data is getting stale.
+
+### BIGGER IDEAS
+- Same as before: replace the flat ytsearch with the clip channels' /shorts tabs or a Data API videoDuration=short search, and run this loop daily while nothing posts.
+
+## 2026-12-12 09:18 (hourly run, light)
+**Data looked at:** The 4 flat ytsearch queries (115 rows) again returned no Shorts of 70 s or less. Re-running them with YouTube's "short" filter found three Shorts: "LUCIA CALLS OUT JASON | GTAVI" (989k, 68 s, a hand-animated parody, 1 Dec), "Lucia calling out Jason's autism" (760k, 62 s, 23 Nov) and "Jason Asks Lucia To Insult Him In Spanish" (361k, 43 s, 25 Nov). All three are character-dialogue cutscene or parody content, not streamer clips. The video downloads failed (yt-dlp format fetch), so there are no contact sheets. yt-dlp worked for our 8 newest posts: Emiru car flip 1341, DarkViperAU car smokes 1339, Kai breakfast run 1322 (39 s), CohhCarnage wipeout 989, LilyPichu pink coupe 460, JasonTheWeen "That Wasn't Me" 375, DarkViperAU parachute/ledge 1, and Emiru "Couldn't Believe This" 1. The last upload is still JasonTheWeen on 9 Dec, now about 68 h ago. Top FAIL reasons (learn.py) are unchanged: vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips: darkviperau live ×4 (05:34–07:30, one a dark cutscene) and a vanillamace VOD.
+
+### WHAT WORKS
+- Unchanged: 30–39 s clips with a visible vehicle mishap, a title that names the physical event and the streamer's line on it get about 1.3k views. Vague titles get 0–4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): there is no new evidence. LEARNED.md is backed up to backups/LEARNED-20261212-0918.md. post.json {70/45/45} is owned by the post-mortem and is outside this loop's range, so it was left alone.
+
+### WATCHING
+- DarkViperAU "Was Sure He Had a Parachute. The Ledge Disagreed" got 1 view even though it names an event. The joke two-sentence shape may read as vague, or the post may not have been surfaced at all. This is one data point, so it is not yet a contradiction of the "named physical event" rule.
+- Posting has stalled for about 68 h under the freeze. The owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- Use the short-filtered search URL (`results?search_query=...&sp=EgIYAQ%253D%253D`) for the competitor step instead of flat ytsearch. It returns real Shorts.
+- The biggest GTA 6 Shorts this fortnight are Lucia/Jason banter (360k–990k). Cutscenes stay BLOCKED per the owner, so this is a note only: a streamer *reacting* to a Lucia/Jason line could be a search-desk angle if the owner ever reopens cutscene reactions.
+
+## 2026-12-12 12:17 (hourly run, light)
+**Data looked at:** The 4 flat ytsearch queries (115 rows) again returned no Shorts of 70 s or less. The short-filtered search (`sp=EgIYAQ%253D%253D`, 45 rows) found mostly trailers and long clips. The real Shorts were "5 Times That LUCIA Doing JASON'S Voice in GTA 6" (771k, 68 s), "Lucia calling out Jason's autism" (761k, 63 s) and "What happens when Lucia finds out about Mandy?" (1.66M, 82 s, slightly over the limit). There is one contact sheet (the 68 s video). It is a 16:9 compilation of in-game Lucia/Jason dialogue with only the game's own subtitles: no added captions, effects, facecam or flash. The hook is the beach banter. These are cutscene/dialogue clips, which stay BLOCKED for us. Downloads now work with `--js-runtimes node:$(which node)` (yt-dlp found no JS runtime without it). Our posts (yt-dlp -j worked): Kai breakfast run 1324 (10 likes, 39 s), Emiru car flip 1341 (30 s), JasonTheWeen "That Wasn't Me" 375 (36 s), DarkViperAU parachute/ledge 1 (32 s). The last upload is still 9 Dec, about 3 days ago. Top FAIL reasons (learn.py) are unchanged: vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips: 0 in the last 2 h; the last ones were the darkviperau live clips (05:34–07:30) and a vanillamace VOD.
+
+### WHAT WORKS
+- Unchanged: 30–39 s clips with a visible vehicle mishap or errand, a title that names the event and the streamer's line on it get about 1.3k views. Vague titles get 0–4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): there is no new evidence. View counts are the same as at 09:18. LEARNED.md is backed up to backups/LEARNED-20261212-1217.md. post.json {70/45/45} is owned by the post-mortem and is outside this loop's range (game 12–30, talk 18–40), so it was left alone.
+
+### WATCHING
+- The DarkViperAU parachute/ledge post is still at 1 view. It is the same post as at 09:18, so it is not a second contradiction of the "named physical event" rule. It is likely not being surfaced at all.
+- Posting has stalled for about 3 days under the freeze, and the gate has skipped nothing in the last 2 h, so the live input is quiet. The owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- Give the competitor step `--js-runtimes node` so contact sheets work, or install deno.
+- Every top GTA 6 Short this fortnight is landscape character dialogue with game subtitles, not a streamer clip. This is a note only (cutscenes are BLOCKED by the owner).
+
+## 2026-12-12 15:18 (hourly run, light)
+**Data looked at:** The 4 flat ytsearch queries (115 rows) again returned only one Short of 70 s or less, a 22 s "Dogpoo" South Park x GTA 6 parody (1.17M). The short-filtered search (`sp=EgIYAQ%253D%253D`, 3 queries) found "Yes Rockstar Actually Thought of This" (Brother Foller, 1.30M, 14.1k likes, 46 s, 21 Nov), "5 Times That LUCIA Doing JASON'S Voice" (772k, 68 s, cutscene compilation, BLOCKED for us) and "Kai Cenat was forced to restart his $1M GTA 6 challenge against iShowSpeed after getting too greedy" (Kai Mafia Updates, 19.8k, 65 s). There is one contact sheet, for the Brother Foller video. It is a 16:9 free-roam gameplay mechanic test, not a cutscene: about 1 s of black with a white text card ("what happens if Jason calls Lucia standing in front of her"), then a static third-person shot of both characters and the phone ringing. The payoff is the in-world reaction. There is no facecam, VFX or flash, only game subtitles. Downloads worked with `--js-runtimes node`; the temp files were deleted. Our posts (yt-dlp -j): Kai breakfast run 1328 (10 likes, 1 comment), Emiru car flip 1341 (7 likes), JasonTheWeen "That Wasn't Me" 375. These are flat compared with 12:17. The last upload is still 9 Dec. Top FAIL reasons (learn.py) are unchanged: vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips: the newest is a joe_bartolozzi VOD story (pause/map menu talk); before that, the darkviperau live clips from 05:34–07:30.
+
+### WHAT WORKS
+- Unchanged: 30–39 s clips with a visible vehicle mishap or errand, a title that names the event and the streamer's line on it get about 1.3k views. Vague titles get 0–4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): our own numbers have not moved and no new posts went out. LEARNED.md is backed up to backups/LEARNED-20261212-1518.md. post.json {70/45/45} is owned by the post-mortem and is outside this loop's range, so it was left alone.
+
+### WATCHING
+- First soft contradiction of the "first frame must show gameplay" Adjustment: the 1.3M Brother Foller Short opens on about 1 s of black with a question text card. It is one competitor and a different format (gameplay experiment, no streamer), so no action. Act only if our own clips or a second competitor show the same thing.
+- Posting has stalled for about 3.5 days under the freeze. The owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- "What happens if…" free-roam mechanic tests (not cutscenes) are a 1M+ GTA 6 Short format. A streamer doing such an experiment on stream, with the title phrased as the question and the outcome shown, could be a search-desk or jank-lane angle. This is a note only, for the owner.
+- Kai Mafia Updates titles a streamer *storyline* across streams ("forced to restart his $1M challenge against iShowSpeed"). A running-challenge arc could suit the VOD story pass.
+
+## 2026-12-12 18:15 (hourly run, light)
+**Data looked at:** Flat ytsearch again returned no Shorts of 70 s or less; the short-filtered search (`sp=EgIYAQ%253D%253D`) returned the same set as at 15:18: Brother Foller "Yes Rockstar Actually Thought of This" (1.30M, 47 s), "5 Times That LUCIA Doing JASON'S Voice" (774k, 68 s, cutscene, BLOCKED), "Lucia calling out Jason's autism" (763k, 63 s, cutscene), Kai Mafia Updates restart-challenge (19.9k, 65 s), Caseoh vibing to the GTA 6 radio (912, 35 s). No new top-3, so no contact sheets (already studied at 15:18). Our posts (yt-dlp -j): Kai breakfast run 1328, Emiru car flip 1341, DarkViperAU smoking car 1339, JasonTheWeen "That Wasn't Me" 375; unchanged since 15:18. The last upload is still 9 Dec 13:39 (about 3.2 days). Top FAIL reasons (learn.py) are unchanged: vague title 221, caption/clock mismatch 154, no_payoff 147, layout 76, menu_screen 58. Gate skips: 3 VOD stories at 16:00–16:13 (kaicenat zombie timer run, lacy, caseoh vault heist); the gate is running and refusing.
+
+### WHAT WORKS
+- Unchanged: 30–39 s clips with a visible vehicle mishap or errand, a title that names the event and the streamer's line on it get about 1.3k views. Vague titles get 0–4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new data. LEARNED.md backed up to backups/LEARNED-20261212-*.md. post.json {70/45/45} left alone (post-mortem owned, outside this loop's range).
+
+### WATCHING
+- The "first frame must show gameplay" Adjustment still has only one soft contradiction (Brother Foller black frame + text card, 15:18); no second source today.
+- Posting stalled about 3.2 days under the freeze; the owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- The flat-search step of this task returns nothing; use the short-filtered URL plus `--js-runtimes node:<path>`.

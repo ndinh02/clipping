@@ -150,10 +150,6 @@ def test_grounding():
     check("mismatch: title/caption based on footage that was trimmed out", any(f == "title" for f, _ in kinds)
           and any(c.startswith("helicopter") for _, c in kinds), str(kinds))
 
-    r = grounding.check({"title": "Kai Cenat crashes after 3 cops chase him 😭"}, CUT, "kaicenat", "Grand Theft Auto VI",
-                        SCAN, translations={"de": {"title": "Kai Cenat crasht nach 5 Polizisten 😭"}})
-    check("mismatch: translated title with different facts (numbers)", bool(violations(r, "translation_mismatch")))
-
     fb = {f: grounding.fallback(f, "kaicenat", "Grand Theft Auto VI", CUT, "best driver") for f in grounding.FIELDS}
     r = grounding.check(fb, CUT, "kaicenat", "Grand Theft Auto VI", SCAN)
     check("simple fallback text is itself grounded", r["ok"], f"{fb['title']!r} {r['violations']}")
@@ -354,8 +350,58 @@ def test_borrowed():
         cleanup.files = real
 
 
+def test_small_search():
+    """2 Dec: small-streamer search hunt (lanes/small-streamers/smallsearch.py) + the routing it relies on."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lanes", "small-streamers"))
+    import smallsearch as ss
+    import platformfit
+    ts = ss.targets()
+    ids = [t["id"] for t in ts]
+    check("small search: desk targets first, in rank order", ids[:3] == ["breakfast-run", "crash-physics", "glitch"], str(ids[:4]))
+    check("small search: new 2 Dec phrases are targets", {"cop-ai", "npc-ai", "heist"} <= set(ids), str(ids))
+    check("small search: game-only leads drop 'Reaction'", not any(t["lead"].lower().endswith("reaction") for t in ts),
+          str([t["lead"] for t in ts if "eaction" in t["lead"]]))
+    check("small search: endings never a target", not any(t["term"] in ("No Surrender", "Bonnie and Clyde", "Swim For It")
+                                                          for t in ts))
+    check("small search: 5-point missions stay out (0-9 views)", "dubious-provenance" not in ids, str(ids))
+    v = {"id": "1", "streamer": "x", "end": 7200, "clips": [
+        {"id": "a", "vod_offset": 1300, "duration": 30, "view_count": 12, "title": "lmao"}]}
+    real = ss._spans
+    try:
+        ss._spans = lambda vid: [
+            {"vod_id": "1", "mission": "Breakfast Run", "start": 1200, "end": 1500, "end_kind": "passed"},
+            {"vod_id": "1", "mission": "Hidden Charges", "start": 3000, "end": 3600, "end_kind": "passed"},
+            {"vod_id": "1", "mission": "Heist Planning", "start": 5000, "end": 5300, "end_kind": "unread"},
+            {"vod_id": "1", "mission": "Gone Fishing", "start": 100, "end": 400, "end_kind": "passed"}]
+        ev = {e["search_target"]["term"]: e for e in ss.mission_moments(v, ts)}
+        check("small search: viewer clip inside a searched mission is the moment", ev.get("Breakfast Run", {}).get("t") == 1327,
+              str(ev.get("Breakfast Run")))
+        check("small search: no clip -> seconds before MISSION PASSED", ev.get("Hidden Charges", {}).get("t") == 3600 - ss.PASSED_LEAD,
+              str(ev.get("Hidden Charges")))
+        check("small search: unread end + no clip -> no guess", "Heist Planning" not in ev, str(list(ev)))
+        check("small search: unsearched mission ignored", "Gone Fishing" not in ev, str(list(ev)))
+        e = ev.get("Breakfast Run", {})
+        check("small search: event carries the target, floor-proof ratio", e.get("search_target", {}).get("lead") ==
+              "GTA 6 Breakfast Run" and e.get("ratio") == 6.0 and e.get("bucket") == "search", str(e))
+    finally:
+        ss._spans = real
+    v2 = {"id": "2", "streamer": "x", "end": 7200, "clips": [
+        {"id": "c1", "vod_offset": 100, "duration": 30, "view_count": 50, "title": "cops chase me down"},
+        {"id": "c2", "vod_offset": 900, "duration": 30, "view_count": 9, "title": "HUGE car crash lmao"},
+        {"id": "c3", "vod_offset": 1500, "duration": 30, "view_count": 9, "title": "they crashed out"},
+        {"id": "c4", "vod_offset": 2500, "duration": 30, "view_count": 9, "title": "gta 6 heist leak"}]}
+    got = {e["clip_id"]: e["search_target"]["id"] for e in ss.topic_moments(v2, ts, use_llm=False)}
+    check("small search: viewer titles -> topics (regex)", got.get("c1") == "cop-ai" and got.get("c2") == "crash-physics",
+          str(got))
+    check("small search: 'crashed out' / leaks never match", "c3" not in got and "c4" not in got, str(got))
+    check("platformfit: small formats are known (search clips not normalized to feed_short)",
+          platformfit.norm("small_search") == "small_search" and platformfit.norm("small_gameplay") == "small_gameplay")
+    check("platformfit: small_search stays on YouTube", "small_search" not in platformfit.DEFAULTS["instagram"]["allowed_formats"]
+          and "small_search" not in platformfit.DEFAULTS["tiktok"]["allowed_formats"])
+
+
 if __name__ == "__main__":
-    for t in (test_boundary, test_grounding, test_policy, test_learning, test_borrowed):
+    for t in (test_boundary, test_grounding, test_policy, test_learning, test_borrowed, test_small_search):
         print(f"\n== {t.__name__}")
         t()
     print("\nALL PASS" if not FAILS else f"\n{len(FAILS)} FAILED: {FAILS}")

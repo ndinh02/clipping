@@ -9,7 +9,6 @@ Deterministic (no model call), so it is cheap, testable and runs after the LLM w
                        (dies, arrested, crashes, wins, stole...) with no transcript/frame evidence in the cut
   quote_not_in_cut     quoted words that are not (near-)verbatim in the cut's transcript
   trimmed_footage      a claim word that only exists in the part of the source window that was cut away
-  translation_mismatch translated text with different names / numbers than the English text
 A field with a violation is replaced by a simple, accurate fallback (titler.write). The claim->evidence map goes
 into the clip's decision record.
 
@@ -189,10 +188,9 @@ def claim_tokens(text, streamer, category):
     return [w for w in norm(body) if w not in skip and len(w) > 2 and not w.isdigit()]
 
 
-def check(fields, cut_words, streamer="", category="", scan="", trimmed_words=None, translations=None):
+def check(fields, cut_words, streamer="", category="", scan="", trimmed_words=None):
     """fields: {title, banner, caption, pin}. cut_words: transcript of the FINAL cut (cut clock).
-    scan: titler scan text of the final cut's frames. trimmed_words: source-window words that were cut away.
-    translations: {lang: {title, caption, ...}}. -> report dict (never raises)."""
+    scan: titler scan text of the final cut's frames. trimmed_words: source-window words that were cut away. -> report dict (never raises)."""
     ev = Evidence(cut_words, scan, trimmed_words)
     mine, others = _names(streamer)
     cat_key = ""
@@ -263,19 +261,6 @@ def check(fields, cut_words, streamer="", category="", scan="", trimmed_words=No
                              "detail": f"outcome '{tok}' has no transcript or frame evidence in the final cut"})
             elif outcome:  # no frame scan of the cut: a visual event can't be checked here (reviewers see frames)
                 c["kind"] = "unverified_visual"
-    # translations: same names and numbers as the English text
-    for lang, tf in (translations or {}).items():
-        for f in ("title", "caption"):
-            en, xx = str((fields or {}).get(f) or ""), str((tf or {}).get(f) or "")
-            if not en or not xx:
-                continue
-            nums_en, nums_xx = set(re.findall(r"\d+", en)), set(re.findall(r"\d+", xx))
-            names_en = {n for n in re.findall(r"\b[A-Z][a-zA-Z0-9]{2,}\b", en) if n.lower() not in STOP}
-            missing = [n for n in names_en if n.lower() not in xx.lower()
-                       and n.lower() not in {"he", "his", "bro", "this", "that", "when", "the"}]
-            if nums_en != nums_xx or (missing and len(missing) >= max(1, len(names_en) // 2 + 1)):
-                viol.append({"field": f"{lang}.{f}", "kind": "translation_mismatch", "claim": xx[:80],
-                             "detail": f"numbers {sorted(nums_en)} vs {sorted(nums_xx)}; names missing {missing[:3]}"})
     words = [c for c in claims if c["kind"] != "quote"]
     cov = (sum(c["ok"] for c in words) / len(words)) if words else 1.0
     bad_fields = sorted({v["field"] for v in viol})
@@ -308,7 +293,13 @@ def fallback(field, streamer="", category="", cut_words=None, main_event=""):
             return q
         return titler.fallback_title(name, big, category) if titler else f"{name} live 😭"
     if field == "banner":
-        return "his reaction 😭"
+        try:
+            import clipcfg
+            she = {s.lower() for s in (clipcfg.get("streamer_pronouns") or {}).get("she") or []}
+            pron = "her" if (streamer or "").lower().lstrip("@") in she else "his"
+        except Exception:
+            pron = "their"
+        return f"{pron} reaction 😭"
     if field == "caption":
         return (f"{name} live in {lb} 😭 what would you do?" if lb else f"{name} live 😭 what would you do?")
     if field == "pin":
@@ -320,7 +311,7 @@ def main():
     f = sys.argv[1]
     base = os.path.splitext(f)[0]
     txt = open(base + ".txt", encoding="utf-8").read()
-    fields = {k: (re.search(rf"^{k.upper()}:\s*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
+    fields = {k: (re.search(rf"^{k.upper()}:[ \t]*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
     streamer = (re.search(r"^🎥 @(.+)$", txt, re.M) or [None, ""])[1].strip()
     rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
     scan = ((rj.get("meta") or {}).get("titler") or {}).get("scan", "")

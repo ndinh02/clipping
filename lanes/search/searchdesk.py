@@ -103,7 +103,12 @@ def streamer_order():
     """Streamers with a YouTube rights record, best first (farm weights), plus the rest of the cached ones."""
     w = _load(FARM, {}).get("weights", {})
     names = {v["streamer"] for v in missionscan.all_vods()}
-    ok = [s for s in names if produce.rights_ok(s)[0]]
+    # 2 Dec: small-streamer records (lane small-streamers) allow game-only clips with the streamer tagged, never the
+    # facecam render the desk makes: lanes/small-streamers/smallsearch.py hunts the same targets for them
+    recs = _load(os.path.join(ROOT, "config", "rights.json"), {}).get("records", [])
+    small = {r.get("streamer", "").lower() for r in recs if r.get("lane") == "small-streamers"} - \
+            {r.get("streamer", "").lower() for r in recs if r.get("lane") != "small-streamers"}
+    ok = [s for s in names if s not in small and produce.rights_ok(s)[0]]
     return sorted(ok, key=lambda s: (-float(w.get(s, 1.0)), s))
 
 
@@ -128,13 +133,21 @@ def candidates(t, idx=None, made=None):
     viewer = [m for m in idx["moments"] if m.get("kind", "viewer") == "viewer" and not m.get("nsfw")
               and (not gid or m.get("game_id") == gid)]
     if t["kind"] == "mission":
-        spans = [s for s in _load(missionscan.OUT, {}).get("spans", []) if s["mission"] == t["term"]]
+        rows = _load(missionscan.OUT, {}).get("spans", [])
+        spans = [s for s in rows if s["mission"] == t["term"]]
         for s in spans:
-            inside = [m for m in viewer if m["vod"] == str(s["vod_id"]) and s["start"] - 30 <= m["t"] <= s["end"] + 60
+            end = s["end"]
+            if s.get("end_kind") == "unread":
+                # 1 Dec: Kai's and CaseOh's Breakfast Run stopped at the first unread chunk (~3 min), hiding every
+                # viewer clip of the mission. Here only, assume it runs like an open card (OPEN_MAX), up to the next
+                # card read in that VOD. The titler still leads with the phrase only when frames/card ground it.
+                nxt = [r["start"] for r in rows if r["vod_id"] == s["vod_id"] and r["start"] > s["start"]]
+                end = min([s["start"] + missionscan.OPEN_MAX] + nxt)
+            inside = [m for m in viewer if m["vod"] == str(s["vod_id"]) and s["start"] - 30 <= m["t"] <= end + 60
                       and fresh(m["vod"], m["t"])]
             for m in sorted(inside, key=lambda m: -m["views"])[:3]:
                 out.append({"vod": m["vod"], "t": m["t"], "streamer": m["streamer"], "views": m["views"],
-                            "title": m.get("title", ""), "why": f"inside {t['term']} ({s['start'] // 60}-{s['end'] // 60} min)"})
+                            "title": m.get("title", ""), "why": f"inside {t['term']} ({s['start'] // 60}-{end // 60} min)"})
     elif t["kind"] == "topic":
         rx, ex = re.compile(t["match"], re.I), re.compile(t["exclude"], re.I) if t.get("exclude") else None
         for m in viewer:
@@ -162,6 +175,30 @@ def plan(st=None, verbose=False):
     active = sum(1 for j in live if j.get("status") in ("queued", "running"))
     room = min(int(c.get("renders_per_day", 5)) - len(jobs_today), ACTIVE - active)
     busy_today = {j["streamer"] for j in jobs_today}
+    # 1 Dec: the same ohnepixel / cohhcarnage moments were re-queued 3-4 times after failing; a moment that failed or
+    # was skipped once is spent, the desk moves on to the next one.
+    spent = [(str(j["vod"]), float(j["t"])) for j in st["jobs"] if j.get("status") in DEAD]
+    # Dead/expired Twitch VODs: after a 'does not exist'/404 error (or 2+ download failures on the same VOD),
+    # skip the entire VOD instead of burning more jobs on its remaining moments.
+    dl_fails = {}
+    dead_vods = set()
+    for j in st["jobs"]:
+        if j.get("status") not in DEAD:
+            continue
+        vid_s = str(j.get("vod") or "")
+        err_s = str(j.get("error") or j.get("why") or "").lower()
+        if any(k in err_s for k in ("does not exist", "404", "unavailable", "no longer available")):
+            dead_vods.add(vid_s)
+        elif "download" in err_s or j.get("status") == "failed":
+            dl_fails[vid_s] = dl_fails.get(vid_s, 0) + 1
+            if dl_fails[vid_s] >= 2:
+                dead_vods.add(vid_s)
+
+    def tried(x):
+        if str(x["vod"]) in dead_vods:
+            return True
+        return any(v == str(x["vod"]) and abs(t - float(x["t"])) < 120 for v, t in spent)
+
     rights = set(streamer_order())
     idx, made = produce.index(), produce.made_offsets()
     picks, notes = [], {}
@@ -170,8 +207,9 @@ def plan(st=None, verbose=False):
         used = {j["streamer"] for j in mine} | posted_streamers(t["term"])
         n_today = sum(1 for j in mine if j.get("day") == day)
         cands = candidates(t, idx, made)
-        ok = [x for x in cands if x["streamer"] in rights and x["streamer"] not in used and x["streamer"] not in busy_today]
-        why = f"{len(cands)} moments, {len(ok)} usable (rights, new streamer)"
+        ok = [x for x in cands if x["streamer"] in rights and x["streamer"] not in used and x["streamer"] not in busy_today
+              and not tried(x)]
+        why = f"{len(cands)} moments, {len(ok)} usable (rights, new streamer, not tried)"
         if t.get("max_total") and len(mine) >= t["max_total"]:
             notes[t["id"]] = f"max_total {t['max_total']} reached: judge these first ({why})"
             continue

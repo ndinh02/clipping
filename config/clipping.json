@@ -1,10 +1,18 @@
 {
   "_doc": "Tunable without code changes. Read by pipeline/clipcfg.py (re-read when this file changes). Missing keys fall back to the defaults in clipcfg.py.",
+  "render": {
+    "_doc": "12 Dec (owner): 'letterbox' = crisp uncropped 16:9 horizontal stream raised to y=580..1188 (1080x608) with pure black bars above & below + 4px progress bar at y=1188..1192, hook text in top black bar (y~380-545), captions in bottom black bar (y=1315). Set 'stack' to restore the old 50/50 split.",
+    "layout": "letterbox"
+  },
+  "perf": {
+    "_doc": "3 Dec (Roast Room freeze until 2 Jan): keep collecting real views, but no LLM explain pass. Remove this key to restore the 12 h default.",
+    "explain_every_h": 100000
+  },
   "capture": {
-    "_doc": "Seconds of the ring buffer cut around a chat/audio spike (the spike is only an ANCHOR). The buffer keeps 240 s, so pre + post must stay below ~225.",
-    "pre": 70,
-    "post": 125,
-    "post_talk": 125
+    "_doc": "Seconds of the ring buffer cut around a chat/audio spike (the spike is only an ANCHOR). Tuned 12 Dec audit: 45s pre + 60s post = 105s raw window (plenty for 32-48s Shorts), shaving 65s off live-to-upload latency and doubling ring-buffer margin vs 240s KEEP.",
+    "pre": 45,
+    "post": 60,
+    "post_talk": 65
   },
   "boundary": {
     "_doc": "Candidate windows around the anchor; each is refined (sentence edges, reaction, payoff) and scored. pre/post are seconds before/after the ANCHOR (the chat spike).",
@@ -95,6 +103,40 @@
         "final_max_extended": 22.0
       }
     },
+    "small_gameplay": {
+      "_doc": "1 Dec (owner): small-streamer lane (lanes/small-streamers). Gameplay only, never the face; the streamer is always tagged: credit_on_screen = small 'twitch.tv/<login>' corner line for the whole clip, plus the @ credit in every caption/description.",
+      "game_only": true,
+      "captions": true,
+      "tease": true,
+      "banner_mode": "auto",
+      "stamp": false,
+      "flashes": false,
+      "title_mode": "game_only",
+      "credit_on_screen": true,
+      "boundary": {
+        "target_len": 22.0,
+        "final_max": 32.0,
+        "final_max_extended": 32.0,
+        "min_setup": 4.0
+      }
+    },
+    "small_search": {
+      "_doc": "2 Dec (owner): small-streamer search clips (lanes/small-streamers/smallsearch.py). small_gameplay (game only, streamer credited on screen + in every caption) with the search_mission stamp (3 s top line naming the searched mission) and its longer boundary: search viewers want the whole payoff. Not in instagram/tiktok allowed_formats: search clips stay on YouTube, like search_mission.",
+      "game_only": true,
+      "captions": true,
+      "tease": true,
+      "banner_mode": "auto",
+      "stamp": true,
+      "flashes": false,
+      "title_mode": "game_only",
+      "credit_on_screen": true,
+      "boundary": {
+        "target_len": 36.0,
+        "final_max": 48.0,
+        "final_max_extended": 48.0,
+        "min_setup": 6.0
+      }
+    },
     "search_mission": {
       "game_only": false,
       "captions": true,
@@ -144,8 +186,8 @@
     "max_counter_rate": 0.25
   },
   "tease": {
-    "_doc": "Cold-open hook (from Clippy, 23 Nov): the Short opens with `len` s of build-up that ends `lead` s before the impact (context-gate beat_at refined by the sharpest loudness rise), then plays from the start. Skipped for talk/story/cutscene clips, when the impact is unclear, or when the payoff is < min_payoff_s into the clip.",
-    "enabled": true,
+    "_doc": "Cold-open hook (from Clippy, 23 Nov). Disabled 12 Dec audit: real YT data showed teased clips underperforming (avg 161 vs 263) because mid-word 1.5s slices without a rewind cue read as video glitches.",
+    "enabled": false,
     "len": 1.5,
     "lead": 0.3,
     "min_len": 0.8,
@@ -175,14 +217,15 @@
   "instagram": {
     "_doc": "publish_ig.py. story = also post every Reel as a Story (log output/instagram/stories.jsonl). 27 Nov IG audit (median 127 views, 0 shares at ~40 reposts/day): daily_max reels per rolling 24 h, gap_min minutes apart, pick 'best' = highest priority first (review quality x10, + bonus.jank for gameplay-only *_jk clips, + bonus.search for a mission/ending name); min_priority = floor, below it nothing goes out. 'newest' = old behaviour. opener (27 Nov IG research: breakouts open on the game joke, not a streamer name) = caption line 1 is a streamer-free one-liner from igline.py (cached CLIP.igline.json); the 🎥 credit line keeps the name.",
     "story": true,
+    "cover_frame": false,
     "daily_max": 6,
     "gap_min": 180,
     "pick": "best",
     "min_priority": 60,
-    "bonus": {"jank": 40, "search": 15},
+    "bonus": {"jank": 0, "search": 15},
     "opener": true,
     "_doc_formats": "30 Nov (platform split): Reels is pure feed-scroll, so only these formats go out (platformfit.py); search_mission clips stay on YouTube. A feed_short needs the context gate's legible >= min_legible. max_secs = hard length cap (publish_ig.py --max-secs default). jank / easter_egg clips that passed review are taken straight from the clip logs without waiting for YouTube.",
-    "allowed_formats": ["jank", "easter_egg", "feed_short"],
+    "allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay"],
     "max_secs": 35,
     "min_legible": 7
   },
@@ -194,7 +237,7 @@
     "pick": "best",
     "min_priority": 55,
     "_doc_formats": "30 Nov (platform split, platformfit.py): only allowed_formats are sent; search_mission stays on YouTube. feed_short needs legible >= min_legible and <= max_secs; the daily ranking compilation may run up to ranking_max_secs. direct_formats that passed review are sent without waiting for YouTube to post them.",
-    "allowed_formats": ["jank", "easter_egg", "feed_short", "ranking"],
+    "allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay", "ranking"],
     "min_legible": 7,
     "ranking_max_secs": 55,
     "direct_formats": ["jank", "easter_egg"],

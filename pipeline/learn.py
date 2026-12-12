@@ -90,9 +90,6 @@ CLASSES = [
     ("garbled_text", r"garbled|gibberish|junk|whisper|\*laughs\*|\[music\]",
      "CAPTIONS: drop words with foreign-script or broken characters and whisper sound tags; if the speech is "
      "unclear, do not caption it.", "render_seam.transcribe filter"),
-    ("translation", r"translat|chinese|german|left in english|\bde\b text",
-     "TRANSLATIONS: DE = full natural German (no English left, no Chinese characters); a shorter simple line "
-     "beats a broken long one.", "render_seam.translation_ok"),
     ("dark_night", r"^(?!.*thumbnail).*(\bdark|near-black|nearly black|almost black|\bdim\b|low.light|poorly lit)",
      "DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay/IRL footage is normal and never a reason "
      "to reject; only real black video counts (ffmpeg black_s > 3 s).", "review.py soften_dark (not a gate)"),
@@ -200,14 +197,14 @@ def distill(force=False):
         out, backend = ask(prompt, 90, ok=lambda o: bool((o or "").strip()))
     except Exception as e:
         print(f"learn: distill failed ({e})", flush=True)
-        json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        _save_new_rules(st)
         return None
     rule = " ".join((out or "").strip().lstrip("-* ").split())[:240]
     st["pending"] = []
     if rule and rule.upper() != "NONE" and not _dupe(rule, st["rules"] + st.setdefault("proposals", [])):
         propose(st, rule, "distill", [{"reason": r} for r in reasons[-5:]], backend)
         print(f"learn: new rule PROPOSAL via {backend} (not active until enabled): {rule}", flush=True)
-    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    _save_new_rules(st)
     return rule
 
 
@@ -231,9 +228,23 @@ def propose(st, rule, origin, evidence, model=""):
     return p
 
 
+def _save_new_rules(st):
+    _atomic(NEW_RULES, json.dumps(st, ensure_ascii=False, indent=1))
+
+
 def _streamer_of(f):
     parts = (f or "").split(os.sep)
-    return parts[-2].lower() if len(parts) >= 2 else ""
+    cand = parts[-2].lower() if len(parts) >= 2 else ""
+    if cand.isdigit():  # /output/vod/<vod_id>/clip.mp4 -> resolve real streamer from sidecar
+        try:
+            txt = open(os.path.splitext(f)[0] + ".txt", encoding="utf-8").read()
+            m = re.search(r"^🎥 (?:#\d+\s+)?@(\S+)", txt, re.M)
+            if m:
+                return m.group(1).lower()
+        except OSError:
+            pass
+        return ""
+    return cand
 
 
 def observe(rec):
@@ -255,7 +266,7 @@ def observe(rec):
         good = rec.get("disposition") == "approve" or (rec.get("policy") or {}).get("policy_approved")
         changed = False
         for p in ps:
-            if f in p["seen"]:
+            if f in p["seen"] or os.path.basename(f) in p["seen"]:
                 continue
             kw = _kw(p["rule"])
             if len(kw & _kw(hard)) >= 2:
@@ -267,7 +278,7 @@ def observe(rec):
                 p["counter"] += 1
             else:
                 continue
-            p["seen"] = (p["seen"] + [f])[-200:]
+            p["seen"] = (p["seen"] + [os.path.basename(f)])[-50:]
             changed = True
             n = p["support"] + p["counter"]
             if (cfg.get("auto_enable") and p["support"] >= cfg.get("min_support", 5)
@@ -275,7 +286,7 @@ def observe(rec):
                     and p["counter"] / max(1, n) <= cfg.get("max_counter_rate", 0.25)):
                 _enable(st, p, "auto: " + f"support {p['support']}, counter {p['counter']}, {len(p['streamers'])} streamers")
         if changed:
-            json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            _save_new_rules(st)
             write_rules()
     except Exception as e:
         print(f"learn: observe failed ({e})", flush=True)
@@ -305,7 +316,7 @@ def set_status(pid, on):
     else:
         p["status"] = "rejected"
         st["rules"] = [r for r in st["rules"] if r.get("proposal") != pid and r["rule"] != p["rule"]]
-    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    _save_new_rules(st)
     write_rules()
     return f"{pid} -> {p['status']}"
 
@@ -340,7 +351,7 @@ def migrate():
     except OSError:
         pass
     st["migrated"] = time.time()
-    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    _save_new_rules(st)
     write_rules()
     return f"moved {moved} rules to proposals, kept {len(keep)} safety rules active"
 
@@ -513,7 +524,7 @@ def on_reject(rec):
         if other:
             st = _new_rules()
             st["pending"] = (st["pending"] + other)[-20:]
-            json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            _save_new_rules(st)
             distill()
         write_rules()
         return rows
@@ -538,7 +549,7 @@ def rebuild():
         os.replace(REJ_LOG, REJ_LOG + ".bak")
     st = _new_rules()
     st["pending"] = []
-    json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    _save_new_rules(st)
     latest = {}
     for rec in _rows(REVIEW_LOG):
         if not rec.get("passed"):
@@ -550,7 +561,7 @@ def rebuild():
         st = _new_rules()
         st["pending"] = (st["pending"] + [r["reason"] for r in rows if r["classes"] == ["other"]
                                           and r.get("severity") != "PREFERENCE"])[-20:]
-        json.dump(st, open(NEW_RULES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        _save_new_rules(st)
     distill(force=True)
     write_rules()
     print(f"relearned from {len(latest)} rejected reviews, {n} FAIL reasons -> {os.path.relpath(RULES_MD, ROOT)}")

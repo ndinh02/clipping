@@ -261,8 +261,11 @@ def caption_for(r, lang):
     extra = [t for t in extra if t.lower() not in have]
     if extra:
         lines = text.splitlines()
-        i = next((k for k in range(len(lines)) if "#" in lines[k]), 0)   # trend tags join the first tag line
-        lines[i] = (lines[i] + " " + " ".join(extra)).strip()
+        tag_i = next((k for k in range(len(lines)) if "#" in lines[k]), None)
+        if tag_i is not None:
+            lines[tag_i] = (lines[tag_i] + " " + " ".join(extra)).strip()
+        else:
+            lines.append(" ".join(extra))
         text = "\n".join(lines)
     ad = bool(re.search(r"(^|\s)#(ad|werbung)\b", text, re.I))
     return text[:MAX_CAPTION], ad, notes
@@ -324,8 +327,11 @@ def tiktok_only_rows(a, done, orig, now=None):
         prev = done.get(f) or done.get(orig.get(f))
         if prev and not (prev.get("event") == "failed" and prev.get("retry")):
             continue
+        gate_on = P.review_passed() is not None
         rv = reviews.get(f) or {}
-        if not rv.get("passed"):
+        if gate_on and not rv.get("passed"):
+            continue
+        if not gate_on and rv and rv.get("passed") is False and rv.get("disposition") != "hold":
             continue
         at = float(rv.get("ts") or c.get("ready") or os.path.getmtime(f))
         if a.max_age and now - at > a.max_age * 3600:
@@ -356,8 +362,11 @@ def direct_rows(a, done, orig, now=None):
         prev = done.get(f) or done.get(orig.get(f))
         if prev and not (prev.get("event") == "failed" and prev.get("retry")):
             continue
+        gate_on = P.review_passed() is not None
         rv = reviews.get(f) or {}
-        if not rv.get("passed"):
+        if gate_on and not rv.get("passed"):
+            continue
+        if not gate_on and rv and rv.get("passed") is False and rv.get("disposition") != "hold":
             continue
         at = float(rv.get("ts") or c.get("ready") or os.path.getmtime(f))
         if a.max_age and now - at > a.max_age * 3600:
@@ -667,7 +676,7 @@ def main():
                     help="which waiting clip goes next: best = review quality + jank/search bonus - length penalty")
     ap.add_argument("--min-priority", type=float, default=c.get("min_priority", 0),
                     help="best mode: never send clips below this priority (config tiktok.min_priority)")
-    ap.add_argument("--max-age", type=float, default=12, help="only clips YouTube posted in the last N hours (0 = any)")
+    ap.add_argument("--max-age", type=float, default=36, help="only clips YouTube posted in the last N hours (0 = any)")
     ap.add_argument("--delay", type=float, default=0, help="wait N min after the YouTube post before TikTok")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
     ap.add_argument("--no-cover", action="store_true", help="send the clip as is, without the big-text cover frame")

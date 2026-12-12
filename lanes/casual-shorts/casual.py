@@ -90,16 +90,51 @@ def _replace_sidecar(path, values):
     os.replace(tmp, path)
 
 
-def casual_text(row):
-    """A short, lowercase viewer-voice caption; never a generated Title-Case headline."""
+def _read_sidecar(path):
+    """Read KEY: VALUE fields from an existing .txt sidecar."""
+    out = {}
+    try:
+        for line in open(path, encoding="utf-8"):
+            k, sep, v = line.partition(":")
+            if sep and k.isupper() and k.isalpha():
+                out[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return out
+
+
+def casual_text(row, sidecar=None):
+    """A clip-specific short lowercase viewer-voice line (never duplicate-spamming the same 2 static lines).
+    Reuses the clip's own burned-in BANNER or CAPTION first so video text and upload text stay in sync."""
+    sc = sidecar if sidecar is not None else _read_sidecar(os.path.splitext(row.get("file") or "")[0] + ".txt")
     bucket = row.get("bucket")
-    if bucket == "music":
-        line = "this song came on at the perfect time 😭"
-    else:
-        line = "gta 6 really did him like that 😭"
     streamer = (row.get("channel") or row.get("streamer") or "").removeprefix("yt:").rstrip("_")
-    tags = " ".join(x for x in (f"#{streamer}" if streamer else "", "#gta6") if x)
-    return line, tags
+    cand = (sc.get("BANNER") or row.get("hook") or "").strip()
+    if not cand:
+        cap = (sc.get("CAPTION") or "").split(" · ")[0].strip()
+        cap = re.split(r"[?]", cap)[0].strip()
+        if 4 <= len(cap) <= 95:
+            cand = cap
+    if not cand and sc.get("TITLE"):
+        cand = re.sub(r"\s*#shorts?\b", "", sc["TITLE"], flags=re.I).strip()
+    if cand:
+        line = cand[0].lower() + cand[1:] if len(cand) > 1 and cand[0].isupper() and not cand[:2].isupper() else cand
+    else:
+        try:
+            she = {s.lower() for s in (clipcfg.get("streamer_pronouns") or {}).get("she") or []}
+            pron = "her" if streamer.lower() in she else "him"
+        except Exception:
+            pron = "them"
+        if bucket == "music":
+            line = "this radio track dropped at the wildest moment 😭"
+        else:
+            line = f"gta 6 really caught {pron} off guard 😭"
+    tag_list = [f"#{streamer}"] if streamer else []
+    tag_list.append("#gta6")
+    if bucket == "music":
+        tag_list.append("#gta6music")
+    tags = " ".join(tag_list)
+    return line[:110].strip(), tags
 
 
 def mark_tiktok_only(path, music):
@@ -159,11 +194,18 @@ def finish_rows(before=None):
         path = row.get("file") or ""
         if not path or path in known or row.get("casual_routed") or not os.path.exists(path):
             continue
-        line, tags = casual_text(row)
         base = os.path.splitext(path)[0]
-        _replace_sidecar(base + ".txt", {"TITLE": line, "BANNER": line, "CAPTION": line, "TAGS": tags})
+        sc = _read_sidecar(base + ".txt")
+        line, tags = casual_text(row, sc)
+        # Preserve already-burned BANNER so .txt never desyncs from the rendered video
+        upd = {"TITLE": line, "CAPTION": line, "TAGS": tags}
+        if not sc.get("BANNER"):
+            upd["BANNER"] = line
+        _replace_sidecar(base + ".txt", upd)
+        streamer = (row.get("channel") or row.get("streamer") or "").removeprefix("yt:")
+        cred = f"🎥 @{streamer}\n" if streamer else ""
         with open(base + ".tiktok.txt", "w", encoding="utf-8") as fh:
-            fh.write(f"{line}\n{tags}\n")
+            fh.write(f"{line}\n{cred}{tags}\n")
         try:
             music = musicdetect.scan(path)
         except Exception as exc:

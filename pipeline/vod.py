@@ -199,10 +199,40 @@ def egg_boost(ev, category, short_by):
         return 0, ""
 
 
+def media_duration(path):
+    """Seconds of a media file, or 0.0 when ffprobe can't tell (missing, broken, 'N/A')."""
+    for entry in ("format=duration", "stream=duration"):
+        try:
+            out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", entry, "-of", "csv=p=0", path],
+                                 capture_output=True, text=True, timeout=60).stdout
+        except (subprocess.TimeoutExpired, OSError):
+            continue
+        for tok in out.replace(",", "\n").split():
+            try:
+                d = float(tok)
+            except ValueError:
+                continue
+            if d > 0:
+                return d
+    return 0.0
+
+
 def download_section(url, t0, t1, out):
+    # 1 Dec: an ohnepixel section download hung for hours (48-byte .part, no timeout) and an earlier try left a file
+    # ffprobe reads as duration 'N/A', which crashed facecam. Cap the wait and only hand back a playable file.
     yt_dlp(["-q", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
-            "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites"], url)
-    return out if os.path.exists(out) else None
+            "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites"], url,
+           timeout=max(600, int(4 * (t1 - t0))))
+    if not os.path.exists(out):
+        return None
+    if media_duration(out) < 5:
+        log(f"download {os.path.basename(out)}: no playable video (duration unreadable), dropped")
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        return None
+    return out
 
 
 def main():
@@ -219,12 +249,13 @@ def main():
     ap.add_argument("--signal", choices=["auto", "rate", "react"], default="auto",
                     help="chat signal: rate spikes, or the laugh/shock share (auto: react when chat > 8 msg/s)")
     ap.add_argument("--ad", action="store_true", help="paid campaign source (e.g. Rivet): label clips #ad #Werbung")
-    ap.add_argument("--langs", default="", help="also render translated versions for the DE channel, e.g. de")
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "vod"))
     ap.add_argument("--events", default="", help="JSON list of moments picked by a lane (t, type, z, ratio, msgs, "
                     "react, chat_pts, + any extra keys like bucket): skips chat detection, tried in the given order")
     ap.add_argument("--format", default="", help="render_seam.py format preset for every clip (feed_short, easter_egg, "
                     "jank, search_mission); empty = render_seam auto-routes per clip")
+    ap.add_argument("--fresh", action="store_true", help="--top counts only clips made in this run, not earlier "
+                    "'ok' entries in tried.json (Produce: the owner picked this moment, so a VOD's old clip must not use up the slot)")
     ap.add_argument("--suffix", default="", help="appended to clip file names, e.g. _v2 for a re-render (review keys "
                                                  "verdicts by path, so a re-render needs a new name)")
     a = ap.parse_args()
@@ -285,7 +316,8 @@ def main():
     logf = os.path.join(a.out, "clips.jsonl")
     tried_p = os.path.join(work, "tried.json")  # 24 Nov: moments already rendered or gate-skipped are not redone
     tried = json.load(open(tried_p)) if os.path.exists(tried_p) else {}
-    done = sum(1 for v in tried.values() if v == "ok")
+    # 4 Dec: Produce passes --fresh: earlier clips from this VOD made the loop break before the picked moment was tried
+    done = 0 if a.fresh else sum(1 for v in tried.values() if v == "ok")
     for ev in evs[: a.top * 3]:
         if done >= a.top:
             break
@@ -344,7 +376,6 @@ def main():
                                                          **{k: ev[k] for k in ("bucket", "lane", "topic_radar", "nostalgia", "search_target") if k in ev}}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
-                               + (["--langs", a.langs] if a.langs else [])
                                + (["--format", a.format] if a.format else []), capture_output=True, text=True)
             os.remove(cj)
             for d in glob.glob(os.path.join(work, "seam_*")):
@@ -367,10 +398,6 @@ def main():
             if os.path.exists(src):
                 os.remove(src)
             rec["file"] = out
-            for l in [l for l in a.langs.split(",") if l and l != "en"]:
-                lo = f"{os.path.splitext(out)[0]}.{l}.mp4"
-                if os.path.exists(lo):
-                    subprocess.run([PY, os.path.join(HERE, "thumbs.py"), lo], capture_output=True)
             rec["hook"] = next((ln[8:] for ln in r.stdout.splitlines() if ln.startswith("banner: ")), "")
             log(f"[{tag}] ✅ {out}  hook: {rec['hook']}")
         with open(logf, "a") as f:

@@ -243,11 +243,20 @@ def features(cand, ctx):
     f["dead_air"] = round(1 - min(1.0, dead * 2), 3)
     est = span * (1 - 0.8 * dead)
     tgt, top = c["target_len"], c["final_max_extended"]
-    f["length"] = round(0.6 if est < 15 else 1.0 if est <= tgt else max(0.0, 1 - (est - tgt) / max(1.0, top - tgt)), 3)
+    if est < 15:
+        f["length"] = 0.6
+    elif est <= tgt:
+        f["length"] = 1.0
+    elif est <= top:
+        f["length"] = round(0.4 + 0.6 * (1 - (est - tgt) / max(1.0, top - tgt)), 3)
+    else:
+        f["length"] = round(max(0.0, 0.4 * (1 - (est - top) / max(20.0, top * 1.5))), 3)
     bw = ctx.get("brief_window")
     if bw:
-        cov = max(0.0, min(hi, bw[1]) - max(lo, bw[0])) / max(0.1, bw[1] - bw[0])
-        f["story"] = round(cov, 3)
+        ov = max(0.0, min(hi, bw[1]) - max(lo, bw[0]))
+        cov = ov / max(0.1, bw[1] - bw[0])
+        prec = ov / span
+        f["story"] = round(cov * (0.4 + 0.6 * prec), 3)
     else:
         f["story"] = 0.5
     cand["est_len"] = round(est, 1)
@@ -277,13 +286,14 @@ def select(words, env, length, anchor=None, moment=None, kind="game", floor=None
     pay = moment
     try:
         bt = float((brief or {}).get("beat_at"))
-        if 0 < bt < length and abs(bt - moment) <= 20:
+        if 0 < bt < length and abs(bt - moment) <= 45:
             pay = bt  # the editor SAW the beat land there
     except (TypeError, ValueError):
         pass
     base = baseline(db, pay) if len(db) else -60.0
     floor = float(floor) if floor is not None else min(length, pay + 6.0)
-    late = late_payoffs(db, pay, length, base, c["late_payoff_db"]) if len(db) else []
+    late_search = min(110.0, max(12.0, float(c["final_max_extended"]) - float(c["min_setup"])))
+    late = late_payoffs(db, pay, length, base, c["late_payoff_db"], search=late_search) if len(db) else []
     bw = None
     try:
         bs, be = float((brief or {}).get("start")), float((brief or {}).get("end"))
@@ -294,6 +304,11 @@ def select(words, env, length, anchor=None, moment=None, kind="game", floor=None
     ctx = {"cfg": c, "words": words, "db": db, "length": length, "payoff": pay, "base": base, "floor": floor,
            "late": late, "brief_window": bw}
     raws = [(n, anchor - p["pre"], anchor + p["post"]) for n, p in c["presets"].items()]
+    if float(c["final_max_extended"]) <= 45.0:
+        tgt = float(c["target_len"])
+        fit_pre = max(float(c["min_setup"]), min(12.0, tgt * 0.4))
+        fit_post = max(8.0, tgt - fit_pre)
+        raws.append(("fit", pay - fit_pre, max(floor, pay + fit_post)))
     if bw:
         raws.append(("brief", bw[0], bw[1]))
     if editor:

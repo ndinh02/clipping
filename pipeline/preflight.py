@@ -35,15 +35,8 @@ try:
 except Exception as e:
     check("Twitch API (.env keys)", False, f"{e} → slot picker falls back to watchlist order")
 
-from llm import _zai
-t = time.time()
-try:  # z.ai ping is free; the paid Claude "Reply OK" ping was removed (cost cut, 18 Nov)
-    out = _zai("Reply with exactly: OK", 45)
-    check("z.ai GLM API (banners, main)", "OK" in out, f"{time.time() - t:.0f}s")
-except Exception as e:
-    check("z.ai GLM API (banners, main)", False, str(e)[-120:])
 code, out = run(["claude", "--version"], 20)  # free: proves the CLI starts; login problems show up in review logs
-check("Claude CLI starts (backup + visual reviewer)", code == 0, out.strip()[:40])
+check("Claude CLI starts (Haiku text + visual reviewer)", code == 0, out.strip()[:40])
 
 hub = os.path.expanduser("~/.cache/huggingface/hub/models--mlx-community--whisper-large-v3-turbo")
 check("Whisper small model cached", os.path.isdir(hub))

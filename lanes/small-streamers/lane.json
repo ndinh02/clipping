@@ -1,0 +1,15 @@
+{
+  "title": "Small streamers: game-only clips from smaller GTA 6 VODs, streamer always tagged",
+  "description": "1 Dec (owner): expand past the big names to smaller streamers' VODs. Gameplay is the star: every clip renders game-only (no facecam, format small_gameplay), the streamer is tagged on screen (twitch.tv/<login>) and in every caption (🎥 @login). Discovery finds VODs in a view band below the gameplay lane; a streamer is cut only after the owner approves them (small.py approve), because the rights gate is default-deny.",
+  "default": true,
+  "services": {
+    "small": {"script": "lanes/small-streamers/small.py", "args": ["watch"], "nice": 15}
+  },
+  "inputs": {
+    "twitch_category": "Grand Theft Auto VI",
+    "languages": ["en"],
+    "_blocked": "Owner preferences: no German streamers, no Trymacs.",
+    "blocked": ["trymacs", "montanablack88", "zarbex"]
+  },
+  "clip_logs": ["output/gameplay/small/clips.jsonl"]
+}

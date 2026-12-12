@@ -89,7 +89,8 @@ def _plain(t):
 
 def shape_of(t, name=""):
     p = _plain(t)
-    if re.search(r"[\"“”]|'[^']{3,}'|\.\.\.", t) or re.match(r"^[\w .]+:\s", p) and p.split(":", 1)[1].strip()[:1] in "\"'“":
+    if re.search(r'["“”]|(?<!\w)\'(?:[^\']|(?<=\w)\'(?=\w)){3,}\'(?!\w)|\.\.\.', t) or (
+            re.match(r"^[\w .]+:\s", p) and p.split(":", 1)[1].strip()[:1] in "\"'“"):
         return "quote"
     if re.search(r"\bhad (him|her|them)\b", p):
         return "had_him"
@@ -121,7 +122,7 @@ def problems(title, recent, name="", game=""):
     if op and sum(openers(r, 3) == op for r in recent[:15]) >= 1:
         out.append(f"same first words as a recent title ('{op}')")
     q = shape_of(title, name) == "quote"
-    if q and sum(shape_of(r, name) == "quote" for r in recent[:8]) >= 2:
+    if q and sum(shape_of(r, name) == "quote" for r in recent[:8]) >= 4:
         out.append("too many quote titles lately: describe the event in third person")
     emo = EMO_RE.findall(title)
     last = [tuple(EMO_RE.findall(r)) for r in recent[:4]]

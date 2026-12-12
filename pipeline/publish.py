@@ -11,7 +11,6 @@
   .venv/bin/python pipeline/publish.py mode sleep           # going to bed: auto-post only score ≥ 75, slower pace
   .venv/bin/python pipeline/publish.py mode awake           # back: approved clips only again
   .venv/bin/python pipeline/publish.py status --launch      # current window, cap used, next allowed upload, streak
-  .venv/bin/python pipeline/publish.py auth --account de    # every command takes --account en|de (accounts.json)
 
 Reads the clip logs that live.py and vod.py write (output/live/clips.jsonl, output/vod/clips.jsonl), skips
 low-score/skipped clips, and takes title/description/tags from each clip's .txt sidecar (BANNER/CAPTION/TAGS).
@@ -52,10 +51,8 @@ SCHEDULE = os.path.join(ROOT_STATE, "schedule.json")  # launch windows, re-read 
 ACCOUNTS_FILE = os.path.join(ROOT_STATE, "accounts.json")
 # One entry per channel. "channel" '' = locked to whatever channel you pick at the first `auth --account X`.
 # "streamers": if set, auto/sleep mode only posts clips from these streamers (approved clips always qualify).
-# Non-English accounts upload CLIP.<lang>.mp4 (+ .<lang>.txt / .<lang>.thumb.jpg) when that translated version exists.
 ACCOUNTS = {
     "en": {"channel": CHANNEL, "lang": "en", "streamers": []},
-    "de": {"channel": "", "lang": "de", "streamers": []},
 }
 ACCOUNT = "en"
 PACIFIC, CET = ZoneInfo("America/Los_Angeles"), ZoneInfo("Europe/Berlin")
@@ -171,14 +168,6 @@ def posted_elsewhere():
         state, _ = account_paths(name)
         out |= {p["file"] for p in read_jsonl(os.path.join(state, "posted.jsonl")) if p.get("video_id")}
     return out
-
-
-def variant(f, lang):
-    """CLIP.<lang>.mp4 if a translated render exists for this account's language, else None."""
-    if lang == "en":
-        return None
-    v = f"{os.path.splitext(f)[0]}.{lang}.mp4"
-    return v if os.path.exists(v) else None
 
 
 # ---------- clips + state ----------
@@ -335,7 +324,7 @@ def search_words(c, m, streamer):
     """27 Nov (Studio + 7.6K autocomplete phrases): what people type that this clip answers.
     -> (hashtags to add, keyword tags for snippet.tags, one plain search line for the description)."""
     game = ""
-    if re.search(r"#gta6\b|\bgta ?(6|vi)\b", " ".join([m.get("TAGS", ""), m.get("TITLE", ""), c.get("category") or ""]), re.I):
+    if re.search(r"#gta6\b|\bgta ?(6|vi)\b", " ".join([m.get("TAGS", ""), m.get("TITLE", ""), m.get("CAPTION", ""), c.get("category") or ""]), re.I):
         game = "gta 6"
     name = SPOKEN.get(streamer, streamer.rstrip("_"))
     mission = ""
@@ -388,6 +377,9 @@ def build_meta(c, lang):
     hook = clean_text((m.get("TITLE") or m.get("BANNER") or c.get("hook") or "stream moment").strip())
     tags = re.findall(r"#(\w+)", m.get("TAGS", ""))
     add_tags, keywords, search_line = search_words(c, m, streamer_of(c)) if lang == "en" else ([], [], "")
+    if add_tags and "gta6" in add_tags:
+        # Strip off-topic Twitch category tags (e.g. #fortnite, #justchatting) that leaked onto GTA 6 clips
+        tags = [t for t in tags if not re.match(r"^(fortnite|justchatting\w*|valorant|minecraft|irl)$", t, re.I)]
     have = {t.lower() for t in tags}
     tags += [t for t in add_tags if t.lower() not in have]
     if "shorts" not in [t.lower() for t in tags]:
@@ -565,14 +557,15 @@ def review_failed():
 
 
 def is_gameplay(c):
-    """A gta6-gameplay lane clip (scored from viewer-clip views, so it has its own auto floor; see posting cfg)."""
-    return "/output/gameplay/" in (c.get("file") or "")
+    """A gta6-gameplay or casual lane clip (scored from viewer-clip views, so it has its own auto floor)."""
+    f = c.get("file") or ""
+    return "/output/gameplay/" in f or "/output/casual/" in f
 
 
 def is_vod(c):
-    """Backlog footage (VOD story / farm / vod.py catch-up, gameplay lane), not a live or overflow clip."""
+    """Backlog footage (VOD story / farm / vod.py catch-up, gameplay, casual lane), not a live or overflow clip."""
     f = c.get("file") or ""
-    return "/output/vod/" in f or "/output/gameplay/" in f
+    return "/output/vod/" in f or "/output/gameplay/" in f or "/output/casual/" in f
 
 
 VOD_MAX_AGE_H = 60  # VOD clips wait in a buffer for their window (vodstory farm --buffer), live clips go stale in hours
@@ -623,8 +616,7 @@ def pending(a):
     gate = review_passed()
     failed = review_failed()
     only = {x.lower().removeprefix("yt:") for x in getattr(a, "streamers", []) or []}
-    lang = getattr(a, "lang", "en")
-    # streamers another account claims (e.g. German streamers for DE) are never auto-posted here (approve by hand)
+    # streamers another account claims are never auto-posted here (approve by hand)
     claimed = {x.lower().removeprefix("yt:") for k, v in load_accounts().items() if k != ACCOUNT
                for x in v.get("streamers", [])} - only
     out = []
@@ -637,6 +629,8 @@ def pending(a):
     for c in clips():
         if awaiting_lane_routing(c):
             continue
+        if os.path.exists(os.path.splitext(c["file"])[0] + ".title_pending"):
+            continue  # 2 Dec: outage placeholder title ('GTA 6 got X like 😭'): review.py re-titles it first
         if tiktok_only(c):
             continue  # music-cleared casual clips are intentionally TikTok-only
         if c["file"] in done:
@@ -644,8 +638,8 @@ def pending(a):
         w = sched.get(c["file"])
         if w and not (w["not_before"] <= time.time() <= w["not_after"]):
             continue
-        if c["file"] in other and not variant(c["file"], lang):
-            continue  # already on another channel and no translated version: never post it twice
+        if c["file"] in other:
+            continue  # already on another channel: never post it twice
         score = c.get("score")
         age_h = (time.time() - (c.get("ready") or os.path.getmtime(c["file"]))) / 3600
         # 28 Nov: gameplay clips are scored on a lower scale (viewer-clip views): their own floor, gate still applies
@@ -655,8 +649,6 @@ def pending(a):
                    and (not getattr(a, "max_age", 0)
                         or age_h <= (DESK_MAX_AGE_H if desk_target(c) else VOD_MAX_AGE_H if is_vod(c) else a.max_age))
                    and (not only or streamer_of(c) in only) and streamer_of(c) not in claimed
-                   # DE: auto-post only translated renders or the account's own (native-language) streamers
-                   and (lang == "en" or variant(c["file"], lang) or streamer_of(c) in only)
                    and (gate is None or c["file"] in gate)  # review gate on: auto never skips the 3 reviewers
                    and probation_ok(c, pcfg))
         good = (c["file"] in ok or auto_ok) and c["file"] not in failed
@@ -727,11 +719,6 @@ def cmd_approve(a):
 
 def post_one(yt, c, a):
     f = c["file"]
-    v = variant(f, a.lang)
-    if v:
-        c = {**c, "file": v}
-    elif a.lang != "en":
-        log(f"note: no {a.lang} version of {os.path.basename(f)}; posting the English render")
     body = build_meta(c, a.lang)
     up = c["file"]
     r = rights_ok({**c, "file": f}, record=not a.dry_run)  # re-checked at the moment of posting, audit trail written
@@ -932,16 +919,44 @@ def posting_wait(now=None):
     return 0, None
 
 
+def _streamer_last_post():
+    """{streamer: latest upload epoch} across recent posts."""
+    last = {}
+    for p in posts():
+        s = streamer_of(p)
+        if s:
+            last[s] = max(last.get(s, 0), float(p.get("at", 0)))
+    return last
+
+
+def _clip_rank_key(c):
+    """Sort key (highest first) within a tier: context-gate score, review score, moment score, recency."""
+    f = c.get("file") or ""
+    gate_s, rv_s = 0.0, 0.0
+    p = os.path.splitext(f)[0] + ".decision.json"
+    try:
+        d = json.load(open(p))
+        gate_s = float((d.get("gate") or {}).get("score") or 0)
+        rv_s = float((d.get("review") or {}).get("score") or 0)
+    except Exception:
+        pass
+    return (round(gate_s, 1), round(rv_s, 1), float(c.get("score") or 0), float(c.get("ready") or 0))
+
+
 def pick(rows, a):
-    """Newest ready clip, but avoid a run of more than --max-streak uploads from one streamer.
-    If only that streamer has clips ready, post it anyway after twice the gap."""
+    """Best ready clip per tier, enforcing both --max-streak AND a per-streamer cooldown (default 6 h, so A->B->A never
+    double-posts the same streamer inside 6 h). If only cooled-down streamers have clips ready, wait for the
+    earliest cooldown to expire (at least twice the normal gap)."""
     ready = [c for c, good in rows if good]
-    # 24 Nov: live clips first (time-sensitive); VOD backlog only inside the window's VOD budget
+    # 24 Nov: live clips first (time-sensitive), quality-ranked within each tier; VOD backlog only inside VOD budget
     w = window() if getattr(a, "launch", False) else None
     vod_ok = w is None or "vod" not in w or vod_posts_in_window(w) < w["vod"]
     last, n = streak()
-    ready = [c for c in ready if not is_vod(c)] + [c for c in ready if is_vod(c) and vod_ok
-                                                   and not (streamer_of(c) == last and n >= 2)]
+    vod_streak_cap = max(1, int(getattr(a, "max_streak", 1) or 1))
+    live_ready = sorted([c for c in ready if not is_vod(c)], key=_clip_rank_key, reverse=True)
+    vod_ready = sorted([c for c in ready if is_vod(c) and vod_ok and not (streamer_of(c) == last and n >= vod_streak_cap)],
+                       key=_clip_rank_key, reverse=True)
+    ready = live_ready + vod_ready
     # 28 Nov (owner): right after a live/overflow upload, the next slot is a gameplay clip (live, gameplay, live...)
     prev = (posts() or [{}])[-1]
     if (posting_cfg() or {}).get("gameplay_after_live", True) and prev.get("file") and not is_vod(prev):
@@ -952,6 +967,20 @@ def pick(rows, a):
         ready = [c for c in ready if desk_target(c)] + [c for c in ready if not desk_target(c)]
     if not ready:
         return None, 0
+    cooldown_s = float((posting_cfg() or {}).get("streamer_cooldown_h", 6.0)) * 3600.0
+    if cooldown_s > 0:
+        now = time.time()
+        slast = _streamer_last_post()
+        cool = [c for c in ready if now - slast.get(streamer_of(c), 0) >= cooldown_s]
+        if cool:
+            ready = cool
+        else:
+            # Every ready clip belongs to a streamer posted within cooldown_s: pick the one closest to expiring
+            best = min(ready, key=lambda c: slast.get(streamer_of(c), 0))
+            last_any = last_post_time()
+            need_at = slast.get(streamer_of(best), 0) + cooldown_s
+            need_gap = max(a.gap * 2, (need_at - last_any) / 60.0) if last_any else a.gap * 2
+            return best, need_gap
     if a.max_streak and n >= a.max_streak:
         other = [c for c in ready if streamer_of(c) != last]
         if other:
@@ -1088,17 +1117,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["auth", "queue", "approve", "run", "watch", "mode", "status"])
     ap.add_argument("files", nargs="*", help="approve: clip paths or 'all'; mode: sleep | awake")
-    ap.add_argument("--account", default="en", help="en | de (see output/youtube/accounts.json)")
+    ap.add_argument("--account", default="en", help="account name from output/youtube/accounts.json (en)")
     ap.add_argument("--channel", default=None, help="refuse to post unless signed in to this handle "
                     "(default: the account's channel from accounts.json)")
     ap.add_argument("--auto", action="store_true", help="skip manual approval: post every clip with score ≥ --min-score")
     ap.add_argument("--min-score", type=int, default=None)
-    ap.add_argument("--gap", type=float, default=15, help="minutes between uploads (default 15)")
-    ap.add_argument("--daily-max", type=int, default=20, help="max uploads per day (default 20)")
+    ap.add_argument("--gap", type=float, default=120, help="minutes between uploads (default 120)")
+    ap.add_argument("--daily-max", type=int, default=6, help="max uploads per day (default 6)")
     ap.add_argument("--launch", action="store_true",
                     help="use the event windows in output/youtube/schedule.json (gap + cap change by time)")
     ap.add_argument("--max-age", type=float, default=6, help="auto: only clips rendered in the last N hours (0 = any)")
-    ap.add_argument("--max-streak", type=int, default=3, help="max uploads in a row from one streamer (0 = off)")
+    ap.add_argument("--max-streak", type=int, default=1,   # 11 Dec (owner): 2+ posts of one streamer within 6 h hit 8% vs 22-24%
+                    help="max uploads in a row from one streamer (0 = off)")
     ap.add_argument("--every", type=int, default=60, help="watch: seconds between checks")
     ap.add_argument("--lang", default=None, help="default: the account's language")
     ap.add_argument("--wait", action="store_true", help="run: sleep through --gap instead of stopping")

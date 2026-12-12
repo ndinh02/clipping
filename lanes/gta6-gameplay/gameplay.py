@@ -24,7 +24,7 @@ How a VOD is cut (27 Nov):
   .venv/bin/python lanes/gta6-gameplay/gameplay.py status                  queue, buffer, config
   .venv/bin/python lanes/gta6-gameplay/gameplay.py watch                   service: sources every every_h, cut while buffer < buffer
 """
-import argparse, json, math, os, re, subprocess, sys, time
+import argparse, datetime as dt, json, math, os, re, subprocess, sys, time
 
 LANE_DIR = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.join(os.path.dirname(os.path.dirname(LANE_DIR)), "pipeline")   # shared engine
@@ -180,8 +180,17 @@ def vod_clips(h, src):
     cache = os.path.join(work, "viewer_clips.json")
     seen = {c["id"]: c for c in (json.load(open(cache)) if os.path.exists(cache) else [])}
     cur = None
+    ended_at = None
+    try:
+        t0 = dt.datetime.fromisoformat(src["created_at"].replace("Z", "+00:00"))
+        dur_s = sum(int(n) * {"h": 3600, "m": 60, "s": 1}[u] for n, u in re.findall(r"(\d+)([hms])", str(src.get("duration") or "")))
+        ended_at = (t0 + dt.timedelta(seconds=dur_s + 48 * 3600)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        pass
     for _ in range(10):   # <= 1000 clips
         q = dict(broadcaster_id=src["user_id"], started_at=src["created_at"], first=100)
+        if ended_at:
+            q["ended_at"] = ended_at
         if cur:
             q["after"] = cur
         try:
@@ -214,13 +223,13 @@ def classify(clips, use_llm=True):
         if seen[(c.get("video_id"), " ".join(t.lower().split()))] >= 3:
             out[c["id"]] = "skip"
             continue
-        if nostalgia_title(t):  # 29 Nov: trailer-scene recognition = scene_reaction, even inside a cutscene
+        if "scene_reaction" in BUCKET_RX and nostalgia_title(t):  # 29 Nov: trailer-scene recognition = scene_reaction, even inside a cutscene
             out[c["id"]] = "scene_reaction"
             continue
         if NSFW.search(t) or SPOILER.search(t) or CUTSCENE.search(t):
             out[c["id"]] = "skip"
             continue
-        if mission_of(t):   # a searched GTA 6 mission named by the viewer (pipeline/missionhunt.py rules)
+        if "scene_reaction" in BUCKET_RX and mission_of(t):   # a searched GTA 6 mission named by the viewer (pipeline/missionhunt.py rules)
             out[c["id"]] = "scene_reaction"
             continue
         b = next((k for k, rx in BUCKET_RX.items() if rx.search(t)), None)
@@ -288,7 +297,7 @@ def used_elsewhere(vid):
         if r.get("clip_id"):
             ids.add(r["clip_id"])
         if vid in (r.get("vod") or ""):
-            m = re.search(r"_(\d+)h(\d+)m", r.get("at") or "")
+            m = re.search(r"(?:^|_)(\d+)h(\d+)m", r.get("at") or "")
             if m:
                 offs.append(int(m.group(1)) * 3600 + int(m.group(2)) * 60)
     return ids, offs
@@ -322,7 +331,8 @@ def moments(clips, buckets, c, vid=""):
         # log scale (27 Nov test: sqrt of views/top gave a 114-view clip 12 points next to a 6.7k-view top clip,
         # so only the VOD's single biggest moment could ever clear min_score)
         rel = math.log1p(top["view_count"]) / math.log1p(top_views)
-        regex_hit = bool(BUCKET_RX[buckets[top["id"]]].search(top["title"] or ""))
+        rx_b = BUCKET_RX.get(buckets[top["id"]])
+        regex_hit = bool(rx_b and rx_b.search(top["title"] or ""))
         # 27 Nov: a searched mission named by any viewer clip of the moment -> its search_boost (Breakfast Run +15):
         # ratio +0.1 per point (~+1 score point each, vod.py), and it ranks ahead of equal-view moments
         ms = max((mission_of(y["title"]) for y in g["clips"]), key=lambda h: h.get("boost", 0) if h else -1, default={})

@@ -382,16 +382,23 @@ def overflow(a, done, orig):
     --overflow-age hours of being made. When YouTube posts it later, Instagram already has it and skips it."""
     yt_state = YT if a.follow == "en" else os.path.join(YT, a.follow)
     ok = _lines(os.path.join(yt_state, "approved.txt"))
-    passed, held = set(), set()
+    passed, failed = set(), set()
     for rv in read_jsonl(os.path.join(YT, "review.jsonl")):  # last verdict wins
         f = rv.get("file")
         if not f:
             continue
-        (passed.add if rv.get("passed") else passed.discard)(f)
+        if rv.get("passed"):
+            passed.add(f); failed.discard(f)
+        else:
+            passed.discard(f); failed.add(f)
     hidden = _lines(os.path.join(YT, "panel-hidden.txt"))
     yt_done = set(yt_posted(a.follow))
     now, out = time.time(), []
-    for f in ok | passed:
+    try:
+        import publish as _pub
+    except Exception:
+        _pub = None
+    for f in (ok - failed) | passed:
         if (f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f)
                 or tiktok_only(f)):
             continue
@@ -408,8 +415,9 @@ def overflow(a, done, orig):
             title = m.group(1).strip() if m else ""
         except OSError:
             pass
+        who = (_pub.streamer_of({"file": f}) if _pub else "") or os.path.basename(os.path.dirname(f))
         out.append({"file": f, "video": f, "at": at, "title": title, "src": "ig-first",
-                    "streamer": os.path.basename(os.path.dirname(f))})
+                    "streamer": who})
     return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
@@ -424,16 +432,18 @@ COVERS = os.path.join(ROOT, "output", "instagram", "covered")
 
 
 def with_cover(video):
-    """Instagram takes a Reel's cover from a frame of the video (an image cover needs a public URL), so burn the
-    big-text cover CLIP.thumb.jpg (what YouTube already uses) onto the very first frame, 1/30 s, and the grid /
-    Reels tab show it. Falls back to the plain video if there is no cover or ffmpeg fails."""
+    """Instagram takes a Reel's cover from a frame of the video. When config instagram.cover_frame is false (default
+    since 12 Dec audit: 1/30s static thumbnail flash hurt 0-3s Reel retention and forced a full re-encode), keep
+    the original video untouched."""
+    if not (ig_cfg().get("cover_frame", False)):
+        return video
     import subprocess
     thumb = os.path.splitext(video)[0] + ".thumb.jpg"
     if not os.path.exists(thumb):
         return video
     os.makedirs(COVERS, exist_ok=True)
     out = os.path.join(COVERS, os.path.relpath(video, ROOT).replace(os.sep, "_"))
-    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(video):
+    if os.path.exists(out) and os.path.getmtime(out) >= max(os.path.getmtime(video), os.path.getmtime(thumb)):
         return out
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-t", "1", "-i", thumb, "-filter_complex",
            "[1:v]scale=1080:1920,format=yuv420p[c];[0:v][c]overlay=enable='lt(n,1)'[v]", "-map", "[v]", "-map", "0:a?",

@@ -6,7 +6,7 @@
 #   LANES="streamer content-rewards gta6-gameplay" ./launch.sh   the current default set (or choose any enabled lanes)
 #   ./launch.sh lanes                              list lanes and their services
 #
-#   preflight → live record/detect/score/render/translate/thumbnail (lanes/streamer/start-live.sh)
+#   preflight → live record/detect/score/render/thumbnail (lanes/streamer/start-live.sh)
 #             → YouTube auto-post, one watcher per signed-in account (publish.py watch --launch)
 #             → VOD catch-up worker (reads output/vod/queue.txt, low priority)
 #
@@ -29,8 +29,8 @@
 #
 #   FORCE=1 ./launch.sh         start even if preflight reports problems
 #   NO_LIVE=1 / NO_POST=1 / NO_VOD=1 ./launch.sh   skip a part (NO_<SERVICE>=1 for any service; NO_CR=1: no Content Rewards submit alerts, NO_IG=1: no Instagram, NO_TT=1: no TikTok)
-#   POST_ACCOUNTS="en de"       which YouTube accounts post (default: every account with a sign-in + channel)
-#   All start-live.sh knobs pass through: MAX, MIN_SCORE, QUALITY, LANGS, LANG_MIN, NATIVE, NATIVE_MAX, and a watchlist:
+#   POST_ACCOUNTS="en"       which YouTube accounts post (default: every account with a sign-in + channel)
+#   All start-live.sh knobs pass through: MAX, MIN_SCORE, QUALITY, and a watchlist:
 #   ./launch.sh kaicenat yt:IShowSpeed xqc
 cd "${0:A:h}"
 PY=.venv/bin/python
@@ -73,8 +73,7 @@ svc_running() {   # is the service itself up (no matter who started it)?
     tiktok)    pgrep -f '^\.venv/bin/python pipeline/publish_tiktok\.py watch' >/dev/null ;;
     publish-*) pgrep -f "^\.venv/bin/python pipeline/publish\.py watch --launch --account ${1#publish-}\$" >/dev/null ;;
     live)      pgrep -f 'start-live\.sh' >/dev/null || pgrep -f '^\.venv/bin/python lanes/streamer/live\.py' >/dev/null ;;
-    vod)       # the VOD worker is a shell loop; a launch.sh from before 18 Nov 22:40 runs it inline (main + subshells)
-               (( $(pgrep -f '^/bin/zsh \./launch\.sh$' | wc -l) >= 2 )) ;;
+    vod)       loop_alive vod || pgrep -f 'pipeline/vod\.py' >/dev/null ;;
     *)         lane_pat $1 && pgrep -f "$REPLY" >/dev/null ;;   # any lane service (lanes/*/lane.json)
   esac
 }
@@ -85,7 +84,7 @@ vod_worker() {   # one URL at a time from the queue, low CPU priority so live re
       url=${line%% *}; who=${${line#* }:#$url}
       { grep -vxF "$line" $QUEUE > $QUEUE.tmp; mv $QUEUE.tmp $QUEUE; }
       echo "$(date +%T) VOD start: $url"
-      CLIP_LANE=streamer nice -n 15 $PY pipeline/vod.py "$url" ${who:+--streamer} ${who:+$who} --top ${VOD_TOP:-8} --langs "${LANGS-}" \
+      CLIP_LANE=streamer nice -n 15 $PY pipeline/vod.py "$url" ${who:+--streamer} ${who:+$who} --top ${VOD_TOP:-8} \
         && echo "$line" >> output/vod/queue.done \
         || { echo "$line" >> output/vod/queue.failed; echo "$(date +%T) VOD failed: $url (see above)"; }
     fi
@@ -120,7 +119,7 @@ stop_svc() {   # stop one service and its loop
   case $1 in
     panel)     pkill -f '^\.venv/bin/python pipeline/panel\.py' ;;
     review)    pkill -f '^\.venv/bin/python pipeline/review\.py watch' ;;
-    farm)      pkill -f 'lanes/streamer/vodstory\.py farm' ;;
+    farm)      pkill -f 'lanes/streamer/vodstory\.py farm-watch' ;;
     cleanup)   pkill -f 'pipeline/cleanup\.py watch' ;;
     perf)      pkill -f '^\.venv/bin/python pipeline/perf\.py watch' ;;
     repost)    pkill -f '^\.venv/bin/python pipeline/repost\.py watch' ;;
@@ -238,7 +237,7 @@ case "$1" in
     done ;;
   approve)
     for acct in ${=POST_ACCOUNTS:-$(accounts)}; do echo "── [$acct]"; $PY pipeline/publish.py queue --account $acct; done
-    echo "\napprove with: $PY pipeline/publish.py approve <clip.mp4> [--account de]   (or 'approve all')"
+    echo "\napprove with: $PY pipeline/publish.py approve <clip.mp4>   (or 'approve all')"
     exit 0 ;;
 esac
 
@@ -258,7 +257,7 @@ trap stop_all INT TERM
 caffeinate -dimsu -w $$ &
 
 # ── 2..5. every service in its own restart loop + supervisor (see header). Saved so later re-spawns match this launch.
-{ for v in LANES MAX MIN_SCORE QUALITY LANGS LANG_MIN NATIVE NATIVE_MAX MAX_LAG_MIN VOD_TOP PANEL_LAN; do
+{ for v in LANES MAX MIN_SCORE QUALITY MAX_LAG_MIN VOD_TOP PANEL_LAN; do
     (( ${(P)+v} )) && echo "export $v=${(qq)${(P)v}}"
   done } > $LOOPDIR/env
 print -l -- "$@" > $LOOPDIR/live-args

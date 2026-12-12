@@ -4,7 +4,8 @@
   "default": true,
   "services": {
     "gameplay": {"script": "lanes/gta6-gameplay/gameplay.py", "args": ["watch"], "nice": 15},
-    "radar":    {"script": "pipeline/topicradar.py", "args": ["watch"], "nice": 15}
+    "radar":    {"script": "pipeline/topicradar.py", "args": ["watch"], "nice": 15},
+    "ranking":  {"script": "pipeline/ranking.py", "args": ["watch"], "nice": 15}
   },
   "inputs": {
     "twitch_category": "Grand Theft Auto VI",

@@ -199,7 +199,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
 SUBSCORES = ("payoff_pts", "stakes", "legible", "surprise")
 KINDS = ("crash_fail", "stunt", "weird_world", "rage", "scare", "roast_take", "story", "first_time", "action",
          "cutscene", "talk", "idle")
-CUTSCENE_CAP = 6.0  # 0-10 scale; still renders at hard_min 6 (config), but ranks below real gameplay beats.
+CUTSCENE_CAP = 5.5  # below hard_min (6.0): skips non-nostalgia cutscenes BEFORE wasting render + titler + review compute.
 # 25 Nov compliance audit: the cap is ranking only. A cutscene beat he did not cause is also a MANUAL HOLD: the
 # decision record's gate.cutscene makes review.py hold it and every publisher refuse it until the owner clears it
 # (rights.py content_holds / clear). Rockstar targets isolated cutscenes, plot dialogue and endings (RULES.md §6).
@@ -283,6 +283,8 @@ def judge(d):
     elif d["score"] < floor:
         d["skip"] = f"nothing happens: score {d['score']:.0f} < {floor:.0f}" + (
             f" ({d.get('reason')})" if d.get("reason") else "")
+    elif d.get("legible") is not None and d["legible"] <= 3:
+        d["skip"] = f"not legible to a stranger (legible {d['legible']:.0f}/10)"
     else:
         if str(d.get("verdict", "")).upper() != "CLIP":
             soft.append(f"editor leaned SKIP: {d.get('reason') or '-'}")

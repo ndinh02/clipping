@@ -12,22 +12,20 @@ does not make coherent sense from start to finish; a FAIL also removes the clip 
   1. VISUAL  - contact sheet of 12 frames + thumbnail + ffmpeg checks (black/frozen video, silence):
                layout (face on top, gameplay below, nothing blurred/broken), captions readable and not cut off,
                no menus/loading screens/AFK, end card, nothing that gets a Short removed.
-  2. TEXT    - transcript, burned-in caption words, TITLE / CAPTION / BANNER / PIN / TAGS (+ DE version):
+  2. TEXT    - transcript, burned-in caption words, TITLE / CAPTION / BANNER / PIN / TAGS:
                spelling, misheard names, title <= 70 chars, matches what happens, no spoilers, no slurs.
   3. SENSE   - does the clip make sense to a stranger and is it worth posting: funny, rage bait, something big
                happened, chat going crazy, story moment, clean start/end.
 Visual runs first and also describes what happens, so SENSE judges the real clip, not just the title.
 
-A 3/3 clip is appended to output/youtube/approved.txt (and de/approved.txt when that account's translated
-version passed the text check), so the running publish.py watchers post it at the normal pace and caps.
+A 3/3 clip is appended to output/youtube/approved.txt, so the running publish.py watchers post it at the normal pace and caps.
 Fail-closed: any error, timeout or unreadable reply counts as a FAIL (retried once on the next loop).
 SECOND CHANCE (18 Nov 23:30): a FAIL whose reasons are ALL fixable gets the reviewers' feedback applied once, then one
 re-review: wrong title/banner -> retitle from what was seen; facecam crop wrong -> re-render gameplay-only from the clip's
-.kit; garbled captions -> re-render without the quoted junk words + low-confidence whisper words; broken translation ->
-DE dropped. NSFW, no payoff, menus, incoherent scenes, spoilers, no gameplay need other footage: no second chance.
+.kit; garbled captions -> re-render without the quoted junk words + low-confidence whisper words. NSFW, no payoff, menus, incoherent scenes, spoilers, no gameplay need other footage: no second chance.
 State: output/youtube/review.jsonl. Work files: output/review/<clip>/.
 Models: env REVIEW_VISUAL_MODEL (default sonnet, needs images -> Claude CLI), text + sense via llm.py
-(z.ai GLM first, Claude Haiku backup). Set REVIEW_ALL_CLAUDE=1 to run text + sense on Claude Sonnet too.
+(Claude Haiku). Set REVIEW_ALL_CLAUDE=1 to run text + sense on Claude Sonnet too.
 """
 import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -115,7 +113,7 @@ def top_face(f, dur, n=8):
     top half + median sharpness of the top half. Measured 18 Nov: good stacks 44-1208 sharp; the broken no-facecam blur fill was 11
     (its 3/8 'faces' were game characters, so the face count alone is not enough)."""
     import cv2, numpy as np
-    from facecam import CASCADE
+    from facecam import CASCADE, faces_2x
     hits, sharp = 0, []
     end = max(1.0, dur - 3.0)  # skip the end card
     for i in range(n):
@@ -125,9 +123,10 @@ def top_face(f, dur, n=8):
         img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
         if img is None:
             continue
-        top = cv2.cvtColor(img[: img.shape[0] // 2], cv2.COLOR_BGR2GRAY)
+        top_bgr = img[: img.shape[0] // 2]
+        top = cv2.cvtColor(top_bgr, cv2.COLOR_BGR2GRAY)
         sharp.append(cv2.Laplacian(cv2.resize(top, (540, 480)), cv2.CV_64F).var())
-        if len(CASCADE.detectMultiScale(cv2.equalizeHist(top), 1.1, 5, minSize=(80, 80))):
+        if faces_2x(top_bgr) or len(CASCADE.detectMultiScale(cv2.equalizeHist(top), 1.1, 5, minSize=(80, 80))):
             hits += 1
     return {"top_face_frames": f"{hits}/{len(sharp)}", "top_sharpness": round(float(np.median(sharp)), 1) if sharp else None,
             "_hits": hits, "_n": len(sharp)}
@@ -137,11 +136,11 @@ def no_cam(f):
     """True when render_seam used the gameplay-only layout on purpose (no usable facecam): kit.json cam 'none' or
     every shot is a gameplay/chat layout. Fix 4 (19 Nov). 30 Nov: easter_egg / jank formats are gameplay-only by design
     (also after the kit folder is cleaned up)."""
-    if clip_format(f) in ("easter_egg", "jank"):
+    if clip_format(f) in ("easter_egg", "jank", "ranking"):
         return True
     try:
         kit = json.load(open(os.path.join(os.path.splitext(f)[0] + ".kit", "kit.json")))
-        return not render_seam_cam_usable(kit.get("cam")) or all(s[2] in ("full", "game", "chat", "blackchat")
+        return not render_seam_cam_usable(kit.get("cam")) or all(s[2] in ("letterbox", "full", "game", "chat", "blackchat")
                                                                   for s in kit.get("shots", []))
     except Exception:
         return False
@@ -181,6 +180,12 @@ TIKTOK_MUSIC_NOTE = ("THIS CLIP IS TIKTOK-ONLY: its .tiktok_only sidecar confirm
                      "instruction overrides the YouTube music guidance below.\n")
 
 
+RANKING_NOTE = ("FORMAT FOR THIS CLIP: RANKING COMPILATION (pipeline/ranking.py). A 5-to-1 countdown of 5 DIFFERENT "
+                "GTA 6 streamer clips stitched in order #5 -> #1 with a top-left ranked list and 16:9 letterbox framing. "
+                "Multiple scenes and multiple streamers are BY DESIGN: NEVER fail for incoherent_scenes, multiple "
+                "streamers, top-half black bars, or missing speech captions.\n")
+
+
 def jank(f):
     return bool(re.search(r"_jk(\.[a-z]{2})?\.mp4$", f or ""))
 
@@ -207,6 +212,7 @@ def tiktok_only(f):
 
 def fmt_note(f):
     return ((JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+            + (RANKING_NOTE if clip_format(f) == "ranking" else "")
             + (NOCAM_NOTE if no_cam(f) else ""))
 
 
@@ -306,7 +312,10 @@ def transcript(f, wdir):
         tr = " ".join((f"[{w['s']:.1f}s] " if i == 0 or words[i - 1]["w"].rstrip().endswith((".", "?", "!"))
                        or w["s"] - words[i - 1]["e"] >= 0.6 or i % 6 == 0 else "") + w["w"] for i, w in enumerate(words))
         chat = " | ".join(f"[{m[0]:.0f}s] {m[1]}: {m[3]}" for m in (d.get("chat") or []) if len(m) > 3)
-        caps = " ".join((f"[{w['s']:.1f}s] " if i % 6 == 0 else "") + w["w"] for i, w in enumerate(words))
+        if clip_format(f) in ("jank", "easter_egg"):
+            caps = "(no speech captions burned in for this format)"
+        else:
+            caps = " ".join((f"[{w['s']:.1f}s] " if i % 6 == 0 else "") + w["w"] for i, w in enumerate(words))
         return tr[:4500], caps[:2200], chat[-2500:]
     cache = os.path.join(wdir, "whisper.json")
     if not os.path.exists(cache):
@@ -324,10 +333,8 @@ def transcript(f, wdir):
 def sidecars(f):
     base = os.path.splitext(f)[0]
     out = {}
-    for lang, suf in (("en", ""), ("de", ".de")):
-        p = f"{base}{suf}.txt"
-        if os.path.exists(p) and (lang == "en" or os.path.exists(f"{base}{suf}.mp4")):
-            out[lang] = open(p, encoding="utf-8").read().strip()
+    if os.path.exists(base + ".txt"):
+        out["en"] = open(base + ".txt", encoding="utf-8").read().strip()
     return out
 
 
@@ -377,7 +384,7 @@ def ask_text(prompt, cwd, kind="text"):
 
 
 RULES = ("Context: we run a YouTube Shorts / TikTok channel that clips livestreams of any kind: games, Just "
-         "Chatting, IRL, reactions (Kai Cenat, IShowSpeed, CaseOh, xQc, German streamers...). Main layout: streamer "
+         "Chatting, IRL, reactions (Kai Cenat, IShowSpeed, CaseOh, xQc...). Main layout: streamer "
          "facecam on TOP half, gameplay (or the stream's main view) on BOTTOM half, one "
          "ALL-CAPS caption word in a black box on the seam (older clips may instead use full gameplay with a small "
          "facecam, or short cuts to a black screen with chat; those styles are fine if the face and the action are "
@@ -415,7 +422,7 @@ STRICT = (
     "spoilers), broken render (wrong size, no audio), missing or wrong captions, black/frozen footage (trust the ffmpeg "
     "numbers), or upload text that CONTRADICTS what the clip shows/says.\n"
     "  FIXABLE = title quality, spelling, framing/layout, caption timing, the cut boundary (starts mid-sentence, ends "
-    "before the payoff or mid-reaction), a menu/loading stretch at an edge, a second unrelated scene, translation, tags, "
+    "before the payoff or mid-reaction), a menu/loading stretch at an edge, a second unrelated scene, tags, "
     "an unmasked strong swear in TITLE/BANNER/THUMBNAIL (profanity_text), copyrighted music in a clip of 60 s or less "
     "(copyright_music; over 60 s it is a BLOCKER).\n"
     "  PREFERENCE = humor, taste, 'worth posting', pacing, dark-but-normal footage, thumbnail looks. Never a reason to FAIL.\n"
@@ -431,7 +438,7 @@ STRICT = (
     "REASON: one sentence, max 25 words (for a PASS: why it is good to post).\n"
     "Categories: nsfw, slur, doxx, self_harm, spoiler, broken_render, captions_incorrect, black_frozen, "
     "metadata_contradiction, title_quality, spelling, layout, caption_timing, cut_boundary, menu_screen, "
-    "incoherent_scenes, translation, tags, copyright_music, profanity_text, humor, worth_posting, taste, pacing, dark, "
+    "incoherent_scenes, tags, copyright_music, profanity_text, humor, worth_posting, taste, pacing, dark, "
     "thumbnail.\n")
 
 
@@ -512,10 +519,10 @@ def visual_agent(f, wdir, sheet, thumb, tech, tr="", audio=""):
 
 
 def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
-    langs = ", ".join(side)
     on = owner_note_of(f)
     lb = topic.label(topic.clip_category(f))
     prompt = (rules(f) + (JANK_NOTE if clip_format(f) == "jank" else "") + (EASTER_EGG_NOTE if easter_egg(f) else "")
+              + (RANKING_NOTE if clip_format(f) == "ranking" else "")
               + "You are reviewer 2 of 3: TEXT. Everything the viewer reads must be correct.\n\n"
               + (f"OWNER'S NOTE (the channel owner watched this clip; trust it about what happens in it): {on}\n\n" if on else "")
               + (f"FACT (from the recording itself, not a claim): this clip is from the stream of '{streamer}'. Crediting "
@@ -526,11 +533,11 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
               f"What we SEE in the clip (from the visual reviewer, who looked at the frames):\n{seen}\n\n"
               + "".join(f"--- {l.upper()} upload text (TITLE=video title, CAPTION=description, BANNER=on-video text, "
                         f"PIN=pinned comment, TAGS=hashtags) ---\n{t}\n\n" for l, t in side.items()) +
-              "Check: (1) TITLE <= 70 characters, max 1 emoji, either topic-first (game streams: the game name first, "
-              "e.g. 'Minecraft creepers are evil 😭 - xQc'; non-game streams: what happens, e.g. 'this stranger was not "
-              "ready 😭 - Speed') or a half-sentence the streamer says ('Just give me a little time... - Ludwig'); "
-              "for Kai Cenat, IShowSpeed and CaseOh the name may come first ('Kai Cenat vs the police 😭'). Speech-to-text is rough, so a quote that "
-              "is close to what is said counts as real. The title must match what is actually said/happens (no clickbait about things not in the clip); "
+              "Check: (1) TITLE <= 80 characters, max 2 emoji: streamer name FIRST + a verb + the concrete visible event, "
+              "with the game name late ('... in GTA 6'), OR game-first for jank/easter-egg/search-lead formats. Never fail "
+              "a title just for putting the streamer name first or for including a short accurate quote. Speech-to-text is "
+              "rough, so a quote that is close to what is said counts as real. The title must match what is actually "
+              "said/happens (no clickbait about things not in the clip); "
               "(1b) VISUALS FIRST (owner, 20 Nov): game EVENTS are proven by the FRAMES, not by the words. Streamers "
               "rarely narrate what happens on screen; they react, joke, reminisce or talk about something else while "
               "it happens. So a game claim (physics, flying, police, NPCs attacking/arguing, a crash, a chase, a glitch, "
@@ -547,19 +554,15 @@ def text_agent(f, wdir, tr, caps, side, seen="(not available)", streamer=""):
               "'*LAUGHS*', '[Music]', 'Thank you for watching', repeated garbage, or obviously misheard words; "
               "(4) no slurs, no story spoilers; (5) TAGS: about 4 hashtags incl. one for the game/topic"
               + (f" (e.g. {topic.hashtag(topic.clip_category(f))})" if lb else "") + " (a wrong count is NOT a FAIL); "
-              f"(6) translated versions ({langs}): natural, correct language, same meaning, not left in English.\n"
-              "(7) COHERENCE from the words: the transcript tells one understandable story/moment from start to end, "
-              "and the title, banner and caption describe exactly that moment. (8) words are never NSFW (innuendo, "
+              "(6) COHERENCE from the words: the transcript tells one understandable story/moment from start to end, "
+              "and the title, banner and caption describe exactly that moment. (7) words are never NSFW (innuendo, "
               "freaky jokes and spoken swearing are fine), BUT an unmasked strong swear in the TITLE, BANNER or "
-              "thumbnail text = FIXABLE profanity_text; (9) COPYRIGHTED MUSIC: song lyrics running through the "
+              "thumbnail text = FIXABLE profanity_text; (8) COPYRIGHTED MUSIC: song lyrics running through the "
               "transcript that the streamer is not saying himself (a song on the in-game radio / his music) for most "
               "of the clip = copyright_music (quote the lyric lines + seconds; BLOCKER over 60 s, else FIXABLE); the "
               "streamer singing a few lines or freestyling himself is fine and misheard lyrics are not gibberish.\n"
               "One odd word is not a FAIL. A wrong/misleading title, junk captions on screen, or a broken English text = FAIL. "
-              "A broken translation only sets that language to false in langs. Problems that are ONLY in the DE version "
-              "(wrong word, odd grammar, wrong tag count) NEVER make the verdict FAIL: judge the verdict on the EN text, "
-              "captions and transcript, and put the DE problem in langs only.\n" + STRICT +
-              reply(', "langs": {' + ", ".join(f'"{l}": true|false' for l in side) + "}"))
+              "A wrong tag count alone NEVER makes the verdict FAIL.\n" + STRICT + reply())
     d, backend = ask_text(prompt, wdir)
     d = parse(d)
     return d, backend
@@ -697,7 +700,7 @@ def review(c, censored=False, repaired=False):
                    f"judge mainly from the words; do NOT FAIL for something 'not visible / not shown / not confirmed by the frames': "
                    "nobody has looked at the frames yet, and the clip runs to the end of the cut. Equally, do NOT FAIL "
                    "because the TRANSCRIPT does not mention or confirm an event in the title/banner/caption, or because the "
-                   "audio alone has no payoff: events and visual payoffs are checked against the frames next):\n{br}"
+                   f"audio alone has no payoff: events and visual payoffs are checked against the frames next):\n{br}"
                    + (f"\nVIDEO SCAN made from the clip's own frames at render (the title and caption were written from "
                       f"it; trust it for what is visible, and never invent visual details beyond it): {scan_of(f)}"
                       if scan_of(f) else ""))
@@ -723,9 +726,8 @@ def review(c, censored=False, repaired=False):
     return finish(c, f, v, tech, t0, censored, repaired, tr)
 
 
-TRANSLATION_ONLY = re.compile(r"^(?!.*(TITLE MISMATCH|INCOHERENT|NSFW|caption|transcript|EN |english)).*"
-                              r"(\bDE\b|german|translation|hashtag|tags?\b|streamer name|unverifiable name)",
-                              re.I | re.S)
+TAGS_ONLY = re.compile(r"^(?!.*(TITLE MISMATCH|INCOHERENT|NSFW|caption|transcript|EN |english)).*"
+                       r"(hashtag|tags?\b|streamer name|unverifiable name)", re.I | re.S)
 
 
 DARK = re.compile(r"\b(dark|darker|near-black|nearly black|almost black|dim|low.light|night|poorly lit|unlit|murky)\b", re.I)
@@ -747,40 +749,36 @@ def soften_dark(v, tech):
 
 
 def soften(v):
-    """Fix 1 (19 Nov): the text reviewer killed good EN clips over a DE word, a 5th hashtag or 'can't verify the
-    streamer'. Those only drop the affected language now; the clip itself is judged on EN text, captions, transcript."""
+    """Fix 1 (19 Nov): the text reviewer killed good clips over a 5th hashtag or 'can't verify the streamer'.
+    Those side issues never fail a clip; it is judged on its text, captions, transcript."""
     t = v.get("text") or {}
     r = t.get("reason", "")
     name_only = (re.search(r"streamer.{0,40}(name|credit|identif)|(name|credit).{0,40}(mismatch|unverifiable)", r, re.I)
                  and not re.search(r"TITLE MISMATCH|INCOHERENT|NSFW|garbl|misheard|gibberish", r, re.I))
-    if t.get("pass") or t.get("error") or not (TRANSLATION_ONLY.search(r) or name_only):
+    if t.get("pass") or t.get("error") or not (TAGS_ONLY.search(r) or name_only):
         return
-    langs = dict(t.get("langs") or {})
-    if re.search(r"\bde\b|german", r, re.I):
-        langs["de"] = False
-    langs["en"] = True
-    t.update({"verdict": "PASS", "pass": True, "langs": langs, "softened": r,
-              "reason": f"PASS (softened): EN fine; side issue only: {r}"[:300]})
+    t.update({"verdict": "PASS", "pass": True, "softened": r,
+              "reason": f"PASS (softened): text fine; side issue only: {r}"[:300]})
 
 
 def grounding_now(f):
     """Deterministic metadata check of the clip's CURRENT upload text against its final-cut transcript + scan."""
+    if clip_format(f) == "ranking":
+        return None  # multi-streamer 5-to-1 compilation: single-streamer grounding does not apply
     try:
         import grounding
         base = os.path.splitext(f)[0]
         rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
         def fields(p):
             t = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
-            return {k: (re.search(rf"^{k.upper()}:\s*(.+)$", t, re.M) or [None, ""])[1].strip() for k in grounding.FIELDS}
+            return {k: (re.search(rf"^{k.upper()}:[ \t]*(.+)$", t, re.M) or [None, ""])[1].strip() for k in grounding.FIELDS}
         en = fields(base + ".txt")
-        tr = {"de": fields(base + ".de.txt")} if os.path.exists(base + ".de.mp4") else {}
-        streamer = (re.search(r"^🎥 @(.+)$", open(base + ".txt", encoding="utf-8").read(), re.M) or [None, ""])[1].strip() \
+        streamer = (re.search(r"^🎥 (?:#\d+\s+)?@(\S+)", open(base + ".txt", encoding="utf-8").read(), re.M) or [None, ""])[1].strip() \
             if os.path.exists(base + ".txt") else ""
         scan = ((rj.get("meta") or {}).get("titler") or {}).get("scan", "")
         if not any(en.values()):
             return None
-        return grounding.check(en, rj.get("words") or [], streamer, topic.clip_category(f, streamer), scan,
-                               translations=tr)
+        return grounding.check(en, rj.get("words") or [], streamer, topic.clip_category(f, streamer), scan)
     except Exception as e:
         log(f"grounding check failed ({e})")
         return None
@@ -829,7 +827,7 @@ def apply_policy(c, f, rec, d, censored=False, tr="", g=None):
                             "grounding": {k: (g or {}).get(k) for k in ("ok", "coverage", "violations")} if g else None})
     learn.observe(rec)  # every review measures the open rule proposals (support / counter-evidence)
     if disp == "approve":
-        approve(c, (v.get("text") or {}).get("langs") or {})
+        approve(c)
     elif disp == "reject":
         unapprove(f)
         if not rec["errors"]:
@@ -883,7 +881,7 @@ def settle(c, rec, why):
 # map to no_cam, which deleted the streamer from the clip. It now re-detects the cam on the kit's cut and keeps the
 # face layout; gameplay-only is only ever chosen by render_seam's face gate or by an owner note asking for it.
 FIXES = {"title_mismatch": "retitle", "thumbnail": "retitle", "layout": "recam",
-         "garbled_text": "captions", "translation": "drop_langs",
+         "garbled_text": "captions",
          # 18 Nov 23:40 (owner: re-render from what the reviewers said): menus / dead start or end / a second scene
          # can often be cut away inside the kept cut; recut_window() asks a model for the coherent part or says no
          "menu_screen": "recut", "no_payoff": "recut", "incoherent_scenes": "recut"}
@@ -896,12 +894,12 @@ def kit_of(f):
 
 
 def no_captions(f):
-    """30 Nov: a clip whose format has no speech captions on purpose (jank, easter_egg): never a captions repair."""
-    return is_jank(f) or clip_format(f) in ("jank", "easter_egg")
+    """30 Nov: a clip whose format has no speech captions on purpose (jank, easter_egg, ranking): never a captions repair."""
+    return is_jank(f) or clip_format(f) in ("jank", "easter_egg", "ranking")
 
 
 def is_jank(f):
-    """*_jk.mp4 (or *_jk.<lang>.mp4), or its kit says meme: a jank meme clip without speech captions."""
+    """*_jk.mp4 , or its kit says meme: a jank meme clip without speech captions."""
     if re.search(r"_jk(\.[a-z]{2})?\.mp4$", os.path.basename(f or "")):
         return True
     k = kit_of(f)
@@ -1046,8 +1044,8 @@ _SECOND = {}  # file -> second_chance "before" info, attached by apply_policy to
 
 
 def _fingerprint(f):
-    """(mp4 mtime+size, title .txt hash, thumb mtime, language variants): equal before and after a repair = nothing
-    changed. Thumb + variants count too: a thumbnail fix only re-renders the cover, drop_langs only deletes variants."""
+    """(mp4 mtime+size, title .txt hash, thumb mtime): equal before and after a repair = nothing
+    changed. The thumb counts too: a thumbnail fix only re-renders the cover."""
     base = os.path.splitext(f)[0]
 
     def mt(p, size=False):
@@ -1060,7 +1058,7 @@ def _fingerprint(f):
         h = hashlib.sha1(open(base + ".txt", "rb").read()).hexdigest()
     except OSError:
         h = None
-    return mt(f, True), h, mt(base + ".thumb.jpg"), tuple(sorted(glob.glob(glob.escape(base) + ".*.mp4")))
+    return mt(f, True), h, mt(base + ".thumb.jpg")
 
 
 def second_chance(c, rec, tr):
@@ -1088,7 +1086,6 @@ def second_chance(c, rec, tr):
                 raise RuntimeError("retitle failed")
         elif os.path.exists(base + ".thumb.jpg"):
             sh([sys.executable, os.path.join(HERE, "thumbs.py"), f, "--force"], timeout=180)
-        drop_variants(base)  # DE still shows the old layout / captions / title: EN only after a repair
     except Exception as e:
         log(f"   ♻️ second chance failed ({e})")
         return settle(c, {**rec, "second_chance": {**before, "error": str(e)[:200]}}, f"repair failed: {str(e)[:120]}")
@@ -1235,14 +1232,6 @@ def note_fixes(rec, f, note):
     return fixes
 
 
-def drop_variants(base):
-    for lang in ("de",):
-        for suf in (".mp4", ".txt", ".thumb.jpg"):
-            p = f"{base}.{lang}{suf}"
-            if os.path.exists(p):
-                os.remove(p)
-
-
 def retitle(c, rec, tr, owner=""):
     """Rewrite TITLE/BANNER/CAPTION/PIN from what the visual reviewer SAW + the transcript and rebuild the thumbnail.
     Returns True when the text was rewritten (second_chance then reviews once more)."""
@@ -1256,7 +1245,7 @@ def retitle(c, rec, tr, owner=""):
     seen = (vs.get("visual") or {}).get("what_happens") or ""
     why = " | ".join(vs[k].get("reason", "") for k in ("visual", "text", "sense") if k in vs and not vs[k].get("pass")
                      and not vs[k].get("skipped"))
-    streamer = (re.search(r"^🎥 @(.+)$", old, re.M) or [None, ""])[1].strip()
+    streamer = (re.search(r"^🎥 (?:#\d+\s+)?@(\S+)", old, re.M) or [None, ""])[1].strip()
     # 19 Nov: the same writer as render_seam (pipeline/titler.py): frames of the clip's own cut + cut-only transcript
     # + what the visual reviewer saw + the rejection reasons, then the claim check. No second, different prompt.
     try:
@@ -1267,7 +1256,7 @@ def retitle(c, rec, tr, owner=""):
             rj = {}
         kit = kit_of(f)
         cut = os.path.join(kit, "cut.mp4") if kit else f
-        draft = {k: (re.search(rf"^{k.upper()}:\s*(.+)$", old, re.M) or [None, ""])[1].strip() for k in titler.FIELDS}
+        draft = {k: (re.search(rf"^{k.upper()}:[ \t]*(.+)$", old, re.M) or [None, ""])[1].strip() for k in titler.FIELDS}
         tmp = tempfile.mkdtemp(prefix="retitle_")
         fields, rep = titler.write(cut, rj.get("words") or [], rj.get("chat") or [], streamer, tmp,
                                    brief=(rj.get("meta") or {}).get("brief"), draft=draft, rejected=why, seen=seen, owner=owner,
@@ -1286,12 +1275,30 @@ def retitle(c, rec, tr, owner=""):
     if not new["TITLE"] or len(new["TITLE"]) > 80 or (new == {k.upper(): v for k, v in draft.items()} and not owner):
         log(f"retitle gave unusable/unchanged text: {new}")
         return False
+    try:
+        import profanity
+        for pk in ("TITLE", "BANNER"):
+            if new.get(pk):
+                new[pk] = profanity.clean_text(new[pk])
+    except Exception:
+        pass
     shutil.copy(txt, base + ".txt.before-retitle")
     lines = old.splitlines()
     for k, val in new.items():
         if val:
             lines = [f"{k}: {val}" if ln.startswith(k + ":") else ln for ln in lines]
-    open(txt, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    updated_txt = "\n".join(lines) + "\n"
+    open(txt, "w", encoding="utf-8").write(updated_txt)
+    try:
+        import render_seam
+        tags_m = re.search(r"^TAGS:[ \t]*(.+)$", updated_txt, re.M)
+        meta_sync = {"title": new.get("TITLE", ""), "banner": new.get("BANNER", ""),
+                     "caption": new.get("CAPTION", ""), "pin": new.get("PIN", ""),
+                     "tags": tags_m.group(1).strip() if tags_m else ""}
+        render_seam.write_social(base, meta_sync, streamer,
+                                 link=f"twitch.tv/{streamer}" if streamer else "")
+    except Exception:
+        pass
     if os.path.exists(base + ".thumb.jpg"):
         sh([sys.executable, os.path.join(HERE, "thumbs.py"), f, "--force"], timeout=180)
     log(f"retitled via {backend}: {new['TITLE']!r} (was {re.search(r'^TITLE: (.+)$', old, re.M)[1] if 'TITLE:' in old else '?'})"
@@ -1334,7 +1341,7 @@ CENSOR_NSFW = False  # True = black-box nudity (pipeline/censor.py) and re-revie
 
 def purge_hidden():
     """Owner (18 Nov): hiding a clip in the panel = 'remove it'. Never post it, take it off every approved.txt,
-    and delete the clip and all its files (translations, thumbnails, captions, review work) to free space."""
+    and delete the clip and all its files (thumbnails, captions, review work) to free space."""
     if not os.path.exists(HIDDEN):
         return 0
     out_root = os.path.join(ROOT, "output") + os.sep
@@ -1428,7 +1435,7 @@ def is_rejected(r):
     return d == "reject" or (d is None and not r.get("second_chance_pending"))
 
 
-KIT_KEEP_S = 1800  # an approved clip's kit stays 30 min (late DE translation), then goes (~60 MB each)
+KIT_KEEP_S = 1800  # an approved clip's kit stays 30 min (late repairs), then goes (~60 MB each)
 
 
 def purge_kits():
@@ -1511,7 +1518,6 @@ def process_notes():
             except Exception as e:  # a failed re-render must not lose the text rewrite + review
                 log(f"   💬 re-render failed: {e}")
                 cut = f"re-render failed ({str(e)[:80]})"
-            drop_variants(os.path.splitext(f)[0])  # DE still shows the old cut: EN only after a recut
         _note_update(ts, stage="rewriting text")
         changed = retitle(c, prev, "", owner=note)
         if not changed and fixes and os.path.exists(os.path.splitext(f)[0] + ".thumb.jpg"):
@@ -1554,20 +1560,17 @@ def sync_approved():
     return n
 
 
-def approve(c, langs):
+def approve(c):
     """Write the clip into each account's approved.txt that may post it (publish.py watchers pick it up)."""
     f = c["file"]
     accs = P.load_accounts()
     who = P.streamer_of(c)
     for name, acc in accs.items():
-        lang = acc.get("lang", name)
         own = {x.lower().removeprefix("yt:") for x in acc.get("streamers", [])}
         claimed = {x.lower().removeprefix("yt:") for k, v in accs.items() if k != name
                    for x in v.get("streamers", [])} - own
         if who in claimed:
-            continue  # e.g. a German streamer belongs to the DE channel, never to EN
-        if lang != "en" and not (P.variant(f, lang) and langs.get(lang)) and who not in own:
-            continue  # this account needs a translated version that also passed the text check
+            continue  # a streamer another account claims is never posted here
         state, _ = P.account_paths(name)
         if not os.path.isdir(state):
             continue
@@ -1585,6 +1588,8 @@ def todo(a):
         if P.awaiting_lane_routing(c):
             continue  # casual.py must finish music/platform routing before reviewers see final metadata
         r = done.get(f)
+        if title_pending(f) and not (r or {}).get("passed"):
+            r = None  # 2 Dec: placeholder title from a model outage: re-title + review fresh, old error records don't count
         if r and not (r.get("errors") and r.get("retry", 0) < 1 and not r.get("passed")):
             continue  # reviewed (errors get one retry)
         if (c.get("score") or 0) < a.min_score:
@@ -1593,25 +1598,75 @@ def todo(a):
         if a.max_age and age_h > a.max_age:
             continue
         base = os.path.splitext(f)[0]
-        newest = max(os.path.getmtime(p) for p in [f] + [base + s for s in (".de.mp4", ".txt")]
+        newest = max(os.path.getmtime(p) for p in [f] + [base + ".txt"]
                      if os.path.exists(p))
         if time.time() - newest < a.settle:
-            continue  # translations may still be rendering
+            continue  # sidecars may still be written
         if f in posted:
             continue
         out.append(c)
     return out
 
 
+def title_pending(f):
+    return os.path.exists(os.path.splitext(f)[0] + ".title_pending")
+
+
+def model_down():
+    """'usage limit until 03:12' while llm.py knows the model can't answer, else ''. Every reviewer would error and
+    burn the clip's one retry, so the queue waits instead."""
+    try:
+        import llm
+        d = llm.down()
+        return f"{d.get('kind', 'down')} until {time.strftime('%H:%M', time.localtime(d['until']))}" if d else ""
+    except Exception:
+        return ""
+
+
+def fix_pending_title(f):
+    """Re-title a clip whose text is the outage placeholder (retitle.py: titler from the final cut, cover + IG/TikTok
+    text rebuilt). True = ready for review. After 3 failed tries the flag goes and the reviewers judge it as is."""
+    flag = os.path.splitext(f)[0] + ".title_pending"
+    try:
+        st = json.load(open(flag))
+    except Exception:
+        st = {}
+    try:
+        import retitle
+        res = retitle.retitle(f, False)
+    except Exception as e:
+        res = f"error {type(e).__name__}: {e}"
+    if res == "ok" or res.startswith("kept old"):
+        os.remove(flag)
+        log(f"   re-titled after the outage ({res}): {os.path.relpath(f, ROOT)}")
+        return True
+    st["tries"] = st.get("tries", 0) + 1
+    st["last"] = res[:200]
+    if model_down() or st["tries"] < 3:
+        json.dump(st, open(flag, "w"))
+        log(f"   re-title waits ({res[:120]}): {os.path.relpath(f, ROOT)}")
+        return False
+    os.remove(flag)
+    log(f"   re-title gave up after {st['tries']} tries ({res[:120]}); reviewing as is: {os.path.relpath(f, ROOT)}")
+    return True
+
+
 def cmd_once(a):
+    down = model_down()
+    if down:
+        log(f"model {down}: review paused (clips wait, no retry is used up)")
+        return 0
     rows = todo(a)[: a.limit or None]
     if not rows:
         log("nothing waiting")
     for c in rows:
         purge_rejected()  # keep the 3-min promise while a long batch is being reviewed
+        fresh = title_pending(c["file"])
+        if fresh and not fix_pending_title(c["file"]):
+            continue
         prev = reviews().get(c["file"])
         rec = review(c)
-        if prev and prev.get("errors"):
+        if prev and prev.get("errors") and not fresh:  # an outage-placeholder clip starts with a clean retry
             rec["retry"] = prev.get("retry", 0) + 1
             save(rec)
     return len(rows)
@@ -1683,7 +1738,7 @@ def main():
     # owner (18 Nov): review ALL clips, every one ends green (posts) or red (deleted after 3 min)
     ap.add_argument("--min-score", type=float, default=0, help="only review clips with pipeline score >= this")
     ap.add_argument("--max-age", type=float, default=0, help="only clips rendered in the last N hours (0 = any)")
-    ap.add_argument("--settle", type=float, default=90, help="wait N s after the last file write (translations)")
+    ap.add_argument("--settle", type=float, default=90, help="wait N s after the last file write")
     ap.add_argument("--every", type=float, default=45)
     ap.add_argument("--limit", type=int, default=0)
     a = ap.parse_args()

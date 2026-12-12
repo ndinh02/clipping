@@ -323,7 +323,7 @@ def run_job(j):
     lf = os.path.join(STATE, f"{j['id']}.log")
     out = None
     with open(lf, "w") as fh:
-        p = subprocess.Popen([PY, os.path.join(HERE, "vod.py"), url, "--events", ev, "--top", "1", "--min-score", "0",
+        p = subprocess.Popen([PY, os.path.join(HERE, "vod.py"), url, "--events", ev, "--top", "1", "--min-score", "0", "--fresh",
                               "--streamer", j["streamer"]] + (["--format", j["format"]] if j.get("format") else [])
                              # 30 Nov: desk jobs are GTA 6 by construction; a VOD titled 'LOSING MY MIND' gave no category
                              + (["--category", "Grand Theft Auto VI"] if j.get("search_target") else []),

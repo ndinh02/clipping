@@ -2,12 +2,12 @@
 
 Run standalone to watch a channel:  .venv/bin/python pipeline/chat.py darkviperau
 """
-import glob, json, os, re, socket, statistics, subprocess, sys, tempfile, threading, time
+import glob, json, os, random, re, socket, statistics, subprocess, sys, tempfile, threading, time
 from collections import deque
 
 GAME_WORDS = re.compile(r"\b(bug+ed|bug|glitch\w*|lag+y?|lagging|t[\s-]?pose|npc|crash\w*|physics|ragdoll|rockstar|broken|desync|clipping|stuck|wtf|what happened|how did|ICANT|jumpscare|aaa+|no+o+|rip)\b|💀", re.I)
 TALK_WORDS = re.compile(r"\b(true+|real|based|facts|hot take|w take|l take|agree|cap|ratio|he'?s right|so true|valid|preach|rant|story time|chat is this real)\b", re.I)
-CLIP_WORDS = re.compile(r"\b(clip+(\s?(it|that|this))?|clipped|vod)\b", re.I)
+CLIP_WORDS = re.compile(r"\b(clip+(\s?(it|that|this))?|clipped)\b", re.I)
 # what chat types when something actually happened (learned from Ludwig's chat, 17 Nov)
 REACT = re.compile(r"\b(l+m+f*a+o+|lo+l+|wtf+|what+|huh+|holy|wo+a+h+|no+ ?wa+y|no+o+|omg+|gg+|ff*|w+|l+|karma|deserved|sniped|owned|geeg|insane|crazy|nah+|dead|ded|im+ crying|icant|kekw|omegalul|lulw?|pog\w*|meme|template|video essay|rip|o7|(ha){2,}h?|(ja){2,}|(ah){3,})\b|\?{2,}|!{2,}|💀|😭|😂|🤣|:skull:|:loudly_crying_face:|:face_with_tears_of_joy:|:rolling_on_the_floor_laughing:", re.I)
 GREET = re.compile(r"\b(hi+|hello|hey+|yo+|gm|gn|good ?(morning|night)|bye+|o7|w stream|yt|youtube|twitch|play|plz|please)\b", re.I)
@@ -28,7 +28,8 @@ class Chat:
         while True:
             try:
                 s = socket.create_connection(("irc.chat.twitch.tv", 6667), timeout=300)
-                s.sendall(f"CAP REQ :twitch.tv/tags\r\nNICK justinfan{int(time.time()) % 100000}\r\nJOIN #{self.channel}\r\n".encode())
+                nick = f"justinfan{random.randint(10000, 999999)}"
+                s.sendall(f"CAP REQ :twitch.tv/tags\r\nNICK {nick}\r\nJOIN #{self.channel}\r\n".encode())
                 buf = b""
                 while True:
                     data = s.recv(4096)
@@ -153,6 +154,14 @@ class SpikeDetector:
         ratio = len(recent) / max(mu, 0.5)
         zmin, rmin, nmin = (2.5, 1.8, 4) if self.late else (3, 2.2, 6)
         hit = (z >= zmin and ratio >= rmin and len(recent) >= nmin) or (clips >= (1 if self.late else 2) and ratio >= 1.5)
+        # Huge fast chats (Kai, Speed, CaseOh, xQc: >=20 msgs/6s) rarely jump 2.2x in raw volume;
+        # detect reaction-share surges just like vod.py's detect_react().
+        if not hit and mu >= 20 and len(recent) >= 20 and ratio >= 1.15:
+            base_msgs = self.chat.window(max(now - 186, self.chat.started), now - 12)
+            base_react = (sum(1 for m in base_msgs if REACT.search(m)) / len(base_msgs)) if base_msgs else 0.0
+            cur_react = sum(1 for m in recent if REACT.search(m)) / len(recent)
+            if cur_react >= max(0.35, base_react + 0.18):
+                hit = True
         if not hit:
             return None
         short = [m.strip().lower() for m in recent if len(m.strip()) <= 6]

@@ -705,6 +705,269 @@
    "games_allowed": "",
    "approver": "owner (ndinh02)",
    "reviewed_at": "2026-11-29"
+  },
+  {
+   "id": "small-heyyouvideogame-2026-12",
+   "streamer": "heyyouvideogame",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-strippin-2026-12",
+   "streamer": "strippin",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-kurexus-2026-12",
+   "streamer": "kurexus",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-misterarther-2026-12",
+   "streamer": "misterarther",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-swagg-2026-12",
+   "streamer": "swagg",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-cerbervt-2026-12",
+   "streamer": "cerbervt",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-arckon-2026-12",
+   "streamer": "arckon",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-carmen-2026-12",
+   "streamer": "carmen",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-sheriffeli-2026-12",
+   "streamer": "sheriffeli",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "small-deedge_live-2026-12",
+   "streamer": "deedge_live",
+   "basis": "accepted_risk",
+   "lane": "small-streamers",
+   "evidence": "No permission or campaign. Small-streamer lane: owner approved posting game-only clips (no facecam, streamer tagged on screen + in every caption) on 2026-12-01 and accepts claim/takedown risk (RULES.md section 8).",
+   "valid_from": "2026-12-01",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "gta ?(6|vi)|grand theft auto vi",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-01"
+  },
+  {
+   "id": "risk-joe_bartolozzi-2026-12",
+   "streamer": "joe_bartolozzi",
+   "basis": "accepted_risk",
+   "evidence": "No permission or campaign. Owner asked on 2 Dec 2026 to clip his live GTA 6 stream alongside the other watchlist streamers, on the same accepted claim/takedown risk as ludwig etc. (RULES.md §8).",
+   "valid_from": "2026-12-02",
+   "valid_until": "2026-12-31",
+   "platforms": [
+    "youtube",
+    "instagram",
+    "tiktok"
+   ],
+   "territories": [
+    "*"
+   ],
+   "commercial": false,
+   "disclosure": {
+    "ad": false
+   },
+   "games_allowed": "",
+   "approver": "owner (ndinh02)",
+   "reviewed_at": "2026-12-02"
   }
  ]
 }

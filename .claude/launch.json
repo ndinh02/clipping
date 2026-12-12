@@ -6,6 +6,12 @@
       "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": ["pipeline/panel.py", "--port", "8791"],
       "port": 8791
+    },
+    {
+      "name": "panel-redesign",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["pipeline/panel.py", "--port", "8793"],
+      "port": 8793
     }
   ]
 }

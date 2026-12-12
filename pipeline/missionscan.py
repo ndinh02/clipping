@@ -19,6 +19,7 @@ Endings / cutscenes stay blocked elsewhere (RULES.md §6): this only says WHICH 
   python pipeline/missionscan.py watch                          # service: scan passes while work is left
   python pipeline/missionscan.py windows --term "Breakfast Run"  # where a searched mission must be (no reading)
   python pipeline/missionscan.py locate --term "Breakfast Run"   # read those windows (search desk, 30 Nov)
+  python pipeline/missionscan.py order                          # does config story order match the cards read?
 Writes output/vod/stories/missionscan.json.
 """
 import argparse, datetime as dt, glob, json, math, os, sys, tempfile, time
@@ -368,15 +369,16 @@ def windows(term, vs=None, spans_=None, category=CATEGORY):
 PROBE_STEP = 30 * 60   # probe: one 5-min chunk per this many VOD seconds (a mission card every ~20-40 min)
 
 
-def probe(term, budget=6, streamers=None, category=CATEGORY):
+def probe(term, budget=6, streamers=None, category=CATEGORY, vs=None):
     """Streamers with no window for `term` (no ordered mission card known near it) get sparse probe chunks, so the
     next locate() can bracket. Only the VODs between their last card before the target and the first card after it
-    (earliest first: story missions are played in order). -> chunks read."""
+    (earliest first: story missions are played in order). vs: the VODs to read (default all_vods(); the small-streamer
+    lane passes its own, which may have no viewer clips: they start at 'first' or 0). -> chunks read."""
     order = story_index(category)
     if term not in order:
         return 0
     i = order[term]
-    vs = all_vods()
+    vs = vs if vs is not None else all_vods()
     rows = _load(OUT, {}).get("spans", [])
     have = {s["streamer"] for s in rows if s["mission"] == term} | {w[0]["streamer"] for w in windows(term, vs, rows)}
     meta = _load(OUT, {}).get("vods", {})
@@ -405,7 +407,7 @@ def probe(term, budget=6, streamers=None, category=CATEGORY):
             if n >= budget or meta.get(v["id"], {}).get("fails", 0) >= MAX_FAILS:
                 break
             cache = _load(_cache(v["id"]), {}).get("chunks", {})
-            first = min(c["vod_offset"] for c in v["clips"])
+            first = v.get("first", min([c["vod_offset"] for c in v.get("clips") or []] or [0]))
             todo_k = [k for k in range(int(first // mw.CHUNK), int(v["end"] // mw.CHUNK) + 1, PROBE_STEP // mw.CHUNK)
                       if str(k) not in cache]
             if not todo_k:
@@ -438,12 +440,12 @@ def probe(term, budget=6, streamers=None, category=CATEGORY):
     return n
 
 
-def locate(term, budget=12, streamers=None, category=CATEGORY):
+def locate(term, budget=12, streamers=None, category=CATEGORY, vs=None):
     """Read at most `budget` new chunks inside the windows where `term` must be (best streamers first: `streamers`
     = ordered preference list, others after). Stops a window at the target's card or at a card further in the story.
-    -> (chunks read, [found spans])."""
+    vs: the VODs to search (default all_vods()). -> (chunks read, [found spans])."""
     order = story_index(category)
-    vs = all_vods()
+    vs = vs if vs is not None else all_vods()
     ws = windows(term, vs)
     pref = {s: k for k, s in enumerate(streamers or [])}
     ws.sort(key=lambda w: (pref.get(w[0]["streamer"], len(pref)), w[2] - w[1]))
@@ -502,6 +504,32 @@ def locate(term, budget=12, streamers=None, category=CATEGORY):
     return n, found
 
 
+def order_check(category=CATEGORY):
+    """How well the config's story order (missions[0:story_order_len]) matches the cards read on screen: consecutive
+    card pairs per VOD in order vs out of order, plus the missions most often out of place. -> dict."""
+    order = story_index(category)
+    by = {}
+    for s in _load(OUT, {}).get("spans", []):
+        by.setdefault(str(s["vod_id"]), []).append(s)
+    ok, bad, blame = 0, [], {}
+    for vid, L in by.items():
+        L = [s for s in sorted(L, key=lambda s: s["start"]) if s["mission"] in order]
+        for a, b in zip(L, L[1:]):
+            if a["mission"] == b["mission"]:
+                continue
+            if order[a["mission"]] < order[b["mission"]]:
+                ok += 1
+            else:
+                bad.append((a["streamer"], vid, a["mission"], b["mission"]))
+                for m in (a["mission"], b["mission"]):
+                    blame[m] = blame.get(m, 0) + 1
+    unordered = [m for m in (searchname._section(category) or {}).get("missions", [])
+                 if (m if isinstance(m, str) else m.get("term")) not in order]
+    return {"in_order": ok, "out_of_order": len(bad), "pairs": bad,
+            "most_out_of_place": sorted(blame.items(), key=lambda kv: -kv[1])[:10],
+            "not_in_story_order": [m if isinstance(m, str) else m.get("term") for m in unordered]}
+
+
 def watch(budget=12):
     """launch.sh service: short passes (live renders and the farm keep priority via nice) while chunks are left."""
     while True:
@@ -525,7 +553,7 @@ def report(st):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["scan", "spans", "watch", "plan", "locate", "windows"])
+    ap.add_argument("cmd", choices=["scan", "spans", "watch", "plan", "locate", "windows", "order"])
     ap.add_argument("--term", default="Breakfast Run", help="locate / windows: the mission to find")
     ap.add_argument("--chunks", type=int, default=12, help="new chunks per pass (~70 s each)")
     ap.add_argument("--vod", help="only this VOD id")
@@ -543,6 +571,16 @@ def main():
         n = sum(len(x) for x in need.values())
         print(f"{len(jobs)} contexts in {len(need)} VODs need their mission; at most {n} chunks = "
               f"{n * mw.CHUNK / 3600:.1f} h of VOD, ~{n * 70 / 3600:.1f} h to read (less: reading stops at the first card)")
+        return
+    if a.cmd == "order":
+        r = order_check()
+        tot = r["in_order"] + r["out_of_order"]
+        print(f"{r['in_order']} of {tot} consecutive card pairs follow config story order "
+              f"({r['in_order'] / max(1, tot):.0%})")
+        for who, vid, x, y in r["pairs"]:
+            print(f"  out of order: {who:13} {vid}  {x} -> {y}")
+        print("most out of place: " + ", ".join(f"{m} ({n})" for m, n in r["most_out_of_place"]))
+        print(f"not in story order (appended, can't be bracketed): {', '.join(r['not_in_story_order']) or '-'}")
         return
     if a.cmd == "windows":
         ws = windows(a.term)

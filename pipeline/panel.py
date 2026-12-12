@@ -99,7 +99,7 @@ def ig_state():
 
 def ns_for(name, acc):
     return P.argparse.Namespace(auto=False, min_score=None, gap=15, daily_max=20, launch=True, max_age=6,
-                                max_streak=3, lang=acc.get("lang", name), streamers=acc.get("streamers", []),
+                                max_streak=1, lang=acc.get("lang", name), streamers=acc.get("streamers", []),
                                 channel=acc.get("channel", ""))
 
 
@@ -362,18 +362,13 @@ def state():
         else:  # review.py reviews every clip (owner, 18 Nov)
             r["review"] = {"status": "pending"}
 
-        for lang in [l for l in ("de",) if l in per]:  # translation preview only when its channel is in the panel
-            v = f"{base}.{lang}.mp4"
-            if os.path.exists(v):
-                r["variants"][lang] = {"file": v, "title": P.sidecar(v).get("TITLE", ""),
-                                       "thumb": f"{base}.{lang}.thumb.jpg" if os.path.exists(f"{base}.{lang}.thumb.jpg") else None}
         for name, s in per.items():
             if f in s["posted"]:
                 st = "posted"
             elif f in s["approved"]:
                 st = "approved"
             elif f not in s["good"]:
-                st = "blocked"   # already on another channel and no translation for this one
+                st = "blocked"   # already on another channel, or a gate holds it
             elif s["good"][f]:
                 st = "auto"      # will go out without approval (auto/sleep mode)
             else:
@@ -394,7 +389,7 @@ def state():
         r.update(format=fmt, legible=lg, format_route=route)
         pv = {p: platform_view(f, p, dur, plat_on[p]) for p in ("youtube", "instagram", "tiktok")}
         r["platform_variants"] = {
-            "youtube": {"label": "YouTube Shorts" + (" · Search" if fmt == "search_mission" else ""),
+            "youtube": {"label": "YouTube Shorts" + (" · Search" if fmt in ("search_mission", "small_search") else ""),
                         "title": r["title"], "durationSecs": dur, **pv["youtube"]},
             "instagram": {"label": f"Instagram Reel (≤{caps['instagram']:g}s)", "title": ig_t or r["title"],
                           "durationSecs": dur, **pv["instagram"]},
@@ -536,6 +531,154 @@ _AN = {"t": 0, "d": None}
 AN_LOCK = threading.Lock()
 
 
+ANALYSIS_RUN = os.path.join(OUTPUT, "perf", "analysis_run.json")
+
+
+def _perf_busy():
+    return subprocess.run(["pgrep", "-f", "pipeline/perf.py (collect|analyze)"], capture_output=True).returncode == 0
+
+
+def analysis_run():
+    """{started, finished, ok, error, running} of the last panel-started analysis (1 Dec, Home page)."""
+    try:
+        r = json.load(open(ANALYSIS_RUN))
+    except (OSError, ValueError):
+        r = {}
+    r["running"] = bool(r.get("started") and not r.get("finished") and _perf_busy())
+    if r.get("started") and not r.get("finished") and not r["running"]:
+        r["error"] = r.get("error") or "interrupted (panel restarted mid-run?)"
+    return r
+
+
+def start_analysis():
+    """perf.py collect, then analyze --explain (real views -> per-video 7-day table + reasons). False if one runs."""
+    if _perf_busy():
+        return False
+    py = os.path.join(ROOT, ".venv", "bin", "python")
+
+    def save(d):
+        tmp = ANALYSIS_RUN + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, ANALYSIS_RUN)
+
+    def work():
+        st = {"started": time.time()}
+        save(st)
+        with open(os.path.join(LOGDIR, "perf-panel.log"), "a") as log:
+            for step in (["collect"], ["analyze", "--explain"]):
+                r = subprocess.run([py, "pipeline/perf.py", *step], cwd=ROOT, stdout=log, stderr=subprocess.PIPE,
+                                   text=True)
+                log.write(r.stderr)
+                if r.returncode:
+                    st.update(finished=time.time(), ok=False,
+                              error=f"perf.py {step[0]} exit {r.returncode}: {(r.stderr.strip().splitlines() or [''])[-1][:200]}")
+                    return save(st)
+        st.update(finished=time.time(), ok=True)
+        save(st)
+
+    os.makedirs(os.path.dirname(ANALYSIS_RUN), exist_ok=True)
+    save({"started": time.time()})
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
+_POSTED = {"t": 0, "d": {}}
+
+
+def posted_urls():
+    """file -> [{where, url}] over every panel YouTube account + Instagram. Cached 60 s (the Produce tab polls)."""
+    if time.time() - _POSTED["t"] < 60:
+        return _POSTED["d"]
+    out = {}
+    with LOCK:
+        for name, acc in accounts().items():
+            P.use_account(name)
+            for f, p in P.posted().items():
+                if p.get("url"):
+                    out.setdefault(f, []).append({"where": f"YouTube {acc.get('channel') or name}", "url": p["url"]})
+    try:
+        for f, r in IG.ig_posted().items():
+            if r.get("event") == "done" and r.get("url"):
+                out.setdefault(f, []).append({"where": "Instagram", "url": r["url"]})
+    except Exception:
+        pass
+    _POSTED.update(t=time.time(), d=out)
+    return out
+
+
+_PIPES = {"t": 0, "d": None}
+
+
+def pipelines_data():
+    """2 Dec: every video pipeline (lanes) with its services, counts and recent videos. Cached 20 s."""
+    if _PIPES["d"] is None or time.time() - _PIPES["t"] > 20:
+        import pipelines
+        _PIPES.update(t=time.time(), d=pipelines.summary(posted_urls()))
+    return _PIPES["d"]
+
+
+def pipeline_service(svc, on):
+    """./launch.sh start|stop <svc> for a pipeline or helper service (detached; its loop keeps it up)."""
+    import pipelines
+    if svc not in pipelines.service_state():
+        raise ValueError(f"unknown service {svc!r}")
+    subprocess.Popen(["zsh", "./launch.sh", "start" if on else "stop", svc], cwd=ROOT, start_new_session=True,
+                     stdout=open(os.path.join(LOGDIR, "panel-services.log"), "a"), stderr=subprocess.STDOUT)
+    _PIPES["d"] = None
+
+
+def home_data():
+    """GET /api/home: what the Home page needs, cheap (reads files, no API calls)."""
+    import perf
+    rep = perf.jload(perf.REPORT, {})
+    queue = 0
+    for c in state()["clips"]:   # same rules as stateOf() in panel.html: only 'needs review' counts
+        en = ((c.get("acc") or {}).get("en") or {}).get("state") or "review"
+        rv = (c.get("review") or {}).get("status")
+        own = c.get("owner") or {}
+        if en in ("posted", "approved", "auto") or own.get("reject") or c.get("hidden") or rv in ("rejected", "hold") \
+                or own.get("hold"):
+            continue
+        queue += 1
+    plats = rep.get("platforms") or {}
+    feats = ("streamer", "source", "length", "post_et", "crowd_2h", "kind", "score", "format", "title_name",
+             "late_stream", "search_desk")
+
+    def block(key, legacy=False):
+        """One platform's 7-day verdicts, drivers and LLM reasons (2 Dec: YouTube, Instagram and TikTok)."""
+        pl = plats.get(key) or {}
+        p7 = pl.get("posts_7d") or (rep.get("posts_7d") if legacy else None) or {}
+        for side in ("top", "bottom"):   # cleanup.py deletes posted files: no cover to ask for then
+            for p in p7.get(side) or []:
+                if p.get("file") and not os.path.exists(p["file"]):
+                    p["file"] = None
+        ex = pl.get("explain") or (rep.get("explain") if legacy else None) or {}
+        # strongest feature buckets (enough posts): the "what wins / what loses" chart
+        bs = [b for f in feats for b in (pl.get("tables") or {}).get(f, []) if b.get("enough") and b.get("lift")]
+        drivers = sorted([b for b in bs if b["lift"] >= 1.25], key=lambda b: -b["lift"])[:6] + \
+            sorted([b for b in bs if b["lift"] <= 0.7], key=lambda b: b["lift"])[:6]
+        return {"connected": bool(pl),
+                "drivers": [{k: b.get(k) for k in ("feature", "value", "lift", "n", "hit_rate", "avg")} for b in drivers],
+                "posts_7d": {k: p7.get(k) for k in ("days", "n", "median", "hit_views", "dead_views", "top", "bottom")},
+                "explain": {k: ex.get(k) for k in ("summary", "why_winners", "why_dead", "per_video", "at", "by")},
+                "channel": {k: pl.get(k) for k in ("posts", "settled", "views", "hits", "dead", "median")}}
+
+    by = {"youtube": block("youtube_en", legacy=True), "instagram": block("instagram"), "tiktok": block("tiktok")}
+    if not by["tiktok"]["connected"]:
+        try:
+            import publish_tiktok as TT
+            scope = (TT.secret().get("scope") or "") if os.path.exists(TT.SECRET) else ""
+        except Exception:
+            scope = ""
+        by["tiktok"]["why_empty"] = (
+            "TikTok sends no view numbers yet: the sign-in lacks the video.list permission." if scope else
+            "TikTok is not signed in.")
+        by["tiktok"]["connect_cmd"] = ".venv/bin/python pipeline/publish_tiktok.py auth --scopes user.info.basic,video.upload,video.list"
+    return {"queue": queue, "analysed_at": rep.get("at"), "run": analysis_run(), "by_platform": by,
+            **{k: by["youtube"][k] for k in ("drivers", "posts_7d", "explain", "channel")},
+            "alerts": rep.get("alerts") or []}
+
+
 def analytics_data(max_age=20):
     with AN_LOCK:
         if not _AN["d"] or time.time() - _AN["t"] > max_age:
@@ -642,13 +785,14 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
-            if u.path in ("/", "/classic"):   # 29 Nov: new auditor panel; the old one stays at /classic
+            if u.path == "/":
                 extra = {"Set-Cookie": f"panelkey={KEY}; Path=/; SameSite=Strict"} if KEY else None
-                page = "panel.html" if u.path == "/" else "panel-classic.html"
-                return self.send(200, open(os.path.join(HERE, page), encoding="utf-8").read(),
+                return self.send(200, open(os.path.join(HERE, "panel.html"), encoding="utf-8").read(),
                                  "text/html; charset=utf-8", extra)
             if u.path == "/api/state":
                 return self.send(200, state())
+            if u.path == "/api/home":   # 1 Dec: Home page (review queue + per-video analysis at 7 days)
+                return self.send(200, home_data())
             if u.path == "/api/perf":   # perf.py report: real views -> lessons (24 Nov)
                 import perf
                 return self.send(200, perf.jload(perf.REPORT, {}))
@@ -672,6 +816,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/produce/jobs":
                 import produce
                 return self.send(200, {"jobs": produce.jobs()[-40:][::-1], "worker": produce.worker_running()})
+            if u.path == "/api/pipelines":   # 2 Dec: every lane's pipeline + its recent videos (Produce tab)
+                return self.send(200, pipelines_data())
             if u.path == "/api/comments":   # 29 Nov phase 4: watcher comments (synced every 30 min in the background)
                 import comments
                 threading.Thread(target=comments.sync, daemon=True).start()   # no-op while the last sync is fresh
@@ -785,14 +931,9 @@ class H(BaseHTTPRequestHandler):
                     perf.set_status(str(body.get("id", "")), "enabled" if path.endswith("enable") else "disabled")
                 except SystemExit as ex:
                     return self.send(400, {"error": str(ex)})
-            elif path == "/api/insights/refresh":   # pull fresh numbers now (perf.py collect + analyze, background)
-                busy = subprocess.run(["pgrep", "-f", "pipeline/perf.py (collect|analyze)"], capture_output=True).returncode == 0
-                if not busy:
-                    py = os.path.join(ROOT, ".venv", "bin", "python")
-                    log = open(os.path.join(LOGDIR, "perf-panel.log"), "a")
-                    subprocess.Popen(["/bin/sh", "-c", f'"{py}" pipeline/perf.py collect && "{py}" pipeline/perf.py analyze'],
-                                     cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
-                return self.send(200, {"ok": True, "started": not busy})
+            elif path in ("/api/insights/refresh", "/api/analysis/run"):   # collect + analyze --explain, background
+                started = start_analysis()
+                return self.send(200, {"ok": True, "started": started, "run": analysis_run()})
             elif path == "/api/produce/submit":
                 import produce
                 try:
@@ -801,6 +942,12 @@ class H(BaseHTTPRequestHandler):
                 except (ValueError, TypeError) as ex:
                     return self.send(400, {"error": str(ex)})
                 return self.send(200, {"ok": True, "job": job})
+            elif path == "/api/pipelines/service":   # 2 Dec: start/stop one pipeline service from the Produce tab
+                try:
+                    pipeline_service(str(body.get("service", "")), bool(body.get("on")))
+                except ValueError as e:
+                    return self.send(400, {"error": str(e)})
+                return self.send(200, {"ok": True})
             elif path == "/api/produce/cancel":
                 import produce
                 return self.send(200, {"ok": produce.cancel(str(body.get("id", "")))})

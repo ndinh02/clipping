@@ -16,6 +16,7 @@ LANE = os.environ.get("CLIP_LANE", "").strip()
 LANE_PATH = os.path.join(ROOT, "lanes", LANE, "config.json") if LANE else ""
 
 DEFAULTS = {
+    "render": {"layout": "letterbox"},
     "capture": {"pre": 70, "post": 125, "post_talk": 125},
     "boundary": {
         "presets": {"short": {"pre": 20, "post": 45}, "normal": {"pre": 40, "post": 75},
@@ -65,6 +66,8 @@ DEFAULTS = {
                "min_score": 50, "window": "12:00-18:00", "gap_min": 90, "hide_original": False},
     # vodstory.py watch (24 Nov): when every watched streamer is offline, or live but quiet (no clip worth posting
     # for quiet_min), farm their recent GTA VODs so the queue never runs dry. per_pass contexts every check.
+    # ranking.py watch (2 Dec): the daily 5-to-1 "Ranking GTA 6's Craziest Moments" compilation, built once a day
+    "ranking": {"enabled": True, "run_at": "18:00"},
     "backlog": {"enabled": True, "quiet_min": 90, "per_pass": 2, "days": 7, "min_views": 20, "skip_raised": True},
     # panel + service reminders for the owner: [{"text": ..., "due": "YYYY-MM-DD HH:MM" (CET), "done": false}]
     "reminders": [],

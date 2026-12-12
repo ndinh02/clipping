@@ -59,6 +59,27 @@ def z(x):
     return (x - x.mean()) / (x.std() + 1e-6)
 
 
+def is_letterbox_clip(f):
+    """12 Dec letterbox layout (full 16:9 at y=630..1238 with black bars above & below)? -> [(start, end)] or None."""
+    base, shots = os.path.splitext(f)[0], None
+    try:
+        shots = json.load(open(base + ".review.json")).get("shots")
+    except Exception:
+        pass
+    try:
+        if not shots:
+            kit = json.load(open(base + ".kit/kit.json"))
+            off = (kit.get("tease") or {}).get("len", 0.0)
+            shots = [(a + off, b + off, k) for a, b, k in kit.get("shots") or []]
+        if shots:
+            iv = [(float(a), float(b)) for a, b, k in shots if k == "letterbox"]
+            tot = max(float(sh[1]) for sh in shots)
+            return iv if sum(b - a for a, b in iv) >= 0.6 * tot else None
+    except Exception:
+        pass
+    return None
+
+
 def is_stack_clip(f, y, skin):
     """v7 kailive stack? -> [(start, end)] stack intervals on the clip clock, or None. kit.json's shots are
     authoritative (a short blackchat/punch shot can sit between stacks); else seam at y=960 + face above it."""
@@ -121,6 +142,17 @@ def analyse(f, n):
 
     # 24 Nov (owner: "covers badly cut"): the v7 stack puts the FACE on top and gameplay below the seam. The old split
     # logic read the streamer's white shirt as a pinned banner and zoomed rows 628-900 (his chest) into the hero.
+    lb_iv = is_letterbox_clip(f)
+    if lb_iv:
+        ok = (t >= 0.4) & (t <= dur - END_CARD) & np.array([any(a + 0.3 <= x <= b - 0.3 for a, b in lb_iv) for x in t])
+        score = np.where(ok, z(grad[:, 58:119].mean(1)) + 0.6 * z(sat[:, 58:119].mean(1)), -9e9)
+        picks = []
+        for i in np.argsort(score)[::-1]:
+            if score[i] < -1e8 or len(picks) >= n:
+                break
+            if all(abs(t[i] - t[j]) >= 1.2 for j in picks):
+                picks.append(i)
+        return [(float(t[i]), "letterbox", (580, 1188)) for i in picks or [int(len(t) / 3)]], 0
     stack = is_stack_clip(f, y, skin)
     if stack:
         sd = grad[:, STACK_ROWS[0] // 10:]
@@ -410,7 +442,10 @@ def thumb_label(f, title, streamer=""):
     handle = re.sub(r"[^a-z0-9]", "", (streamer or "").lower())
     bad = {w for w in tw if len(w) >= 3 and handle and w in handle} | set(_words(streamer)) | {"gta", "6", "vi"}
     # a short quoted shout in the title is the label ('Yells 'NEON!'' -> NEON!), like competitors' '*EVIL LAUGH*'
-    for q in re.findall(r"['\"‘“]([^'\"’”]{2,24})['\"’”]", title or ""):
+    # Avoid splitting on internal contraction apostrophes (e.g. "She's 'Literally Fine'", "'Let's Rubberneck!'")
+    q_rx = r'"([^"]{2,24})"|“([^”]{2,24})”|(?<!\w)\'((?:[^\']|(?<=\w)\'(?=\w)){2,24})\'(?!\w)|(?<!\w)‘((?:[^’]|(?<=\w)’(?=\w)){2,24})’(?!\w)'
+    for m_q in re.finditer(q_rx, title or ""):
+        q = next(g for g in m_q.groups() if g is not None)
         if 1 <= len(_words(q)) <= 3 and not set(_words(q)) & bad:
             return q.strip().upper()
     try:
@@ -435,12 +470,11 @@ def thumb_label(f, title, streamer=""):
     return " ".join(sorted(keep, key=len, reverse=True)[:1]).upper()
 
 
-def render_frame(f, t, out, label=""):
+def render_frame(f, t, out, label="", kind="stack"):
     """27 Nov (Studio): the image that earned our 8.6% search CTR (30K impressions, 'GTA 6 breakfast run') was NOT the
-    designed cover: YouTube's vertical Shorts thumbnail (i.ytimg.com/vi/ID/oar2.jpg) is a frame of the video itself:
-    streamer's face on top, the boxed caption word on the seam ('TRAILER'), the game scene below. For stack (v7) clips
-    the cover is now that frame, untouched: one look on every surface, no text over the face.
-    The payoff carries render_seam's red flash: step forward (max 2.4 s) to the first frame that is not red-tinted."""
+    designed cover: YouTube's vertical Shorts thumbnail (i.ytimg.com/vi/ID/oar2.jpg) is a frame of the video itself.
+    For stack clips the label sits on the seam (y=898); for letterbox clips (16:9 at y=630..1238) it sits in the
+    bottom black bar (y=1280) so it never covers the 16:9 video."""
     end, red = max(0.0, duration(f) - END_CARD - 0.2), None
     for dt in np.arange(0.0, 2.5, 0.3):
         tt = min(t + dt, end)
@@ -453,13 +487,15 @@ def render_frame(f, t, out, label=""):
                 t = tt
                 break
     vf = []
-    if label:   # repaint the seam band (y ~900-1030, the karaoke word sits there) and put the moment's label in it
+    if label:
         txt = label.replace("\\", "").replace("'", "’").replace(":", "\\:").replace("%", "\\%")
-        vf = [f"drawbox=x=0:y=898:w=iw:h=134:color=0x111111:t=fill",
-              f"drawtext=fontfile={IMPACT}:text='{txt}':fontsize=104:fontcolor=white:x=(w-text_w)/2:y=965-text_h/2"]
+        bar_y = 1240 if kind == "letterbox" else 898
+        txt_y = bar_y + 67
+        vf = [f"drawbox=x=0:y={bar_y}:w=iw:h=134:color=0x111111:t=fill",
+              f"drawtext=fontfile={IMPACT}:text='{txt}':fontsize=104:fontcolor=white:x=(w-text_w)/2:y={txt_y}-text_h/2"]
     run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", f, "-frames:v", "1", "-q:v", "2"]
         + (["-vf", ",".join(vf)] if vf else []) + [out])
-    res = {"frame": round(t, 2), "kind": "stack", "style": "frame", "label": label, "red_ratio": red,
+    res = {"frame": round(t, 2), "kind": kind, "style": "frame", "label": label, "red_ratio": red,
            "pass": {"exists": os.path.exists(out)}}
     json.dump(res, open(os.path.splitext(out)[0] + ".json", "w"), indent=1)
     return res
@@ -471,15 +507,17 @@ def meta(f):
     in it against the transcript / what was seen), minus the ' - streamer' ending. BANNER/HOOK only if there is no TITLE."""
     title, banner, streamer = "", "", os.path.basename(os.path.dirname(f))
     txt = os.path.splitext(f)[0] + ".txt"
+    found_credit = False
     if os.path.exists(txt):
         for ln in open(txt, encoding="utf-8"):
             if ln.startswith("TITLE:"):
                 title = ln.split(":", 1)[1].strip()
             if ln.startswith(("BANNER:", "HOOK:")):  # HOOK: = renderer v2 sidecars
                 banner = ln.split(":", 1)[1].strip()
-            m = re.search(r"@(\w+)", ln) if "🎥" in ln else None
-            if m:
-                streamer = m.group(1)
+            if not found_credit and "🎥" in ln:
+                m = re.search(r"@(\w+)", ln)
+                if m:
+                    streamer, found_credit = m.group(1), True
     if title:
         title = re.sub(r"\s+[-–—|]\s+@?" + re.escape(streamer) + r"\s*\W*$", "", title, flags=re.I).strip()
         title = re.sub(r"\s+[-–—|]\s+[^-–—|]{2,30}$", "", title).strip()  # any other ' - name' ending
@@ -562,7 +600,7 @@ def main():
             streamer = a.streamer if a.streamer is not None else streamer
             ranked, banner_h = analyse(f, 12 + a.alts)
             # a caption label inside a gameplay hero means the layout guess was wrong: take the next frame
-            picks = [c for c in ranked if c[1] in ("full", "stack") or not [Y for Y in labels(f, c[0]) if c[2][0] <= Y <= c[2][1]]]
+            picks = [c for c in ranked if c[1] in ("full", "stack", "letterbox") or not [Y for Y in labels(f, c[0]) if c[2][0] <= Y <= c[2][1]]]
             payoff = None
             try:  # the beat on the clip clock (render_seam writes pm + the red-flash beats into CLIP.review.json)
                 rj = json.load(open(base + ".review.json"))
@@ -574,17 +612,19 @@ def main():
             if payoff is not None and not any(payoff - 0.5 <= c[0] <= payoff + 4.0 for c in picks):
                 tp = min(payoff + 1.0, duration(f) - END_CARD - 0.2)  # the reaction right after the beat
                 if tp > 0.4:
-                    picks = picks + ([(tp, "stack", STACK_ROWS)] if ranked[0][1] == "stack" else [(tp, "full", (banner_h + 8, 1320))])
+                    picks = picks + ([(tp, "letterbox", (580, 1188))] if ranked[0][1] == "letterbox"
+                                     else [(tp, "stack", STACK_ROWS)] if ranked[0][1] == "stack"
+                                     else [(tp, "full", (banner_h + 8, 1320))])
             picks, notes = vet(f, picks, payoff)
             print(f"{os.path.basename(f)}: frame vet ({'payoff %.1fs' % payoff if payoff is not None else 'no payoff time'}): "
                   + "; ".join(notes))
             picks = picks[: 1 + a.alts]
             for k, (t, kind, rows) in enumerate(picks):
                 out = base + (".thumb.jpg" if k == 0 else f".thumb{k + 1}.jpg")
-                if a.style == "frame" or (a.style == "auto" and kind == "stack"):
+                if a.style == "frame" or (a.style == "auto" and kind in ("stack", "letterbox")):
                     lab = a.label if a.label is not None else (lab_cache if k else thumb_label(f, raw_title, streamer))
                     lab_cache = lab
-                    res = render_frame(f, t, out, lab)
+                    res = render_frame(f, t, out, lab, kind=kind)
                     print(f"{out}  frame@{t:.2f}s label '{lab}'")
                     continue
                 res = render(f, t, kind, rows, banner_h, title, streamer, out, tmp)
