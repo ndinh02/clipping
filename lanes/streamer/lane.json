@@ -12,8 +12,8 @@
     "missionscan": {"script": "pipeline/missionscan.py", "args": ["watch"], "nice": 15}
   },
   "inputs": {
-    "_watchlist": "27 Nov: agent00 dropped (no rights record, owner). Order = priority (research/AUDIENCE.md). Tier A big Shorts fan bases, Tier B big GTA 6 streams. 23 Nov: Ludwig up to Tier A; Trymacs, German streamers and tfue dropped. ./launch.sh <names...> overrides this for one launch. 2 Dec: joe_bartolozzi added (owner, live GTA 6, ~12k viewers).",
-    "watchlist": ["kaicenat", "yt:IShowSpeed", "ludwig", "caseoh_", "jynxzi", "xqc", "theburntpeanut", "joe_bartolozzi", "typicalgamer", "lacy", "jasontheween", "darkviperau", "ohnepixel", "nickmercs", "angryginge13", "zerkaa", "cohhcarnage", "hutchmf", "quin69", "plaqueboymax", "tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]
+    "_watchlist": "27 Nov: agent00 dropped (no rights record). 13 Dec: hutchmf & plaqueboymax dropped (no rights record). Order = priority (research/AUDIENCE.md).",
+    "watchlist": ["kaicenat", "yt:IShowSpeed", "ludwig", "caseoh_", "jynxzi", "xqc", "theburntpeanut", "joe_bartolozzi", "typicalgamer", "lacy", "jasontheween", "darkviperau", "ohnepixel", "nickmercs", "angryginge13", "zerkaa", "cohhcarnage", "quin69", "tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]
   },
   "clip_logs": ["output/live/clips.jsonl", "output/vod/clips.jsonl"]
 }

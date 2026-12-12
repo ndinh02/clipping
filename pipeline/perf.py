@@ -25,7 +25,7 @@ Lessons that change behaviour map to real knobs only:
 Everything else (blocked / age-restricted videos, crowding, LLM ideas) is ADVICE: shown, never applied.
 Enabled patches live in output/perf/applied.json; clipcfg.py merges it over config/clipping.json.
 """
-import argparse, glob, hashlib, json, os, re, statistics, sys, time
+import argparse, hashlib, json, os, re, statistics, sys, time
 from datetime import datetime, timezone, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))

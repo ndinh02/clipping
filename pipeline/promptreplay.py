@@ -34,7 +34,7 @@ difference whose interval stays clear of 0 is worth acting on.
 LIMITS: views also depend on posting hour, streamer and how crowded the slot was, which the reviewer can't see. A prompt
 can only win on what is inside the clip, so expect modest AUCs; what matters is the DIFFERENCE between variants.
 """
-import argparse, hashlib, json, os, random, re, statistics, sys, time
+import argparse, hashlib, json, os, random, statistics, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))

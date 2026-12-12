@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline checks for topicradar.py (no network, no LLM):  .venv/bin/python pipeline/test_topicradar.py"""
-import json, os, sys, tempfile, time
+import os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import topicradar as R

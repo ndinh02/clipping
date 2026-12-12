@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch-day checklist in 20 seconds:  .venv/bin/python pipeline/preflight.py
 Checks tools, Twitch API keys, Claude CLI (Haiku hooks), Whisper model, fonts, disk, power and network."""
-import os, re, shutil, subprocess, sys, time
+import os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)

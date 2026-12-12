@@ -40,6 +40,8 @@ PIPELINES = [
      "Game-only clips from smaller GTA 6 streamers you approved, streamer tagged"),
     ("casual", "Casual Shorts", "casual-shorts", ["casual-shorts"], "output/casual/clips.jsonl",
      "≤35 s music reactions and funny gameplay; music clips go to TikTok only"),
+    ("ranking", "Daily 5-to-1 Ranking", "gta6-gameplay", ["ranking"], "output/ranking/clips.jsonl",
+     "AI-ranked 5-to-1 countdown compilation of the craziest GTA 6 moments"),
 ]
 # services that make no video themselves but feed or follow the pipelines above
 HELPERS = [("missions", "Mission names (OCR)"), ("missionscan", "Mission hunter"), ("radar", "Topic Radar"),
@@ -58,6 +60,8 @@ def kind_of(row, log):
         return "small"
     if log == "output/casual/clips.jsonl":
         return "casual"
+    if log == "output/ranking/clips.jsonl":
+        return "ranking"
     ln = row.get("lane")
     if ln == "produce":
         return "search" if row.get("search_target") else "produce"

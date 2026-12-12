@@ -575,14 +575,16 @@ def main():
             # Late in a stream chat is half asleep, so a small echo is enough; moment.py's frames judge the rest.
             quiet_chat = audio and sc["chat"] < (LATE_AUDIO_CHAT if late else AUDIO_MIN_CHAT)
             if not ev.get("forced") and (sc["score"] < need or quiet_chat):
-                low = os.path.join(odir, "low")
-                os.makedirs(low, exist_ok=True)
-                keep = os.path.join(low, f"{stamp}_s{sc['score']:02d}.mp4")
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{off:.2f}", "-i", src, "-t", str(pre + post_for(ev)),
-                                "-c", "copy", keep])
+                keep = ""
+                if sc["score"] >= 35:  # only keep borderline 35+ raws for backtesting; drop weak noise immediately
+                    low = os.path.join(odir, "low")
+                    os.makedirs(low, exist_ok=True)
+                    keep = os.path.join(low, f"{stamp}_s{sc['score']:02d}.mp4")
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{off:.2f}", "-i", src, "-t", str(pre + post_for(ev)),
+                                    "-c", "copy", keep])
                 os.remove(src)
                 log(f"[{ch}] ⏭  {'🌙 ' if late else ''}{'🔊 chat did not react, ' if quiet_chat else ''}score {sc['score']} < {need} {'(audio) ' if audio else ''}(chat {sc['chat']} + audio {sc['audio']}), "
-                    f"not rendered → {keep}")
+                    f"not rendered{(' → ' + keep) if keep else ''}")
                 with open(logf, "a") as f:
                     f.write(json.dumps({"channel": ch, "file": keep, "skipped": True, **sc, "z": ev["z"],
                                         "source": ev.get("source", "chat"), "late": late,

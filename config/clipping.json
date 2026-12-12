@@ -254,15 +254,15 @@
     "hide_original": true
   },
   "reminders": [
-    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"},
     {"text": "Renew/review config/rights.json records: all accepted_risk records expire 2026-12-31", "due": "2026-12-20 09:00"}
   ],
   "cleanup": {
-    "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): below-bar raw windows in */low/. Score < delete_below_score and older than delete_after_days -> deleted; the rest older than shrink_after_h -> shrunk to shrink_width px (kept for replay_eval). keep_days > 0 deletes all low/ files older than that.",
+    "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): deletes low/ raw discards and .kit/ raw cut.mp4s older than keep_days / kit_keep_days (never touches rendered clips or JSON metadata).",
     "shrink_after_h": 24,
     "shrink_width": 640,
-    "delete_below_score": 30,
-    "delete_after_days": 3,
-    "keep_days": 0
+    "delete_below_score": 35,
+    "delete_after_days": 2,
+    "keep_days": 7,
+    "kit_keep_days": 7
   }
 }
