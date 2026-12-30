@@ -103,12 +103,13 @@ def streamer_order():
     """Streamers with a YouTube rights record, best first (farm weights), plus the rest of the cached ones."""
     w = _load(FARM, {}).get("weights", {})
     names = {v["streamer"] for v in missionscan.all_vods()}
-    # 2 Dec: small-streamer records (lane small-streamers) allow game-only clips with the streamer tagged, never the
-    # facecam render the desk makes: lanes/small-streamers/smallsearch.py hunts the same targets for them
+    # Rights records marked lane small-streamers (lane removed 28 Dec) allow game-only clips, never the facecam
+    # render the desk makes, so those streamers stay out
     recs = _load(os.path.join(ROOT, "config", "rights.json"), {}).get("records", [])
     small = {r.get("streamer", "").lower() for r in recs if r.get("lane") == "small-streamers"} - \
             {r.get("streamer", "").lower() for r in recs if r.get("lane") != "small-streamers"}
-    ok = [s for s in names if s not in small and produce.rights_ok(s)[0]]
+    skip = small | set((cfg() or {}).get("skip_streamers", []))  # 28 Dec: streamers whose clips never earn views
+    ok = [s for s in names if s not in skip and produce.rights_ok(s)[0]]
     return sorted(ok, key=lambda s: (-float(w.get(s, 1.0)), s))
 
 
@@ -118,6 +119,19 @@ def posted_streamers(term):
     k = searchname._norm(term)
     return {(r.get("streamer") or "").lower() for r in stats.values()
             if r.get("platform") == "youtube" and k in searchname._norm(r.get("title") or "")}
+
+
+def own_titles(m, repeated):
+    """The viewer clips' OWN titles for a moment. Twitch gives a clip the stream title unless the clipper types one, so
+    a long title, or a longer one that many clips of the same VOD share, is the stream title: it says nothing about
+    the moment (23 Dec: 'BEATING GTA VI ... BEST ENDING' queued 18 unrelated moments as 'ending reactions')."""
+    out = []
+    for x in (m.get("titles") or [m.get("title", "")]):
+        x = (x or "").strip()
+        if not x or len(x) > 70 or (len(x) >= 25 and repeated.get((m["vod"], x), 0) >= 2):
+            continue
+        out.append(x)
+    return out
 
 
 def candidates(t, idx=None, made=None):
@@ -150,8 +164,14 @@ def candidates(t, idx=None, made=None):
                             "title": m.get("title", ""), "why": f"inside {t['term']} ({s['start'] // 60}-{end // 60} min)"})
     elif t["kind"] == "topic":
         rx, ex = re.compile(t["match"], re.I), re.compile(t["exclude"], re.I) if t.get("exclude") else None
+        repeated = {}
         for m in viewer:
-            txt = " | ".join(m.get("titles") or [m.get("title", "")])
+            for x in set(m.get("titles") or [m.get("title", "")]):
+                repeated[(m["vod"], (x or "").strip())] = repeated.get((m["vod"], (x or "").strip()), 0) + 1
+        for m in viewer:
+            txt = " | ".join(own_titles(m, repeated))
+            if m.get("views", 0) < t.get("min_views", 0):
+                continue  # one viewer clip nobody watched is not a moment people care about
             if rx.search(txt) and not (ex and ex.search(txt)) and fresh(m["vod"], m["t"]):
                 out.append({"vod": m["vod"], "t": m["t"], "streamer": m["streamer"], "views": m["views"],
                             "title": m.get("title", ""), "why": f"viewer clip: {txt[:60]}"})
@@ -210,6 +230,10 @@ def plan(st=None, verbose=False):
         ok = [x for x in cands if x["streamer"] in rights and x["streamer"] not in used and x["streamer"] not in busy_today
               and not tried(x)]
         why = f"{len(cands)} moments, {len(ok)} usable (rights, new streamer, not tried)"
+        tries = sum(1 for j in st["jobs"] if j["target"] == t["id"] and j.get("day") == day)
+        if t.get("max_tries_per_day") and tries >= t["max_tries_per_day"] and n_today < t.get("max_per_day", 1):
+            notes[t["id"]] = f"tried {tries} moments today, none made a clip: waiting for tomorrow ({why})"
+            continue
         if t.get("max_total") and len(mine) >= t["max_total"]:
             notes[t["id"]] = f"max_total {t['max_total']} reached: judge these first ({why})"
             continue

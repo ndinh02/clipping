@@ -519,6 +519,25 @@ def set_thumb(yt, vid, t):
         return f"error {e.resp.status} {reason.group(1) if reason else ''}".strip()
 
 
+def post_comment(vid, text):
+    """Post the clip's sidecar PIN debate question as our top-level creator comment (uses repost.manage_service)."""
+    text = clean_text(text)
+    if not text or ACCOUNT != "en":
+        return "skipped"
+    try:
+        import repost
+        if not os.path.exists(repost.MANAGE_TOKEN):
+            return "no_token"
+        yt_m = repost.manage_service(False)
+        yt_m.commentThreads().insert(
+            part="snippet",
+            body={"snippet": {"videoId": vid, "topLevelComment": {"snippet": {"textOriginal": text[:500]}}}},
+        ).execute()
+        return "ok"
+    except Exception as e:
+        return f"error {str(e)[:80]}"
+
+
 # ---------- commands ----------
 
 def cmd_auth(a):
@@ -750,10 +769,13 @@ def post_one(yt, c, a):
     if th.startswith("error 403"):
         log("⚠️  thumbnail refused (403): the channel needs phone verification (youtube.com/verify), or custom "
             "Shorts thumbnails are not enabled for it yet. The video itself is live.")
-    rec.update({"processing": proc, "privacy": status.get("privacyStatus"), "thumb": th, "event": "done"})
+    pin_txt = sidecar(f).get("PIN", "")
+    cm = (post_comment(vid, pin_txt) if status.get("privacyStatus") == "public" and posting_cfg().get("auto_comment", True) and pin_txt
+          else "skipped")
+    rec.update({"processing": proc, "privacy": status.get("privacyStatus"), "thumb": th, "comment": cm, "event": "done"})
     with open(POSTED, "a") as fh:
         fh.write(json.dumps(rec) + "\n")
-    log(f"✅ {rec['url']}  processing={proc}  privacy={status.get('privacyStatus')}  thumbnail={th}")
+    log(f"✅ {rec['url']}  processing={proc}  privacy={status.get('privacyStatus')}  thumbnail={th}  comment={cm}")
     return th
 
 
@@ -781,6 +803,15 @@ def posts_today():
     """Uploads since the last YouTube quota reset (not since local midnight)."""
     start = quota_day_start()
     return sum(1 for p in posts() if p.get("at", 0) >= start)
+
+
+def is_repost_clip(c):
+    return bool(re.search(r"\.rp\d+\.mp4$", (c.get("file") if isinstance(c, dict) else c) or ""))
+
+
+def reposts_today():
+    start = quota_day_start()
+    return sum(1 for p in posts() if p.get("at", 0) >= start and is_repost_clip(p))
 
 
 def streamer_of(c):
@@ -857,6 +888,9 @@ def effective(a):
         e.auto = True
         e.min_score = max(SLEEP["min_score"], e.min_score or 0)
         e.gap = max(SLEEP["gap"], e.gap)
+    cap_override = int(posting_cfg().get("daily_max") or 0)
+    if cap_override > 0:
+        e.daily_max = min(e.daily_max, cap_override)
     return e
 
 
@@ -907,9 +941,9 @@ def posting_wait(now=None):
     cfg = posting_cfg()
     minute = datetime.fromtimestamp(now, CET).hour * 60 + datetime.fromtimestamp(now, CET).minute
     slot, win = current_slot(cfg, now)
-    if not win and cfg.get("window"):
-        win = tuple(_hm(x) for x in cfg["window"].split("-"))
-    if win and not in_window(win, minute):
+    wins = [win] if win else ([tuple(_hm(x) for x in part.split("-")) for part in str(cfg["window"]).split(",") if "-" in part]
+                              if cfg.get("window") else [])
+    if wins and not any(in_window(w, minute) for w in wins):
         _jit["at"] = None
         return 60, (f"outside today's test slot {slot}" if slot else f"outside posting window {cfg['window']}")
     if _jit["at"] is None:
@@ -940,7 +974,26 @@ def _clip_rank_key(c):
         rv_s = float((d.get("review") or {}).get("score") or 0)
     except Exception:
         pass
-    return (round(gate_s, 1), round(rv_s, 1), float(c.get("score") or 0), float(c.get("ready") or 0))
+    # 24 Dec: 21-23 Dec uploads were 5-15 days old while fresh clips of similar score waited (gate score ranked first,
+    # recency last). Older clips lose posting.age_penalty_per_day gate points a day (max age_penalty_max), so a fresh
+    # clip wins near-ties but a much better old one still goes first. Search-desk clips answer searches that last weeks.
+    pen = 0.0
+    try:
+        pc = posting_cfg() or {}
+        age_d = max(0.0, (time.time() - float(c.get("ready") or os.path.getmtime(f))) / 86400.0)
+        if not desk_target(c):
+            pen = min(float(pc.get("age_penalty_max", 3.0)), age_d * float(pc.get("age_penalty_per_day", 0.25)))
+    except Exception:
+        pass
+    return (round(gate_s - pen, 1), round(rv_s, 1), float(c.get("score") or 0), float(c.get("ready") or 0))
+
+
+def _repost_cfg():
+    try:
+        import clipcfg
+        return clipcfg.get("repost") or {}
+    except Exception:
+        return {}
 
 
 def pick(rows, a):
@@ -948,6 +1001,16 @@ def pick(rows, a):
     double-posts the same streamer inside 6 h). If only cooled-down streamers have clips ready, wait for the
     earliest cooldown to expire (at least twice the normal gap)."""
     ready = [c for c, good in rows if good]
+    # 24 Dec: a repost (second chance for a dead Short) is capped at repost.max_per_quota_day a day and, with
+    # repost.last_slot_only, only goes out as the day's LAST upload, so it never takes a fresh clip's slot
+    # (23 Dec: a retitled 0-view clip took the 12:04 slot and got 0 views again). It waits (repost.py rolls its window).
+    rc = _repost_cfg()
+    if any(is_repost_clip(c) for c in ready):
+        # the day's real cap (posting.daily_max), not the current window's: a schedule window can allow just 1 upload
+        cap_day = int((posting_cfg() or {}).get("daily_max") or getattr(a, "daily_max", 0) or 0)
+        early = rc.get("last_slot_only", True) and cap_day and posts_today() < cap_day - 1
+        if early or reposts_today() >= int(rc.get("max_per_quota_day", 1)):
+            ready = [c for c in ready if not is_repost_clip(c)]
     # 24 Nov: live clips first (time-sensitive), quality-ranked within each tier; VOD backlog only inside VOD budget
     w = window() if getattr(a, "launch", False) else None
     vod_ok = w is None or "vod" not in w or vod_posts_in_window(w) < w["vod"]

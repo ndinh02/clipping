@@ -358,9 +358,10 @@ def claude_meta(words, chat, spike, moment, hint, streamer, out_txt, link="", ad
         "what an NPC or a person did) and never promise an off-screen payoff ('until this happened', 'then this happened', "
         "'what stopped him'). If unsure what happened on screen, write about the streamer's reaction. Jokes, innuendo and "
         "slang are fine (only visible nudity is banned, and that is checked on the video).\n"
-        "2) BANNER: the text pinned on top for the whole clip. Max 9 words. Build CURIOSITY about what's about to "
-        "happen or what he's trying to do (only things the transcript shows happen), but NEVER reveal the result (e.g. 'he had no idea what was in that tunnel', "
-        "'chat warned him. he didn't listen'). Lowercase, no hashtags, max 1 emoji at the end. No story spoilers. "
+        "2) BANNER: the text pinned on top for the whole clip. 3-6 words max. Build CURIOSITY and TENSION about what's "
+        "about to happen or what he's trying to do (only things the transcript shows happen), and NEVER reveal the "
+        "outcome or final punchline (e.g. 'he had no idea what was ahead', 'chat warned him. he didn't listen'). "
+        "Lowercase, no hashtags, max 1 emoji at the end. No story spoilers. "
         "Chat is the writers' room: if chat coined a funny phrase or nickname for this moment (e.g. 'GG cam', "
         "'new meme template just dropped', a pun on the streamer's name), reuse it.\n"
         "3) CAPTION: one lowercase line + one question to farm comments, 1-2 emoji.\n"
@@ -1771,6 +1772,7 @@ def main():
                     "(credit stays in the description). 24 Nov test: 77%% of winning GTA 6 Shorts name no streamer")
     ap.add_argument("--meme", action="store_true", help="JANK meme clip (implies --game-only): one meme line on top, "
                     "no speech captions/flashes/chat. research/GTA6-JANK-PLAN.md")
+    ap.add_argument("--ending", action="store_true", help="picked as an ending / final-mission moment: manual hold")
     ap.add_argument("--format", default=None, help="format preset (config/clipping.json formats): feed_short, easter_egg, "
                     "jank, search_mission. Unset: choose_format() decides (jank / easter_egg / search_mission / "
                     "feed_short, see its docstring)")
@@ -1912,6 +1914,8 @@ def main():
         except Exception as e:  # the gate must never crash a render; the review gate is still fail-closed
             print(f"context gate failed ({e}); rendering without a brief", flush=True)
             brief = None
+    # 20 Dec: an ending clip stays held even if the gate failed or did not say spoiler
+    ending = a.ending or bool(brief and brief.get("hold") == "spoiler")
     talk_gate = a.type == "auto" and not a.no_gate and _formats().get("skip_talk_clips", True)
     if talk_gate and brief and not brief.get("error") and brief.get("kind") == "talk":  # before VOD OCR & meta call
         _skip_talk(a, tmp, brief, "context gate kind talk")
@@ -2165,9 +2169,16 @@ def main():
             "gate": {k: (brief or {}).get(k) for k in ("score", "verdict", "why", "beat_at", "start", "end", "soft",
                                                     "payoff_pts", "stakes", "legible", "surprise", "kind", "cutscene", "streamer_caused", "hold")
                      if (brief or {}).get(k) is not None},
+            **({"ending": True} if ending else {}),
         })
     except Exception as e:
         print(f"decision record not written: {e}", flush=True)
+    if ending:  # in the sidecar text too: publishers still running the old rights.py hold on the word 'spoiler'
+        try:
+            with open(os.path.splitext(a.out)[0] + ".txt", "a", encoding="utf-8") as fh:
+                fh.write("\nHOLD: spoiler (ending clip, owner clears it)\n")
+        except OSError as e:
+            print(f"ending hold line not written ({e})", flush=True)
     if a.kit:
         kit["args"] = {"cam": a.cam, "start": start, "len": length, "type": a.type, "hint": a.hint, "spike": a.spike,
                        "streamer": a.streamer, "category": a.category, "link": a.link, "style": a.style, "ad": a.ad,

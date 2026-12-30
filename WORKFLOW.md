@@ -244,6 +244,8 @@ Re-audit of Clippy at `238979d`: `research/CLIPPY-ISSUES-3.md`. Ported, all tuna
 6. **Analytics** (`analytics.py report`): new quality tables by kind, legibility, tease vs no tease, post hour (CET) and slot.
 
 ## Content Rewards 30-minute submit desk (added 20 Nov)
+**Off since 30 Dec** (owner: run without me), and so are the TikTok drafts. To bring the desk back: `./launch.sh start crsubmit`.
+
 Content Rewards only takes a post if its URL is submitted **within 30 min of publishing** (terms §7.12), and it has no creator API. So `pipeline/crsubmit.py` does not submit for you; it makes sure you don't miss the window. `launch.sh` runs it as the `crsubmit` service (`NO_CR=1` skips it; `./launch.sh start crsubmit` adds it to a running pipeline).
 - When a Short from a mapped streamer is processed and **public** on YouTube: macOS alert with sound, Short URL on the clipboard, campaign page opened. Second alert at 10 min left. At 30 min it is marked MISSED. Private uploads are flagged as not submittable.
 - Config `output/contentrewards/campaigns.json`: streamer → campaign. **Nothing alerts until you set `"joined": true`** on a campaign you joined. One streamer = one campaign (a post can go to only one campaign, §7.11).
@@ -307,6 +309,7 @@ The access token lasts 2 h and refreshes itself (TikTok hands out a new refresh 
 - Upload titles/descriptions now star strong swears (`publish.py clean_text`): a title with "fuck" came back age-restricted (no Shorts feed).
 
 ## Second chance for dead Shorts (repost.py, 24 Nov)
+**Off since 28 Dec 2026** (`research/DIRECTION-2027.md`): the service is not started and `repost.max_per_quota_day` 0 holds queued reposts, rescue reposts included. Reminders now come from the `cleanup` service.
 The `repost` service (`NO_REPOST=1` skips it) runs once a day at `repost.run_at` (10:00 CET). From perf.py's real numbers it picks EN Shorts ≥ 48 h old with ≤ 20 views (not copyright-blocked, not a streamer whose bar a lesson raised, clip score ≥ the floor, never twice, video file still on disk), best score first, max 3 a day, and fixes each one up:
 trim to 56 s around the payoff if longer than 58 s · 1.5 s cold-open tease of the payoff · new title / caption / pin / thumbnail (titler sees the channel's winning titles) · swears starred at upload. The burned-in banner stays (old render kits are gone).
 The repost (`CLIP.rp1.mp4`) is approved for EN and only released inside `repost.window` (12:00–18:00 CET = 6–12 ET, the channel's best bucket), 90 min apart; a missed slot rolls to the next day. Instagram never gets a second copy. `repost.hide_original` is ON (24 Nov): within 10 min of a repost going live, its original is set PRIVATE (reversible in Studio). That needs a second EN sign-in that may edit privacy, done once with `.venv/bin/python pipeline/repost.py auth` (token `.secrets/youtube_token_manage.json`; the upload token stays upload+readonly). Without it the service just logs a reminder.
@@ -316,7 +319,7 @@ The repost (`CLIP.rp1.mp4`) is approved for EN and only released inside `repost.
 Every `stories` check (20 min), after the ended-stream pass: if **every watchlist streamer is offline**, or some are live but **no clip worth rendering came out for `backlog.quiet_min` (90) min**, it farms `backlog.per_pass` (2) story contexts from their GTA VODs of the last `backlog.days` (7), best viewer-clip contexts first, round-robin across streamers, already-done contexts skipped. Streamers with a raised bar (`perf.streamer_adjust` > 0, e.g. kaicenat) are left out. Turn off with `"backlog": {"enabled": false}` in config/clipping.json.
 
 ## Reminders
-`config/clipping.json` → `"reminders": [{"text": ..., "due": "YYYY-MM-DD HH:MM"}]` (CET). When due: a red ⏰ chip in the panel top bar (click **done** to clear it) and a macOS notification every 6 h from the `repost` service.
+`config/clipping.json` → `"reminders": [{"text": ..., "due": "YYYY-MM-DD HH:MM"}]` (CET). When due: a red ⏰ chip in the panel top bar (click **done** to clear it) and a macOS notification every 6 h from the `cleanup` service.
 
 
 ## Copyright music + blocked uploads (24 Nov)

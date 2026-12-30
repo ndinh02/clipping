@@ -3,7 +3,6 @@
 import os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lanes", "gta6-gameplay"))
 import clipcfg, moment, rights  # noqa: E402
 
 ON = {"enabled": True, "max_clears_per_7d": 1, "boost": 10}
@@ -34,9 +33,16 @@ def test_switch_off_caps_trailer_too():
 
 
 def test_spoiler_never_renders():
+    moment.endings_on = lambda: False  # config story_focus.endings off
     cfg()
     d = moment.judge({"score": 10, "cutscene": True, "trailer_callback": True, "spoiler": True, "why": "the ending"})
     assert d.get("skip", "").startswith("story spoiler")
+
+
+def test_ending_focus_renders_but_holds():
+    moment.endings_on = lambda: True
+    d = moment.judge({"score": 8, "cutscene": True, "spoiler": True, "why": "his reaction to the ending"})
+    assert not d.get("skip") and d["hold"] == "spoiler" and d["score"] == 8
 
 
 def test_clear_cap_and_spoiler_refusal():
@@ -50,20 +56,6 @@ def test_clear_cap_and_spoiler_refusal():
     assert not ok and "cap 1" in why
     open(rights.CLEARS, "w").write('{"ts": %f}\n' % (time.time() - 8 * 86400))   # a week later: allowed again
     assert rights.clear_allowed(hold)[0]
-
-
-def test_gameplay_titles():
-    cfg()
-    import gameplay as G
-    G.mission_of = lambda t: {}
-    clips = [{"id": "a", "title": "she got chills, it's the TRAILER scene", "video_id": "v"},
-             {"id": "b", "title": "the ending cutscene", "video_id": "v"},
-             {"id": "c", "title": "watching the cutscene lol", "video_id": "v"},
-             {"id": "d", "title": "trailer 2 but he dies", "video_id": "v"}]
-    b = G.classify(clips, use_llm=False)
-    assert b["a"] == "scene_reaction" and b["b"] == "skip" and b["c"] == "skip" and b["d"] == "skip", b
-    cfg({"enabled": False})
-    assert not G.nostalgia_title(clips[0]["title"])
 
 
 def test_pronoun_note():
@@ -100,6 +92,32 @@ def test_probation_needs_review_q():
     J.dump({"review": {"score": 6.33}}, open(f[:-4] + ".decision.json", "w"))
     assert publish.probation_ok(c, pc)
     assert publish.probation_ok({"file": f, "streamer": "ludwig"}, pc)
+
+
+def test_ending_word_is_the_game_ending():
+    """23 Dec: 'Ending Up in Water' / 'rear-ending' / 'ending his life' held ordinary clips as endings."""
+    rx = clipcfg.ENDING_RX
+    for t in ("Speed Reacts To The Ending", "Final Mission Reaction", "Lacy chose the worst ending possible"):
+        assert rx.search(t), t
+    for t in ("JasonTheWeen Blames the Co-Driver After Ending Up in Water", "Rear-ending everybody and their mother",
+              "tip on how to restart right after ending his life"):
+        assert not rx.search(t), t
+
+
+def test_desk_ending_target_ignores_stream_titles():
+    """23 Dec: Twitch clips carry the stream title ('BEATING GTA VI ... BEST ENDING'), which queued 18 unrelated moments."""
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lanes", "search"))
+    import json, searchdesk
+    t = next(x for x in json.load(open(os.path.join(os.path.dirname(HERE), "config", "search_terms.json")))
+             ["gta6"]["search_desk"]["targets"] if x["id"] == "ending-reaction")
+    stream = "BEATING GTA VI RIGHT NOW BEST ENDING INCOMING GIVING AWAY GAME CODES EVERY HOUR"
+    mom = lambda at, titles, views: {"vod": "1", "t": at, "streamer": "ludwig", "views": views, "kind": "viewer",
+                                     "title": titles[0], "titles": titles, "game_id": "g"}
+    idx = {"gta6": "g", "moments": [mom(100, ["Glaze", stream], 118), mom(900, ["pool shot", stream], 111),
+                                    mom(2000, ["speed reaction to the GTA 6 ending is unreal"], 255),
+                                    mom(3000, ["w ending"], 7), mom(4000, ["Rear-ending everybody"], 57)]}
+    got = [c["t"] for c in searchdesk.candidates(t, idx, {})]
+    assert got == [2000], got
 
 
 if __name__ == "__main__":

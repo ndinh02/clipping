@@ -188,7 +188,9 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         + titlestyle.prompt_block(name, lb if gm else "", recent)
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
-        "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"))
+        "- banner: 3-6 words max, lowercase, pure setup/tension/curiosity about what he is trying to do — NEVER reveal "
+        "the outcome, punchline, or final verb (if the viewer reads the banner and already knows how it ends, they swipe "
+        "away; e.g. 'he really trusted that shortcut' not 'he drove into the water'), max 1 emoji at end.\n"))
         + "- pin: max 12 words, a " + titlestyle.PIN_RULE + ".\n"
         "- confidence: 0-10 how sure you are that every claim in title+banner is in the scan/story or said.\n"
         "Reply with ONLY this JSON:\n"

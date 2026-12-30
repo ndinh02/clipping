@@ -1,7 +1,7 @@
 """Every video pipeline in one list, for the panel's Produce tab (2 Dec).
 
 The lanes (lanes/*/lane.json) write their clips to a handful of shared logs, and one log can hold several kinds of
-video (output/vod/clips.jsonl = story Shorts, jank, overflow, VOD catch-up, search desk, panel produce). This module
+video (output/vod/clips.jsonl = story Shorts, jank, VOD catch-up, search desk, panel produce). This module
 says which pipeline made each clip, whether its service is running, what it made lately, and where it went.
 
   .venv/bin/python pipeline/pipelines.py        print the summary (what the panel shows)
@@ -22,31 +22,21 @@ DECISIONS = os.path.join(OUT, "youtube", "decisions")   # review.py archive_deci
 PIPELINES = [
     ("live", "Live reactions", "streamer", ["live"], "output/live/clips.jsonl",
      "Clips cut from streams while they are live (chat + audio spikes, facecam split)"),
-    ("overflow", "Overflow (viewer clips)", "streamer", ["overflow"], "output/vod/clips.jsonl",
-     "Moments viewers clipped that the live cutter missed"),
     ("stories", "Story Shorts", "streamer", ["stories", "farm"], "output/vod/clips.jsonl",
      "Multi-scene story Shorts built from a streamer's VOD (farm = all day backlog)"),
     ("jank", "GTA 6 jank", "streamer", ["stories", "farm"], "output/vod/clips.jsonl",
      "Physics / NPC / glitch meme clips, gameplay only (*_jk.mp4)"),
     ("vod", "VOD catch-up", "streamer", ["vod"], "output/vod/clips.jsonl",
      "Missed streams cut from the VOD queue (output/vod/queue.txt)"),
-    ("gameplay", "GTA 6 gameplay", "gta6-gameplay", ["gameplay"], "output/gameplay/clips.jsonl",
-     "Scene reactions, gameplay problems, funny moments from any English GTA 6 VOD"),
     ("search", "Search desk", "search", ["searchdesk"], "output/vod/clips.jsonl",
      "Clips picked from what people search (Breakfast Run, glitches...), title leads with the phrase"),
     ("produce", "Produced from the panel", "", [], "output/vod/clips.jsonl",
      "Moments you pressed Produce on in this tab"),
-    ("small", "Small streamers", "small-streamers", ["small"], "output/gameplay/small/clips.jsonl",
-     "Game-only clips from smaller GTA 6 streamers you approved, streamer tagged"),
-    ("casual", "Casual Shorts", "casual-shorts", ["casual-shorts"], "output/casual/clips.jsonl",
-     "≤35 s music reactions and funny gameplay; music clips go to TikTok only"),
-    ("ranking", "Daily 5-to-1 Ranking", "gta6-gameplay", ["ranking"], "output/ranking/clips.jsonl",
-     "AI-ranked 5-to-1 countdown compilation of the craziest GTA 6 moments"),
 ]
 # services that make no video themselves but feed or follow the pipelines above
-HELPERS = [("missions", "Mission names (OCR)"), ("missionscan", "Mission hunter"), ("radar", "Topic Radar"),
+HELPERS = [("missions", "Mission names (OCR)"), ("missionscan", "Mission hunter"),
            ("crsubmit", "Content Rewards desk"), ("review", "3-agent review"), ("cleanup", "Cleanup"),
-           ("perf", "Real-views learner"), ("repost", "Repost / rescue")]
+           ("perf", "Real-views learner")]
 
 
 def kind_of(row, log):
@@ -54,14 +44,6 @@ def kind_of(row, log):
     log = os.path.relpath(log, ROOT) if os.path.isabs(log) else log
     if log == "output/live/clips.jsonl":
         return "live"
-    if log == "output/gameplay/clips.jsonl":
-        return "gameplay"
-    if log == "output/gameplay/small/clips.jsonl":
-        return "small"
-    if log == "output/casual/clips.jsonl":
-        return "casual"
-    if log == "output/ranking/clips.jsonl":
-        return "ranking"
     ln = row.get("lane")
     if ln == "produce":
         return "search" if row.get("search_target") else "produce"
@@ -69,8 +51,6 @@ def kind_of(row, log):
         return "jank"
     if ln == "story" or row.get("source") == "vod_story":
         return "stories"
-    if row.get("source") == "twitch_clip" and not row.get("vod"):
-        return "overflow"
     return "vod"
 
 

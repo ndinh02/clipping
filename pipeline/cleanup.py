@@ -147,6 +147,11 @@ def main():
                     print(f"{time.strftime('%H:%M')} cleanup: {len(done)} files, freed {freed / 1e9:.2f} GB", flush=True)
             except Exception as e:  # never die; try again next hour
                 print(f"{time.strftime('%H:%M')} cleanup error: {e}", flush=True)
+            try:   # 28 Dec: owner reminders used to be sent by the repost service, which is off
+                import clipcfg
+                clipcfg.notify_due()
+            except Exception as e:
+                print(f"{time.strftime('%H:%M')} reminder error: {e}", flush=True)
             time.sleep(a.every)
     c = cfg()
     acts = plan(c)

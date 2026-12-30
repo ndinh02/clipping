@@ -1071,3 +1071,1249 @@
 
 ### BIGGER IDEAS
 - The flat-search step of this task returns nothing; use the short-filtered URL plus `--js-runtimes node:<path>`.
+
+## 2026-12-18 (hourly run, light)
+**Data looked at:** Flat ytsearch again returned no Shorts of 70 s or less. The short-filtered search (`sp=EgIYAQ%253D%253D`, `--js-runtimes node`, 4 queries) returned only 3 Shorts: iShowSpeed x GTA 6 trailer (4.6M, 67 s, official trailer, not a clip), Brother Foller "Yes Rockstar Actually Thought of This" (1.36M, 47 s), Ryder Bp "Funny Moments in GTA 6 | Throwing Basketball" (32k, 55 s). Contact sheets for the last two: Foller = one static scene (Lucia in front of a red car, text overlay "what happens if Jason's wife..." in frame 1, a phone screen in the middle, answer at the end); the first sampled frame shows gameplay plus text, not black. Ryder = silent gameplay, GTA 6 watermark, 55 s of NPC interactions, no streamer.
+**Our posts (26 posts, 1 h to 14 d old, YouTube):** median ~660 views. Best: Joe Shrek swamp 1727 (33 h... 133 h old), Kai Breakfast 1454, Emiru barely-a-bump 1341, DarkViper 'hasn't failed' 1339, Jynxzi 1238, carmen 'Good Boy' 1232 (74 h), DarkViper chopper 1218, joe UFO 1177. Zero-view tail: ludwig 45, quin69 6, caseoh bank robbery 0, joe 'worst driver' 0, joe 'dropping this bag' 2, emiru x3 vague 'Couldn't Believe' 0-4. Same pattern as before: specific-event titles reach 1.2k+, vague reaction titles reach 0-4.
+**Last post:** carmen, about 74 h ago, so posting is still stalled about 3 days.
+**Gate / failures:** read via learn.py and POSTMORTEM, not duplicated here.
+
+### WHAT WORKS
+- Unchanged: 26-39 s clips with a named event (flip, crash, errand, UFO, swamp) plus the streamer's line get 1.2k-1.7k views; vague "Couldn't Believe This" titles get 0-4.
+
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new data point that contradicts or adds to current bullets. LEARNED.md backed up to backups/. post.json does not exist in output/live, so left untouched.
+
+### WATCHING
+- "First frame must show gameplay" Adjustment: today's Foller sheet shows gameplay plus text on frame 1, so no second contradiction. The earlier note of a black first second stays at one soft contradiction.
+- Posting stalled about 3 days; the owner should check approvals and the publish service.
+
+### BIGGER IDEAS
+- Foller's format ("What happens if...", one static scene with text card and the answer at the end) is a 1M+ Short; a streamer test of the same question could be a search-desk angle. Note only.
+- Step 1 should use the short-filtered URL by default; the plain ytsearch never returns Shorts. Note: `timeout` is not available on this Mac.
+
+## 2026-12-18 18:14 (hourly run)
+### DATA
+- Competitors (short-filtered search; plain ytsearch returns only long videos): Kai Mafia Updates 'Kai Cenat was forced to restart his $1M GTA 6 challenge against iShowSpeed' 65 s 20.1k; 'Kai Cenat teases next GTA 6 Marathon in Miami' 55 s 15.5k; others <1k. Contact sheets skipped: both top hits are news/text-style recaps, not gameplay-moment clips.
+- Ours (yt-dlp, 217 posts, 28 older than 1 h): Joe 'Shrek Swamp' 23 s 1727; Kai 'Breakfast Is On Him' 39 s 1455; Emiru 'Barely a Bump' 30 s 1341; DarkViperAU 'Hasn't Failed as His Car Smokes' 32 s 1339; CaseOh scooter 23 s 1296; Jynxzi 19 s 1238. Posts from 14-15 Dec still at 0-6 (too young or stalled, e.g. Ludwig 4, DarkViper parachute 1, Emiru 'Couldn't Believe This' 1).
+- Gate: skipped.jsonl 1628 lines, still filtering heavily; no post since Tue 15 Dec 13:21 CET (about 3 days).
+### WHAT WORKS
+- 19-39 s clips with a named visible event plus the streamer's own line: 1.2k-1.7k. Vague reaction titles: 0-4.
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new data contradicts or adds to current bullets. output/live/post.json does not exist, so not touched.
+### WATCHING
+- Posting stalled 3 days; owner should check the approvals queue and publish service. Kai Mafia news-style 55-65 s Shorts get 15-20k (already covered by the Kai FOMO adjustment).
+### BIGGER IDEAS
+- Kai Mafia-style recap Shorts (text headline + a Kai clip) outperform our gameplay moments by 10x; a small 'news recap' lane for Kai/Speed GTA 6 events could be tested. Note only.
+
+## 2026-12-18 21:20 (hourly run)
+### DATA
+- Competitors: plain ytsearch returned only 3 Shorts (IShowSpeed trailer 67 s 4.6M = official trailer, not a clip; Ryder Bp basketball 32k). Contact sheets skipped: no gameplay-moment clip among them. Short-filtered search not re-run.
+- Ours (yt-dlp, 60 newest posts older than 1 h): unchanged top: Joe Shrek Swamp 23 s 1727; Kai Breakfast 39 s 1456; Emiru Barely a Bump 30 s 1341; DarkViperAU smoking car 32 s 1339; CaseOh scooter 23 s 1296. Vague reaction titles 0-4. skipped.jsonl 1628 lines (unchanged since last run). No new posts since 15 Dec.
+### WHAT WORKS
+- Unchanged: 19-39 s clips with a named visible event plus the streamer's own line, 1.2k-1.7k views.
+### APPLIED THIS HOUR
+- Nothing (0 of 3 budget): no new data. LEARNED.md and post.json untouched (post.json does not exist).
+### WATCHING
+- Posting still stalled; owner should check approvals queue and publish service.
+### BIGGER IDEAS
+- Same as last run: Kai Mafia-style recap lane (note only).
+
+## 2026-12-20 21:30 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (short-filtered, 6 queries, <=180 s): iShowSpeed 'Finds A HULK-LIKE MONSTER' 5.2M 128 s; Trevor on GTA 6 radio 4.8M 32 s; Lucia steroids vs none 1.8M 138 s; 'What happens when Lucia finds out about Mandy?' 1.8M 82 s; Rosebud orca reactions 1.4M 131 s.
+- Contact sheets: Hulk (streamer find: small facecam, one continuous approach, red flash on the reveal, ends just after); steroids (split-screen comparison with text cards, question stated first, end card); 'Shoot Giorgio vs Dardan' 536k (question card in second 1, numbered options, payoff 'same ending'); 'looked FAMILIAR' ending cutscene 261k (film-scene comparison, no gameplay).
+- Ours (partial: newest posts only; full fetch was too slow and was stopped): Emiru 'Interest Free Money' 25 s 1109; DarkViperAU parachute 32 s 946 (read as 1 at first check, so young zero-view posts are unreliable); Loserfruit car flip 32 s 739; Ludwig hug 41 s 570; SUV ramp jank 22 s 245; typicalgamer 'Keeps Asking Why His Bike Is Working' 0; sheriffeli 'Asks We Squash Somebody?' 1. Posting has resumed (19-20 Dec).
+- Reviewer FAILs (learn.py): title/pin claims what frames do not show, then title mismatch, no payoff. Gate: skipped.jsonl 1734 lines.
+### WHAT WORKS
+- Named visible events and finds, 25-32 s. Question/quote-only titles with no visible event stayed at 0-1 (both ~1 day old).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / final mission / Chapter 3 in the title: 0; ending clips waiting for the owner: 2 of 6 holds are ending/spoiler (xQc travel, JasonTheWeen).
+- Best ones are choice comparisons ('Shoot X vs Y', 'Save vs Don't Save Fitzroy') and how-tos (vault, clone key, practice safe). Both need our own gameplay; stream reactions cannot copy them.
+- Search phrases worth adding (note only): 'gta 6 clone key' / 'key cloner' (364k, 245k, 108k), 'gta 6 bank vault' (557k, 178k), 'shoot giorgio or dardan' (536k).
+### APPLIED THIS HOUR
+- 1 of 3: new [TRY] bullet 'Name Finds <thing> in GTA 6' for visible discoveries. post.json does not exist; not created.
+### WATCHING
+- Recheck the two 0-1 view posts after 2 days before drawing anything from them.
+### BIGGER IDEAS
+- A 'choice comparison' format from own gameplay (question card first, numbered outcomes, verdict last). Note only.
+
+## 2026-12-21 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (short-filtered, 6 queries incl. safe word, <=180 s): same top list as 20 Dec, nothing new to study, so no contact sheets: iShowSpeed Hulk 5.2M 129 s; Trevor radio 4.8M 32 s; Jason leaves Lucia in prison 1.95M 160 s; Lucia/Mandy 1.8M 82 s; Key Cloner how-to 622k 173 s; 'GTA 6 TRAILER 3 ENDING' 611k 40 s; bank vault how-to 559k 133 s; Shoot Giorgio vs Dardan 539k 116 s.
+- Ours (24 newest posts older than 1 h): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Emiru money 25 s 1109; Darkviper cord 32 s 948; Loserfruit flip 32 s 749; Cohh cliff flip 20 s 669; Ludwig hug 41 s 571; SUV ramp jank 22 s 247; Ludwig police flip 21 s 46; sheriffeli 1; typicalgamer 0; Fuslie 0 (the last three are young or weak). No DE posted.jsonl exists.
+- Gate/reviewer rules not re-read (other loops own them).
+### WHAT WORKS
+- Named visible thing + the streamer's own spin line, 25-26 s: top 3 at 1.1-1.2k.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. Holds: 5 listed by rights.py, 1 ending/spoiler (JasonTheWeen, 'Ending' in text), 4 cutscene holds. Nothing released by me.
+- Best competitors are still choice comparisons and how-tos (key cloner, bank vault, Giorgio vs Dardan); they need our own gameplay. Note only: search phrases 'gta 6 key cloner', 'gta 6 bank vault' (repeat from 20 Dec).
+### APPLIED THIS HOUR
+- 1 of 3: new [TRY] bullet on the 24-28 s sweet spot for one-visible-thing clips. post.json does not exist; not touched.
+### WATCHING
+- Vague 'asks / keeps asking' titles (sheriffeli 1, typicalgamer 0, Fuslie 0) still flat but under 2 days old; recheck before acting. Note: yt-dlp needs --js-runtimes node to return anything for our own URLs.
+### BIGGER IDEAS
+- Same as 20 Dec: a choice-comparison format from own gameplay (note only).
+
+## 2026-12-21 03:20 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (short-filtered, 6 queries, <=180 s): same top list as earlier today. Only new entries: 'Don't Finish Chapter 3 In GTA 6 Until You Get This Free Car + Garage' 255k 77 s (ZoneX, a warning/tip hook), '$500,000 Per Hour' money method 464k 117 s, safe-cracking and heist-planning how-tos 310-334k. Contact sheets skipped: nothing new to study (all are own-gameplay how-tos or choice comparisons).
+- Ours (16 newest posts older than 1 h; the metric fetch was slow, about 3 min): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Joe UFO find 23 s 1177; Emiru money 25 s 1165; Darkviper cord 32 s 950; Loserfruit flip 32 s 763; Cohh cliff flip 20 s 669; Ludwig hug 41 s 571; 'Breakfast Run Reaction' 32 s 455; SUV ramp jank 22 s 249; Ludwig police flip 21 s 46; Ludwig 'Hops Into a Red Car' 4; Joe 'Dropping This Bag Five Times' 2 (14 h old); sheriffeli 1; typicalgamer 0; Fuslie 0.
+- Newest post is 14 h old. skipped.jsonl 1745 lines (+11 since this morning), so the gate is not stalling.
+### WHAT WORKS
+- Unchanged: named visible event or find + the streamer's own line, 20-32 s, 450-1230 views. Quote-only or 'asks / hops into' titles with no visible event: 0-4.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 10 held clips, of which 1 is ending/spoiler (Joe Minecraft 'Money's Money', flagged as a possible reveal) and the rest are cutscene holds. I released nothing.
+- Competitors: still choice comparisons, how-tos and 'don't do X until' tips (all need own gameplay). Search phrases worth adding (note only): 'gta 6 free car garage chapter 3', 'gta 6 safe cracking', 'gta 6 clone key' (repeat).
+### APPLIED THIS HOUR
+- 0 of 3: no new data contradicts or adds to current bullets. LEARNED.md and post.json untouched (post.json does not exist).
+### WATCHING
+- 'Hops Into a Red Car' 4, 'Dropping This Bag' 2, sheriffeli 1, typicalgamer 0, Fuslie 0 all fit the vague-title AVOID bullet, but they are 14-39 h old; a first confirmation, not yet a new rule.
+### BIGGER IDEAS
+- Same as 20 Dec: a choice-comparison / 'don't do X until' tip format from own gameplay (note only).
+
+## 2026-12-21 (scheduled run, later: Chapter 3 / ending)
+### DATA
+- Competitors (short-filtered, 6 queries incl. clone key, <=180 s): same top list as the earlier runs today (Hulk 5.2M, Trevor radio 4.8M, steroids 1.8M, Mandy 1.8M, Key Cloner 622k, bank vault 560k, Giorgio vs Dardan 544k). Only new entries: 'How To 100% The $10,000,000 Heist ... Chapter 3 Cartel Bank Heist' 286k 164 s, 'Perfect Open the Vault ... 55 Seconds' 182k 164 s, 'GTA 6 Good ending and bad ending' 185k 98 s. All are own-gameplay how-tos or choice comparisons, so no contact sheets.
+- Ours (16 newest posts, metrics fetched with xargs -P 8, about 1 min): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Joe UFO find 23 s 1177; Emiru money 25 s 1172; Darkviper cord 32 s 950; Loserfruit flip 32 s 763; Cohh cliff flip 20 s 669; Ludwig hug 41 s 571; Breakfast Run 32 s 456; SUV ramp 22 s 249; Ludwig police flip 46; Ludwig red car 4; Joe bag 2; sheriffeli 1; typicalgamer 0; Fuslie 0. Identical to 03:20 run, newest post about 17 h old, so nothing is posting right now.
+### WHAT WORKS
+- Unchanged: named visible event or find + the streamer's own line, 20-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 11 held clips (xQc 'Ready to Skip the Travel' and 'Red Car Stats', Joe Minecraft are flagged ending/reveal; the rest are cutscene holds). I released nothing.
+- Search phrases worth adding (note only): 'gta 6 cartel bank heist 10 million', 'gta 6 vault 55 seconds', 'gta 6 good ending bad ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new data. LEARNED.md and post.json untouched (post.json does not exist).
+### WATCHING
+- Vague-title posts (Ludwig red car 4, Joe bag 2, sheriffeli 1, typicalgamer 0, Fuslie 0) are now 17-40 h old and still flat: second confirmation of the 'name the visible thing' AVOID bullet, which already exists, so no change needed. Posting has been idle ~17 h; the owner may want to check the publish service and approvals queue.
+### BIGGER IDEAS
+- Same as before: choice-comparison / how-to format from own gameplay (note only).
+
+## 2026-12-21 09:18 (scheduled run, 21 Dec: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s, upload date not checkable from flat results): Trevor radio 4.8M, Lucia/Mandy 1.8M, Leonida Citizen GTA 5 protagonists 1.7M, AronHasFun 'Trailer 3 ending' 611k 40 s, vault how-to 561k, Giorgio vs Dardan 546k, $500k/h 464k, xQc Clips radio 376k, Clone Key 366k, Cartel Bank Heist 100% 286k. New vs earlier runs: only 'Ending cutscene looked familiar' 279k 136 s (RedsDeadBaby) and Rubhen925 'Jason visits Mandy after story' 419k. All own-gameplay how-tos, choice comparisons or cutscene uploads, so no contact sheets (nothing studyable for stream reactions).
+- Ours (16 newest posts, metrics via xargs -P 8): carmen reptile 1234; DarkViperAU chopper 1218; Joe UFO 1177; Emiru money 1175; Darkviper cord 950; Loserfruit flip 771; Cohh cliff flip 669; Ludwig hug 571; Breakfast Run 457; SUV ramp 249; Ludwig police flip 46; Ludwig red car 4; Joe bag 2; sheriffeli 1; typicalgamer 0; Fuslie 0. Same numbers as the earlier runs today (newest post ~19 h old, posting idle).
+### WHAT WORKS
+- Unchanged: named visible event or find + the streamer's own line, 20-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 12 held clips (1 flagged 'Ending' spoiler: JasonTheWeen water clip; rest cutscene holds). Released nothing.
+- Search phrases (note only): 'gta 6 ending cutscene familiar', 'gta 6 cartel bank heist 10 million', 'gta 6 trailer 3 ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new data. LEARNED.md untouched; post.json does not exist, not touched.
+### WATCHING
+- Vague-title posts (red car 4, bag 2, sheriffeli 1, typicalgamer 0, Fuslie 0) remain flat, already covered by an existing AVOID bullet. Posting has been idle ~19 h; owner may want to check the publish service / approvals.
+### BIGGER IDEAS
+- Same: choice-comparison / how-to format from own gameplay (note only).
+
+## 2026-12-21 (scheduled run, evening: Chapter 3 / ending)
+### DATA
+- Competitors (6 short-filtered queries incl. heist planning, <=180 s): same top list as the earlier runs today (Hulk 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, vault how-to 562k, Giorgio vs Dardan 548k, $500k/h 464k, Clone Key 366k, Cartel Bank Heist 100% 286k, ZoneX 'Don't Finish Chapter 3 until free car' 255k). New only: 'Practice on the Safe' guides 154-158k, Dan Allen 'Return to Raul's Hideout after the ending' 105k, 'Jason's last words ... Secret Game Over Ending' 88k. All own-gameplay how-tos, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours (18 newest posts, metrics via xargs -P 8): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Joe UFO 23 s 1177; Emiru money 25 s 1175; Darkviper cord 32 s 950; Loserfruit flip 32 s 771; Cohh cliff flip 20 s 669; Ludwig hug 41 s 571; Breakfast Run 32 s 457; SUV ramp 22 s 249; Ludwig police flip 46; Ludwig red car 4; Joe bag 2; sheriffeli 1; typicalgamer 0; Fuslie 0; Quin69 'Couldn't Believe This in Path of Exile 2' 6 (192 h old). Newest, Emiru 'Literally Fine ... Cooties as Her Car Wrecks' 32 s, went up 0.2 h ago (120 views, too young to judge), so posting is running again after ~19 h idle.
+### WHAT WORKS
+- Unchanged: named visible event or find + the streamer's own line, 20-32 s (top 4 all 23-26 s, 1175-1234 views).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 12 listed (1 flagged 'Ending' spoiler: JasonTheWeen water clip; xQc 'Ready to Skip the Travel' flagged ending/reveal; rest cutscene holds). I released nothing.
+- Search phrases (note only): 'gta 6 practice on the safe', 'gta 6 return to raul hideout after ending', 'gta 6 secret game over ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new data. LEARNED.md untouched; post.json does not exist, not touched.
+### WATCHING
+- Vague-title posts (red car 4, bag 2, sheriffeli 1, typicalgamer 0, Fuslie 0, Quin69 6) remain flat; already covered by the existing AVOID bullet. The Quin69 clip is a Path of Exile 2 clip posted to this channel with no GTA content; owner may want to check why it passed the game filter.
+### BIGGER IDEAS
+- Same: choice-comparison / 'don't do X until' tip format from own gameplay (note only).
+
+## 2026-12-21 (scheduled run, night: Chapter 3 / ending)
+### DATA
+- Competitors (4 short-filtered queries, <=180 s kept): Hulk 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, vault how-to 562k, Giorgio vs Dardan 550k, $500k/h 465k, AronHasFun trailer-3 ending 612k, Cartel Heist 100% 286k, 'Familiar cutscene' 285k, ZoneX free car 255k. Only new: InfiniteContent 'CaseOh Reacts To Seeing Niko In GTA 6' 1.0M (184 s, just over the cut-off; a streamer reaction to one named, visible in-game thing). No contact sheets: everything else is own-gameplay how-tos, choice comparisons or cutscene uploads, already studied.
+- Ours (13 newest, metrics via parallel yt-dlp): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Emiru money 25 s 1179; Darkviper cord 32 s 950; Loserfruit flip 32 s 796; Ludwig hug 571; Emiru 'Literally Fine' wreck 32 s 523 at 3 h (best new post); SUV ramp 249; Cohh 'Blames Jason' 157 at 2 h; sheriffeli 1; typicalgamer 0; Fuslie 0; Loserfruit 'Promises Backup, Then Wrecks' 0 at 2.6 h (too young). No DE posted.jsonl exists.
+### WHAT WORKS
+- Unchanged: named visible event + the streamer's own line, 25-32 s; the new Emiru wreck fits it.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 12 held clips (1 'Ending' spoiler: JasonTheWeen water clip; rest cutscene holds). Released nothing.
+- Search phrases (note only): 'gta 6 niko reaction', 'gta 6 trailer 3 ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new data. LEARNED.md untouched; post.json does not exist, not touched.
+### WATCHING
+- Vague-title posts (sheriffeli 1, typicalgamer 0, Fuslie 0) stay flat, covered by the existing AVOID bullet. Loserfruit 'Promises Backup, Then Wrecks' (0 at 2.6 h) is a visible-fail title that should be rechecked next run.
+### BIGGER IDEAS
+- 'Streamer sees a named character/thing' reactions (CaseOh Niko 1.0M) are a title shape for our stream-reaction clips; the existing 'Finds <thing>' bullet covers it. Own-gameplay choice/how-to format remains a note only.
+
+## 2026-12-21 18:20 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (4 short-filtered queries, <=180 s): same list as the earlier runs today (Trevor radio 4.8M, Lucia/Mandy 1.8M, vault how-to 563k, Giorgio vs Dardan 552k, $500k/h 465k, Cartel Bank Heist 100% 286k, ZoneX free car 255k). New only: Dan Allen 'Jason vs Lucia React to Rosebud Getting Eaten by an Orca' 1.37M (131 s), ScereBro 'Welcome back cutscene after beating the game' 465k, Gustavo Pires 'Good ending and bad ending' 186k. All own-gameplay or cutscene uploads, no contact sheets.
+- Ours (14 newest, metrics via xargs -P 8): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Emiru money 1176; Darkviper cord 950; Loserfruit flip 793; Emiru 'Literally Fine' wreck 32 s 764; Ludwig hug 572; Cohh 'Blames Jason' 363; SUV ramp 249; Ludwig police flip 46; sheriffeli 1; typicalgamer 0; Fuslie 0; Loserfruit 'Promises Backup, Then Wrecks Her Car' 29 s 0.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 25-32 s. The Emiru wreck went 523 -> 764 in ~15 h, in line with the 24-28 s sweet-spot bullet.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 12 held clips (1 flagged 'Ending': JasonTheWeen water clip; rest cutscene holds). Released nothing.
+- Search phrases (note only): 'gta 6 rosebud orca', 'gta 6 welcome back cutscene after ending', 'gta 6 good ending bad ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no clear new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- FIRST contradiction of the 'Name Brags/Promises X, Then <visible fail>' TRY bullet: Loserfruit 'Promises Backup, Then Wrecks Her Car' is still 0 after ~15 h, while the 'Says <spin> As Her Car Flips/Wrecks' variants of the same streamer got 764-793. Act only if a second 'Then' title flops next run.
+- Vague-title posts (sheriffeli 1, typicalgamer 0, Fuslie 0) remain flat, covered by the existing AVOID bullet.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-21 (scheduled run, late evening: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): same top list as earlier today (Hulk 5.2M, Trevor radio 4.8M, Steroids 1.8M, Lucia/Mandy 1.8M, Rosebud orca 1.4M, vault how-to 564k, Giorgio vs Dardan 555k, $500k/h 465k, 'welcome back' cutscene 465k, Jason visits Mandy 420k, Clone Key 367k, 'Ending looked FAMILIAR' 290k, Cartel Bank Heist 100% 286k, ZoneX free car 255k). All own-gameplay how-tos, choice comparisons or cutscene uploads, so no contact sheets (nothing new to study).
+- Ours (18 newest unique posts): carmen reptile 26 s 1234; DarkViperAU chopper 25 s 1218; Joe UFO 23 s 1177; Emiru money 25 s 1176; Darkviper cord 32 s 950; Emiru 'Literally Fine' wreck 32 s 874; Loserfruit 'Not Well' flip 32 s 793; Cohh cliff 20 s 669; Ludwig hug 41 s 573; Breakfast Run 32 s 463; Cohh Crouching 32 s 415; SUV ramp 22 s 249; Ludwig police 46; Joe bag 2; sheriffeli 1; typicalgamer 0; Fuslie 0; Loserfruit 'Promises Backup, Then Wrecks' 0.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 25-32 s (top 4 are 23-26 s, 1176-1234 views).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 15 held clips (mostly 'suspected story spoiler: ending / big reveal' and cutscene holds, e.g. Emiru side-car, Ludwig 'Three Stars', Fuslie suspect description, xQc red car). Released nothing.
+- Search phrases (note only): 'gta 6 rosebud orca', 'gta 6 jason visits mandy', 'gta 6 welcome back cutscene'.
+### APPLIED THIS HOUR
+- 0 of 3: no new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still only ONE contradiction (Loserfruit 'Promises Backup, Then Wrecks' 0). The other 'Promises ... Then' title (Breakfast Run, 463) did not flop, so no second contradiction; keep waiting.
+- Vague-title posts (sheriffeli 1, typicalgamer 0, Fuslie 0, Joe bag 2) remain flat, covered by the existing AVOID bullet.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 00:20 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (6 short-filtered queries incl. 'safe word', <=180 s kept): same top list as 21 Dec (Trevor radio 4.8M, Lucia/Mandy 1.8M, Manni Perez award 740k, AronHasFun trailer-3 ending 612k, vault how-to 564k, Giorgio vs Dardan 556k, $500k/h 465k, Cartel Bank Heist 100% 286k, ZoneX free car 255k). New only: BK4 'Jason shuts Lucia up because his favorite song part starts playing' 584k (cutscene/own gameplay), AFGuidesHD 'Jason Asks Lucia To Insult Him In Spanish' 405k, Travis Scott 'BURN' song preview 528k, 'safe cracking mini game' 335k. All own-gameplay, cutscene or news uploads: no contact sheets.
+- Ours: newest post in posted.jsonl is still 21 Dec 13:21 (CohhCarnage crouching), so no posts newer than the last run. Metric fetch (yt-dlp -j per post) hung/timed out this run, so no fresh view counts; the 21 Dec late-evening numbers stand. No DE posted.jsonl exists.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 17 held clips (cutscene and 'suspected story spoiler: ending / big reveal'). Released nothing.
+- Search phrases (note only): 'gta 6 jason lucia insult spanish', 'gta 6 safe cracking mini game', 'gta 6 manni perez best performance'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts and no metrics. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still only ONE contradiction (Loserfruit 'Promises Backup, Then Wrecks' 0); needs a fresh recheck when metrics load.
+- Posting looks stalled since 21 Dec 13:21 (about 11 h with nothing posted); possibly a slot/gate issue, check supervisor/publish logs.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 03:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): same top list again (Trevor radio 4.8M, Lucia/Mandy 1.8M, Rosebud orca 1.4M, vault how-to 566k, Giorgio vs Dardan 558k, xQc Clips radio-host 377k, 'Ending looked FAMILIAR' 295k, Cartel Bank Heist 100% 286k, Jay Dunna perfect vault 188k, TyphoonX safe practice 158k, DarkViperAU Clips cameo 143k, ZelexFPS 'what happened after the ending' 92k). New only: Jay Dunna / TyphoonX / PerfectParadox safe + failsafe how-tos. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours: posted.jsonl still ends at 21 Dec 13:21 (CohhCarnage 'Blames Jason For Crouching' = 427 views). No new posts for ~14 h. Metrics re-fetched for 2 posts only (yt-dlp is slow): Loserfruit 'Promises Backup, Then Wrecks Her Car' still 0 (more than a day old). Other numbers from the 21 Dec late-evening entry stand.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 24-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 19 held clips (cutscene / 'suspected story spoiler'). Released nothing.
+- Search phrases (note only): 'gta 6 safe practice cartel heist', 'gta 6 failsafe trigger', 'gta 6 what happened after the ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still only ONE contradiction (the same Loserfruit post, 0 views); it is a re-read of the same post, not a second flop. Needs a different 'Then' title to fail.
+- Posting stalled since 21 Dec 13:21 (about 14 h, hold count rising 15 -> 17 -> 19): check supervisor/publish logs and whether the hold gate or the context gate is starving the queue.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only). Safe-cracking / failsafe how-tos are the new Chapter 3 search demand, but need our own gameplay.
+
+## 2026-12-22 06:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (4 of 5 short-filtered queries returned; 'cartel heist' and 'ending reaction' came back empty, <=180 s kept): same top list again (Trevor radio 4.8M, Steroids 1.84M, Lucia/Mandy 1.8M, $500k/h 466k, 'welcome back' cutscene 465k, Jason visits Mandy 421k, Insult in Spanish 406k, safe-cracking mini game 336k, 'Ending looked FAMILIAR' 296k, Cartel Bank Heist 100% 286k, ZoneX free car 256k, Jay Dunna vault 188k). New only: Pool Boy scene choices (113k, 91k), 'Secret Game Over Ending' AFGuidesHD 88k, 'Return to Raul's hideout after the ending' 106k. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours: posted.jsonl still ends 21 Dec 13:21 (CohhCarnage crouching). No new posts in ~17 h, so no new metrics; the 21 Dec numbers stand. No DE posted.jsonl exists. skipped.jsonl is still filling (Emiru, caseoh_, Fuslie CS clips refused by the context gate in the last hours).
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 24-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in the title: 0. rights.py holds: 20 held clips (11 mention ending / spoiler / cutscene reasons). Released nothing.
+- Search phrases (note only): 'gta 6 pool boy scene choices', 'gta 6 secret game over ending', 'gta 6 return to raul's hideout after ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still only ONE contradiction (Loserfruit 'Promises Backup, Then Wrecks' 0); no new data.
+- Posting stalled ~17 h (hold count 12 -> 15 -> 17 -> 19 -> 20); the gate/hold queue is likely starving the pipeline: check supervisor/publish logs and whether the context gate is refusing nearly everything (Fuslie CS and non-GTA segments appear in skipped.jsonl).
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only). Pool Boy / safe-cracking / vault how-tos are the live Chapter 3 search demand but need our own gameplay.
+
+## 2026-12-22 09:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (4 short-filtered queries, <=180 s kept): same list again (Trevor radio 4.8M, iShowSpeed Hulk 5.2M, Lucia/Mandy 1.8M, 'All 5 Endings Explained' 1.79M, Giorgio vs Dardan 562k, vault how-to 567k, $500k/h 466k, 'Ending looked FAMILIAR' 297k). New only: Jason Escape Ending (AFGuidesHD 691k), 'All 16 endings in 3 min' 358k. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours: posted.jsonl still ends 21 Dec ~13:21 (CohhCarnage crouching). No new posts in ~20 h, so no new metrics. skipped.jsonl still filling (no_face on jasontheween VOD, cutscene holds on CaseOh/Zerkaa stories).
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 24-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Ending/cutscene clips stay held; released nothing.
+- Search phrases (note only): 'gta 6 jason escape ending', 'gta 6 all endings explained'.
+### APPLIED THIS HOUR
+- 0 of 3: no new data. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still ONE contradiction (same Loserfruit post, 0 views).
+- Posting stalled ~20 h: owner should check supervisor/publish logs; hold gate (cutscene holds on VOD stories) and context gate (no_face) look like they starve the queue.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 12:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (4 short-filtered queries, <=180 s kept): same list (iShowSpeed Hulk 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, vault how-to 567k, Giorgio vs Dardan 562k, $500k/h 466k, Clone Key 368k, heist planning 316k, 'Ending looked FAMILIAR' 299k, Cartel Bank Heist 100% 287k, ZoneX free car 256k). New only: 'Trailer 3 ending' 613k, Clone Key how-to, heist-planning prep. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours: posting RESUMED (new post 0.2 h ago: Vanillamace 'GTA 6 Cop AI: ... Never See Her', VOD, too new for metrics). 23 h-old posts: Emiru 'Literally Fine' Cooties car wreck 1036 views (5 likes), CohhCarnage crouching 429, Loserfruit 'Promises Backup, Then Wrecks' 2. rights.py holds still listed (CaseOh gator cutscene held among them); nothing released.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own line, 24-32 s. Emiru car-wreck + her own line again best of the day.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Ending/cutscene clips stay held.
+- Search phrases (note only): 'gta 6 clone key', 'gta 6 heist planning prep work', 'gta 6 trailer 3 ending'.
+### APPLIED THIS HOUR
+- 0 of 3: no new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still ONE contradiction (same Loserfruit post, now 2 views); needs a different 'Then' title to fail.
+- Stall ended; context gate still refusing many VOD stories (Emiru, quin69, caseoh_ in skipped.jsonl).
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 15:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): same list (iShowSpeed Hulk 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca reaction 1.38M, 'Trailer 3 ending' 613k, vault how-to 568k, Giorgio vs Dardan 564k, heist planning 316k, Cartel Bank Heist 100% 287k, ZoneX free car 256k, Jay Dunna vault 190k, safe practice 159k). Nothing new beyond Orca/Dan Allen choice comparisons. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours (views): Emiru 'Literally Fine' Cooties wreck 1039 (27 h), Loserfruit 'Oh, This Is Not Well' car flips 794 (50 h), Vanillamace Cop AI VOD 46 s 559 (3 h, 8 likes, best early like count), CohhCarnage crouching 436 (26 h), Loserfruit 'Promises Backup, Then Wrecks' 2 (27 h), Fuslie phone call with cops 0 (50 h). Emiru 'You Okay?' flip and Loserfruit rifle too new (<3 h). No DE posted.jsonl.
+### WHAT WORKS
+- Unchanged: named visible crash/flip + streamer's own line, 30-32 s. Vanillamace shows a 46 s VOD story with a named in-game system (Cop AI) can still hold.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. rights.py holds: 20 clips listed (CaseOh gator and Zerkaa flipped car among them, cutscene reasons). Released nothing.
+- Search phrases (note only): 'gta 6 orca rosebud reaction', 'gta 6 safe practice cartel heist'.
+### APPLIED THIS HOUR
+- 0 of 3: no new signal. LEARNED.md untouched (backup copy made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' TRY bullet: still ONE contradiction (same Loserfruit post, 2 views). The sibling Loserfruit flip with a different title did 794, so the flop may be the title shape or the moment; needs a different 'Then' title to fail before acting.
+- Fuslie phone-call clip 0 views at 50 h fits the existing 'name the visible thing' AVOID bullet (no visible event); first sighting of it as a data point, no change.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 18:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (6 short-filtered queries, <=180 s kept): Trevor radio 4.8M, Lucia/Mandy 1.8M, 'Trailer 3 ending' 613k, Giorgio vs Dardan 566k, 'Welcome back cutscene' 465k, Jason insults in Spanish 407k, safe-cracking how-to 337k, 'Ending looked FAMILIAR' 301k, good/bad ending 186k, Safe Word mansion 148k, Pool Boy choices 114k/91k, Jason game-over ending 88k. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets.
+- Ours (views): Emiru Cooties wreck 1043 (30 h), Loserfruit flip 794, Vanillamace Cop AI VOD 46 s 926 (6 h, 8 likes), Loserfruit rifle 698 (5 h), Emiru 'You Okay?' flip 846 (5.6 h), Ludwig shirtless-stranger hug 577, CohhCarnage crouch 437, Loserfruit 'Promises Backup, Then Wrecks' 2, typicalgamer 'Keeps Asking' 0, sheriffeli 'Asks We Squash' 1, Fuslie 0. No DE posted.jsonl. rights.py holds: 20 clips (Emiru Tug/Too Much Baggage held as suspected story spoiler among them), nothing released.
+### WHAT WORKS
+- Named visible event + streamer's own quoted line, 25-32 s; a 46 s VOD story with a named in-game system (Cop AI) also holds (926).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason spanish insult', 'gta 6 safe word pool boy choices', 'gta 6 welcome back cutscene'.
+### APPLIED THIS HOUR
+- 1 of 3: added AVOID bullet on 'Asks / Keeps Asking' titles (3 new zero-view posts, vs 577-1239 for visible-event/quoted-line titles). Backup made; post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views).
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to format (note only).
+
+## 2026-12-22 21:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): iShowSpeed Hulk 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca reaction 1.38M, 'Trailer 3 ending' 613k, Jason/Lucia song 604k, vault how-to 569k, Giorgio vs Dardan 567k, clone key 369k, 'Ending looked FAMILIAR' 302k, Cartel Bank Heist 100% 287k, ZoneX free car 256k, Jay Dunna vault 191k, 'Return to Raul's hideout after ending' 108k, 'Lucia tells Andy after ending' 95k. Mostly own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets. Only new: DarkViperAU Clips cameo 143k (40 s streamer clip) and post-ending 'what happens if' ideas.
+- Ours (views): Emiru Interest Free Money 1240 (57 h), Emiru Cooties 1044, Emiru 'You Okay?' flip 979 (9 h), Darkviper parachute 957 (14 likes, best like count), Vanillamace Cop AI 936, Loserfruit rifle 826, Loserfruit flip 794, Ludwig hug 577, CohhCarnage 437, SUV boardwalk ramp 249; zeros: Loserfruit 'Promises Backup, Then Wrecks' 2, Fuslie phone 0, typicalgamer 'Keeps Asking' 0, sheriffeli 'Asks We Squash' 1. No DE posted.jsonl. rights.py holds: 20 clips (CaseOh gator, Zerkaa flipped car, cutscene reasons), nothing released.
+### WHAT WORKS
+- Unchanged: named visible event + streamer's own quoted line, 25-32 s. Emiru and Darkviper repeat the pattern (>900 views).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 after the ending return raul hideout', 'gta 6 darkviper cameo'.
+### APPLIED THIS HOUR
+- 0 of 3: no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views); no second 'Then' title posted.
+### BIGGER IDEAS
+- Same: own-gameplay choice-comparison / how-to and post-ending 'what happens if' formats (note only).
+
+## 2026-12-23 00:30 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca reaction 1.38M, 'Trailer 3 ending' 613k, Jason/Lucia song 607k, Giorgio vs Dardan 569k, Gamers Heroes 'Rob Bank Vaults' 570k (133 s), Cartel Bank Heist 100% 287k, Jay Dunna vault 192k, safe-practice guide 159k, 'Ending looked FAMILIAR' 303k, Ben-Gun 4 outcomes 190k. All own-gameplay guides, choice comparisons or cutscene uploads, so no contact sheets (same set as 22 Dec 21:15).
+- Ours (views): Emiru Interest Free Money 1240, Emiru Cooties 1047, Emiru 'You Okay?' 988, Darkviper parachute 957 (14 likes), Vanillamace Cop AI 937, Loserfruit rifle 827, Loserfruit flip 794, Ludwig hug 578, CohhCarnage 439, SUV ramp 249; zeros: Loserfruit 'Promises Backup, Then Wrecks' 2, sheriffeli 1, typicalgamer 0, Fuslie 0. No new posts since last run. rights.py holds: 21 clips (one more than before), nothing released.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 rob bank vaults', 'gta 6 safe practice cartel heist', 'gta 6 finding felipe'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views); no second 'Then' title posted.
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-23 03:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Lucia/Mandy 1.8M, Gamers Heroes 'Rob Bank Vaults' 571k (133 s), Caspahz money method 467k, clone key 370k, Cartel Bank Heist 100% 287k, ZoneX free car 256k, Jay Dunna vault 192k, safe practice 159k, Felipe 124k. Same own-gameplay guides / choice comparisons as the last runs, so no contact sheets.
+- Ours: last post is ~14 h old, 454 rows in posted.jsonl, nothing new to measure, so view counts were not refetched (see the 00:30 entry). No DE posted.jsonl. rights.py holds: 21 clips, nothing released.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 make money chapter 3', 'gta 6 clone key'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). Posting has been idle ~14 h: check the publisher/gates if it continues.
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-23 06:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Trevor radio 4.8M, Lucia/Mandy 1.8M, 'Trailer 3 ending' 613k, Gamers Heroes 'Rob Bank Vaults' 572k (133 s), Giorgio vs Dardan 572k, 'Welcome back cutscene' 465k, xQc radio host 378k, clone key 370k, heist planning guide 319k, Cartel Bank Heist 100% 287k, ZoneX free car 256k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets. xQc radio reaction (104 s, 378k) again shows in-game radio/TV reactions travel.
+- Ours: last post is Tue 22 Dec 13:17 (~17 h idle, 454 rows), so view counts were not refetched. No DE posted.jsonl. rights.py holds: 25 clips (was 21), nothing released.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 heist planning prep work', 'gta 6 welcome back cutscene after beating the game'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). Posting idle ~17 h while holds grew 21 -> 25: check the publisher/gates (owner-side, I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe / heist-planning how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-23 09:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, Giorgio vs Dardan 572k, Gamers Heroes 'Rob Bank Vaults' 572k (133 s), money method 467k, 'Welcome back cutscene' 465k, xQc radio host 378k, clone key 370k, Cartel Bank Heist 100% 287k, ZoneX free car 256k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets. xQc radio reaction (104 s, 378k) again supports the in-game radio/TV bullet.
+- Ours: last post is Tue 22 Dec ~13:17 (~20 h idle, 454 rows), nothing new to measure, view counts not refetched. No DE posted.jsonl. rights.py holds: still listing held clips (e.g. CaseOh gator clip held as cutscene), nothing released.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 orca rosebud', 'gta 6 radio host' (radio reactions).
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). Posting idle ~20 h while holds keep growing: owner should check the publisher/gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe / heist-planning how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-23 12:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Lucia/Mandy 1.8M, Caspahz money method 467k, 'Welcome back cutscene' 465k, Jason visits Mandy 423k, clone key 371k, 'Ending looked FAMILIAR' 308k, ZoneX free car 256k, Dan Allen 'Andrea crush' 85k, Solo Supra Ch.3 money 81k, SimDEX 'before Chapter 3' 75k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: 456 rows, 232 distinct videos; the only new row is Fuslie 'Tells Vicki She Can't Talk' (already measured at 0 views on 22 Dec, re-logged 23 Dec 12:04, so likely a re-upload/log retry). No other new posts, so views not refetched. No DE posted.jsonl. rights.py holds: 25 clips, nothing released.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason visits mandy', 'gta 6 things to do before chapter 3'.
+### APPLIED THIS HOUR
+- 0 of 3: no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). Posting nearly idle since 22 Dec 13:17 (one re-logged Fuslie row): owner should check publisher/gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe / heist-planning how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-23 15:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, BK4 'Jason shuts Lucia up' (23 s) 618k, Trailer 3 ending 614k, Giorgio vs Dardan 574k, Gamers Heroes vault 573k, Caspahz money 468k, Jason visits Mandy 423k, 'Ending looked FAMILIAR' 309k, Bryce 100% Cartel Heist 287k, ZoneX free car 256k, Jay Dunna vault in 55 s 195k, TyphoonX safe practice 160k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: posting resumed (460 rows, 234 videos; 4 new in the last 26 h). Views: Loserfruit 'Not Even Looking at Me' rifle 27 s 829 (26 h; was 698 at 5 h), Emiru 'Insists She Can Drive With Her Car On Its Side' 27 s 496 (2.5 h, fastest of the batch), Loserfruit 'Replies to Lucia's Texts as Cops Roast Her' 26 s 147 (1.9 h), Fuslie 'Tells Vicki She Can't Talk' 32 s 0 (3.2 h, second measurement, flat again). No DE posted.jsonl. rights.py holds: still listing held clips (CaseOh gator clip held as cutscene), nothing released.
+### WHAT WORKS
+- Visible wreck/flip in the title + streamer's own line, 26-27 s: Emiru side-car 496 in 2.5 h and Loserfruit rifle 829 match the existing bullets. 'Tells <person>' with no visible event flat like 'Asks'.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason shuts lucia up' (23 s reaction-to-song moment, 618k), 'gta 6 vault 55 seconds'.
+### APPLIED THIS HOUR
+- 0 of 3: new posts agree with existing bullets, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). 'Asks/Keeps Asking' AVOID bullet: Fuslie 'Tells Vicki' flat twice, if another 'Tells <person>' title flops, widen that bullet to 'Tells'.
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe / heist-planning how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-24 09:55 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept; searches were slow, ~3 min): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, 'Lucia doing Jason's voice' 925k, Trailer 3 ending 615k, Jason 'real voice' (28 s) 610k, Giorgio vs Dardan 584k, Gamers Heroes vault 578k, 'Ending looked FAMILIAR' 319k, Bryce 100% Cartel Heist 288k, ZoneX free car 257k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets. New in the top: CaseOh 'Reacts To Seeing Niko' 1.0M (184 s, just over the cap).
+- Ours: posted.jsonl still 460 rows (no new posts since the 23 Dec 15:15 run), so views not refetched. No DE posted.jsonl. rights.py holds: 25 clips, 1/1 cutscene clears left this week, nothing released (e.g. ExtraEmily 'Says Nothing Suspicious Is Happening' held as suspected spoiler).
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason real voice', 'gta 6 lucia jason voice' (short character-voice moments, 600-900k), 'gta 6 reacts to seeing niko'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). 'Tells <person>' widening still waits for another flop. No posting since 23 Dec ~15:00 (~19 h): owner should check publisher/gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe / heist-planning how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-24 12:20 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, Trailer 3 ending 615k, Jason 'REAL voice' (28 s) 612k, Giorgio vs Dardan 585k, Gamers Heroes vault 578k, Caspahz money 469k, Jason visits Mandy 424k, 'Ending looked FAMILIAR' 320k, Bryce 100% Cartel Heist 288k, ZoneX free car 257k, Jay Dunna vault 55 s 199k, TyphoonX safe 161k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: posted.jsonl still 460 rows, last post unchanged since 23 Dec ~15:00 (~21 h idle), so views not refetched. No DE posted.jsonl.
+### WHAT WORKS
+- Unchanged: visible event + streamer's own quoted line, 25-32 s.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held (nothing released). Search phrases (note only): 'gta 6 clone key', 'gta 6 jason real voice'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). 'Tells <person>' widening waits for another flop. Posting idle ~21 h: owner should check publisher/gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-24 15:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, Jason 'REAL voice' (28 s) 617k, Trailer 3 ending 615k, Giorgio vs Dardan 586k, Gamers Heroes vault 579k, Caspahz money 469k, 'Ending looked FAMILIAR' 321k, Bryce 100% Cartel Heist 288k, ZoneX free car 257k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: posting resumed (464 rows, 2 new videos). DarkViperAU 'Walks Up to a Guard in GTA 6 Adventures in Babysitting' 23 s 494 views (3.0 h, 3 likes); ExtraEmily 'Needs the Floorboard Money in GTA 6 Tourist Trap' 24 s 250 views (1.3 h, 1 like). No DE posted.jsonl. rights.py holds: 25 clips, 1/1 cutscene clears left this week, nothing released.
+### WHAT WORKS
+- Both new posts are 23-24 s, mission name in the title plus a plain visible action, and are far above the ~4 median within hours; consistent with the 24-28 s sweet spot bullet.
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0 (new posts are Adventures in Babysitting / Tourist Trap missions). Held clips stay held. Search phrases (note only): 'gta 6 jason real voice', 'gta 6 clone key'.
+### APPLIED THIS HOUR
+- 0 of 3: only two fresh posts, too early (1-3 h) to add a bullet. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- Possible new bullet if 2+ more mission-name titles ('<Mission> ' after the game name) beat 400 views in 3 h: then add 'mission name in title after the visible action'. 'Then' bullet: still ONE contradiction (Loserfruit, 2 views). 'Tells <person>' widening waits for another flop.
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-24 19:58 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia actress Game Awards 2.3M, Lucia/Mandy 1.8M, Jason 'shuts Lucia up' (23 s) 636k, Jason 'REAL voice' (28 s) 627k, Trailer 3 ending 615k, Giorgio vs Dardan 588k, Gamers Heroes vault 580k, Caspahz money 469k, Jason visits Mandy 424k, Clone Key how-to 374k, 'Ending looked FAMILIAR' 323k, Bryce 100% Cartel Heist 288k, ZoneX free car 257k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets. New: Jason 'shuts Lucia up' 23 s cutscene moment.
+- Ours: posted.jsonl still 464 rows, last post ~6 h ago. DarkViperAU 'Walks Up to a Guard in GTA 6 Adventures in Babysitting' 23 s now 1010 views (5 likes, 1 comment, ~6 h); ExtraEmily 'Needs the Floorboard Money in GTA 6 Tourist Trap' 24 s 279 views (1 like); Loserfruit 'Replies to Lucia's Texts' 26 s 162 views. No DE posted.jsonl. rights.py holds: 25 clips, 1/1 cutscene clears left this week, nothing released.
+### WHAT WORKS
+- Mission-name + plain visible action titles at 23-24 s: 1010 and 279 views vs ~4 median (2 posts so far).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason shuts lucia up', 'gta 6 jason real voice', 'gta 6 clone key'.
+### APPLIED THIS HOUR
+- 0 of 3: only 2 mission-title posts so far (1 above 400); LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- Add 'mission name after the visible action in the title' bullet once 1+ more mission-title post beats 400 views in 3 h. 'Then' bullet: still ONE contradiction (Loserfruit). 'Tells <person>' widening waits for another flop. Posting is slow (2 posts in ~21 h): owner may want to check gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to, choice-comparison formats; short character-voice cutscene moments (Jason) need cutscene-clear budget (1/week left).
+
+## 2026-12-24 21:15 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Orca/Rosebud 1.4M, Jason 'REAL voice' (28 s) 631k, Trailer 3 ending 615k, Giorgio vs Dardan 588k, Gamers Heroes vault 580k, Caspahz money 469k, 'Welcome back' cutscene 466k, Jason visits Mandy 424k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: posted.jsonl still 464 rows, last post ~7.3 h ago. DarkViperAU 'Walks Up to a Guard in GTA 6 Adventures in Babysitting' 23 s 1019 views (5 likes, 1 comment); ExtraEmily 'Needs the Floorboard Money in GTA 6 Tourist Trap' 24 s 282 views (1 like). No DE posted.jsonl. rights.py holds: 25 clips (e.g. CaseOh gator-in-the-pool held as cutscene), nothing released.
+### WHAT WORKS
+- Unchanged: mission name + plain visible action at 23-24 s (1019 and 282 vs ~4 median; still only 2 posts).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 jason real voice', 'gta 6 welcome back cutscene'.
+### APPLIED THIS HOUR
+- 0 of 3: no new posts, no new signal. LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- Mission-name bullet waits for 1+ more mission-title post over 400 views in 3 h. 'Then' bullet: still ONE contradiction (Loserfruit). 'Tells <person>' widening waits for another flop. Posting slow (2 posts in ~30 h): owner may want to check gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-25 00:20 (scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, Jason 'REAL voice' (28 s) 641k, Trailer 3 ending 615k, Giorgio vs Dardan 590k, Gamers Heroes vault 581k, Caspahz money 469k, Jason visits Mandy 425k, Clone Key how-to 374k, Bryce 100% Cartel Heist 288k, ZoneX free car 257k, Jay Dunna vault in 55 s 201k. Same own-gameplay guides / choice comparisons / cutscene uploads as the last runs, so no contact sheets.
+- Ours: posted.jsonl 466 rows (duplicate row per post). ExtraEmily 'Needs the Floorboard Money in GTA 6 Tourist Trap' 24 s 283 views (1 like, ~10 h); DarkViperAU 'Walks Up to a Guard ... Adventures in Babysitting' 23 s ~1.0k (last read 1019); NEW DarkViperAU 'Who Let DarkViperAU Stand Over a Labrador in GTA 6' 22 s, 26 views at 0.2 h (too early). No DE posted.jsonl. rights.py holds: 25 clips, 1/1 cutscene clears left, nothing released.
+### WHAT WORKS
+- Unchanged: mission name + plain visible action at 23-24 s (~1.0k and 283 vs ~4 median).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. The Labrador post has no mission name, so it is a useful control for the mission-name idea. Search phrases (note only): 'gta 6 jason real voice', 'gta 6 vault 55 seconds'.
+### APPLIED THIS HOUR
+- 0 of 3: new post is only 0.2 h old; LEARNED.md untouched (backup made); post.json does not exist, not touched.
+### WATCHING
+- Mission-name bullet waits for 1+ more mission-title post over 400 views in 3 h; compare the no-mission Labrador post at 3 h. 'Then' bullet: still ONE contradiction (Loserfruit). 'Tells <person>' widening waits for another flop. Posting stays slow (3 posts in ~36 h): owner may want to check gates (I changed nothing).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault / safe how-to and choice-comparison formats (note only; need own footage).
+
+## 2026-12-25 03:19 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries + 'hidden charges', <=180 s kept): Trevor radio 4.8M (32 s), Lucia/Mandy 1.8M, 'gta 5 protagonists mentioned' 1.73M (108 s, 29k likes), Orca 1.39M, Jason 'REAL voice' 653k. Contact sheet of the protagonists video (new to this log): the first 6 s are a near-still parked pickup, the camera barely moves for 108 s; the hook is the title's three known names + waiting to hear them (audio only). Needs own gameplay. No other sheets this run; metadata fetched for that video only. Hidden Charges: cell-tower climb how-tos 121k / 53k (own gameplay).
+- Ours (latest 20 read): DarkViperAU Labrador 403 at 3.2 h (was 26 at 0.2 h), DarkViperAU 'Babysitting' guard 1028 (15 h), ExtraEmily 'Floorboard Money in Tourist Trap' 283 (13 h). No new post since the Labrador one. Fuslie original _0ztagkia98 is now private (a later .rp1 upload of the same moment exists, 2 views).
+- Holds: 25 (14 suspected story spoiler, 11 cutscene), 1/1 cutscene clears left. Context gate: 8 skips in 2 h. Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible action + a clear name/animal at 22-27 s keeps landing (403 to 1.2k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. Search phrases (note only): 'gta 6 hidden charges cell tower', 'gta 6 michael franklin trevor mentioned'.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- Mission-name idea weakened: the no-mission Labrador post hit 403 at 3 h, above the Tourist Trap mission post (283 at ~10 h). Not adding a bullet. 'Then' bullet: still ONE contradiction (Loserfruit).
+### BIGGER IDEAS
+- Character-mention compilations ('who gets name-dropped') and cell-tower how-tos need own footage (note only).
+
+## 2026-12-25 06:17 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (6 short-filtered queries incl. 'hidden charges', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, protagonists mentioned 1.73M, Orca 1.4M, Jason 'REAL voice' 663k, Jason 'shuts Lucia up' 645k, vault how-to 582k. Only newly listed here: xQc Clips 'CRIES LAUGHING' at GTA 6 radio host (104 s, 381k; already seen before, fits the TV/radio bullet). Own-gameplay guides, choice comparisons or cutscene uploads otherwise; no contact sheets and no per-video metadata this run.
+- Ours (latest 12 read): DarkViperAU Labrador 682 at 6.2 h (403 at 3.2 h), DarkViperAU Babysitting guard 1028 (18 h), ExtraEmily Tourist Trap 290 (16 h). No post since the Labrador one (~6 h). No DE posted.jsonl.
+- Holds: 25, 1/1 cutscene clears left, nothing released. Context gate: 1 skip in 2 h. Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name in a 22-27 s cut (Labrador 682, guard 1028).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts, no new signal). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- Mission-name idea: still no bullet (no-mission Labrador 682 at 6 h vs mission posts 1028 and 290). 'Then' bullet: still ONE contradiction (Loserfruit).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault and choice-comparison formats (note only; need own footage).
+
+## 2026-12-25 09:16 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 short-filtered queries, <=180 s kept; no separate mission query): Speed 'HULK-LIKE MONSTER' 5.2M, Trevor radio 4.8M, Lucia/Mandy 1.8M, protagonists mentioned 1.73M, Orca 1.4M, Jason 'REAL voice' 671k, Giorgio vs Dardan 593k, vault how-to 583k. Own-gameplay guides, choice comparisons and cutscene uploads dominate. Metadata read for the top 5; no contact sheets made this run.
+- Ours (last 3 read): DarkViperAU Labrador 895 at 9.2 h (682 at 6.2 h), DarkViperAU Babysitting guard 1029, ExtraEmily Tourist Trap 293. No post since the Labrador one (~9 h). No DE posted.jsonl.
+- Holds: 25 (14 suspected story spoiler), 1/1 cutscene clears left, nothing released. Context gate: no skips logged with a timestamp in the last 2 h.
+### WHAT WORKS
+- Plain visible thing + streamer name in a 22-27 s cut (guard 1029, Labrador 895).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- Labrador is a question-style title ('Who Let ...') at 895: one data point, fits 'question only as occasional variation'. 'Then' bullet: still ONE contradiction (Loserfruit). No post in ~9 h: owner may want to check gates and the post queue (nothing changed by this run).
+### BIGGER IDEAS
+- Same: own-gameplay Cartel Heist vault and choice-comparison formats (need own footage).
+
+## 2026-12-25 12:19 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (6 short-filtered queries incl. 'hidden charges', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.8M (82 s), Orca 1.4M (131 s), Trailer 3 ending 616k, Giorgio vs Dardan 594k, vault how-to 583k. Full per-video metadata was not read for this top 5.
+- Contact sheets: Trevor radio = one plain boat drive with a minimap, nothing changes on screen; the hook is the title + a known voice on the radio. Orca = cutscene compilation that opens mid-attack on frame 1 and ends on shocked faces. Lucia/Mandy = own gameplay, question as title, a top text card on each step ('finds out' -> 'can meet' -> 'cannot shoot her') that keeps a stranger waiting for the outcome. Usable for us: open mid-action. The rest needs own gameplay. Downloads deleted.
+- Ours (latest 5 posts): DarkViperAU Labrador 899 at 12 h (895 at 9 h), Babysitting guard 1029, ExtraEmily Tourist Trap 294, Loserfruit Lucia texts 165 (47 h). New: Joe Bartolozzi 'Island Dreams Reaction' (37 s, mission-first quoted title), under 1 h old, 28 views, not judged yet. No DE posted.jsonl.
+- Holds: see 'rights.py holds' (nothing released by this run). Context gate: about 2-3 skips in 2 h (darkviperau). Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name in a 22-27 s cut (guard 1029, Labrador 899).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0 ('Island Dreams' is a mission title, counted with the rest). Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (the only new post is too young). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- Island Dreams post: the game-first 'Mission Reaction: Name: quote' shape goes against the name-first rule; compare at 3 h+. 'Then' bullet: still ONE contradiction (Loserfruit).
+### BIGGER IDEAS
+- Step-by-step top text cards on a 'what if' clip (needs own gameplay footage).
+
+## 2026-12-25 15:18 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'island dreams', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (128 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.8M (81 s), Orca 1.4M (131 s), Jason 'REAL voice' 689k (27 s), Trailer 3 ending 616k, Giorgio vs Dardan 594k, vault how-to 584k.
+- Contact sheets (first study): REAL voice = two characters standing and talking, two near-still shots; the hook is only the title's promise. Trailer 3 ending = official trailer footage, not usable. Giorgio vs Dardan = a top text card sets the question on frame 1, one labelled block per choice ('#1', '#2', '#3'), a card states the outcome before the end screen. Own footage or cutscenes only; nothing new for reaction clips. Downloads deleted.
+- Ours: DarkViperAU guard 1029 (27 h), Labrador 905 (15 h), Joe Bartolozzi Island Dreams 395 (3.2 h, 7 likes), ExtraEmily 'Asks How She Was Supposed to Know' 379 (1.8 h), ExtraEmily floorboard 295 (25 h), DarkViperAU 'Pleads With a Tree' 0 (2.5 h). No DE posted.jsonl.
+- Holds: 25 (nothing released by this run). Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name in a 22-27 s cut (guard 1029, Labrador 905).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- FIRST contradiction of the 'no Asks titles' bullet: ExtraEmily 'Asks How...' 379 at 1.8 h. Act only if a second run confirms (check it at 6 h+, or another Asks post).
+- Island Dreams (mission-first quoted title) 395 at 3.2 h, level with Labrador's 403 at the same age: no evidence against name-first yet.
+- 'Then' bullet: still ONE contradiction (Loserfruit).
+### BIGGER IDEAS
+- Labelled choice blocks with a top question card (needs own gameplay footage).
+
+## 2026-12-25 19:32 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'pool boy', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.8M (82 s), Orca 1.4M (131 s), 'Lucia calling out Jason' 846k (62 s), Jason 'REAL voice' 700k, Trailer 3 ending 616k, DarkViperAU Clips 'CJ Reference' 604k (32 s).
+- Contact sheets (first study): CJ Reference = a train chase that ends on the FAILED screen, then about a third of the clip is the streamer laughing; title names a known older-GTA joke (usable for reaction clips). Vault how-to = own gameplay with map steps (needs own footage). 'Lucia calling out Jason' = one near-still walk with NPC dialogue for 62 s; hook is the title only (nothing to copy). Downloads deleted.
+- Ours: DarkViperAU guard 1032 (31 h), Labrador 923 (19 h), Island Dreams 888 (7.4 h, 8 likes), ExtraEmily 'Asks How...' 718 (6 h), ExtraEmily floorboard 296 (30 h), DarkViperAU 'Pleads With a Tree' 0 (6.8 h). No DE posted.jsonl.
+- Holds: 25 (14 marked suspected story spoiler; read only, nothing released). Context gate: no skips in the last 2 h. Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (guard 1032, Labrador 923, Island Dreams 888).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0 ('Island Dreams' is a mission title, counted with the rest). Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 1 of 3: narrowed the 'no Asks titles' bullet (contradiction confirmed in a second run). post.json does not exist, not touched.
+### WATCHING
+- Island Dreams mission-first quoted title 888 at 7.4 h: first data point against name-first for mission clips; need a second.
+- 'Then' bullet: still ONE contradiction (Loserfruit). 'Pleads With a Tree' 0 at 6.8 h: check once more before reading anything into it.
+### BIGGER IDEAS
+- Name a recognised older-GTA joke in the title when a fail matches it (one competitor data point so far).
+
+## 2026-12-25 21:28 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'hidden charges', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia-in-PRISON 1.95M (160 s), Lucia/Mandy 1.8M (82 s), Orca 1.4M (131 s), Jason 'REAL voice' 707k, Trailer 3 ending 616k, Giorgio vs Dardan 596k, vault how-to 585k. New high in list: 'Just One More Score' parody cartoon 405k (20 Dec, 95 s). Metadata read for 3 videos only.
+- Contact sheets: Lucia-in-prison (20 Nov, 159 s, 20k likes) = own gameplay + cutscenes, question title, opens on the map screen, ends on Lucia's goodbye text. Parody = original animation. Neither usable for stream reactions. Third sheet (RedsDeadBaby) stopped: download too slow. Downloads deleted.
+- Ours (no new post since ~13:00): DarkViperAU guard 1032 (33 h), Labrador 923 (21 h), Island Dreams 909 (9 h, 8 likes), ExtraEmily 'Asks How...' 858 (8 h), ExtraEmily floorboard 296 (31 h), Loserfruit Lucia texts 166 (56 h), DarkViperAU 'Pleads With a Tree' 0 (8.5 h). No DE posted.jsonl.
+- Holds: ending/cutscene clips still held (read only, nothing released). Gate skips and FAIL classes not re-read this run.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (guard 1032, Labrador 923, Island Dreams 909).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' still 0 at 8.5 h: nothing visible happens to name; if it stays 0 at 24 h, check whether the upload was blocked or limited.
+- Island Dreams mission-first title 909: still one data point against name-first. 'Then' bullet: still ONE contradiction (Loserfruit).
+- No new post in ~8 h (also seen this morning): owner may want to check the post queue.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-26 00:18 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'heist planning', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (128 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.8M (81 s), Jason 'REAL voice' 721k (27 s), Trailer 3 ending 616k (uploaded 28 Aug, outside the 19 Nov window), Giorgio vs Dardan 597k, vault how-to 586k, Clone Key how-to 377k, RedsDeadBaby cutscene 333k, heist planning guide 331k, Bryce 100% heist 288k.
+- Contact sheets (360-720p, deleted after): Clone Key = own gameplay, car drive + map screens to a garage payoff; Bryce 100% heist = own gameplay with creator facecam top-left and a running timer; RedsDeadBaby = old-film footage against the ending scene. None gives a new lesson for stream reactions.
+- Ours (no new post for ~11 h): Emiru 'You Okay?' 1195, DarkViperAU guard 1032, Loserfruit rifle 1019, Vanillamace Cop AI 989, Labrador 923, Island Dreams 921 (12 h), ExtraEmily 'Asks How...' 860, ExtraEmily floorboard 296, Loserfruit texts 166, Fuslie 3, DarkViperAU 'Pleads With a Tree' 0 (11.5 h). No DE posted.jsonl.
+- Post queue: not stalled. publish-en-loop.log says the cap of 3 for this quota day is reached; next reset Sat 09:00 CET.
+- Holds: see 'rights.py holds' (read only, nothing released). Top FAIL classes (all time): other/NSFW buttocks 272, title_mismatch 184, no_payoff 163. Context gate: recent skips include menu/barbershop talk and 'nothing happens' walks (correct refusals).
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (1.2k, 1.0k, 1.0k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Held clips stay held. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 at 11.5 h: nothing visible to name (already covered by the weird_world bullet); check once at 24 h for a blocked or limited upload.
+- Island Dreams mission-first title 921: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+- Earlier "no new post" notes are explained by the daily cap, not a fault.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-26 03:18 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'island dreams' and 'heist planning', <=180 s kept): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.9M (82 s), Orca 1.4M (131 s), Jason 'REAL voice' 735k (28 s), Trailer 3 ending 616k (old upload), CJ reference 604k, Giorgio vs Dardan 598k, vault how-to 587k, scuba treasure how-to 498k, money method 471k. Metadata read for 3 videos only.
+- Contact sheets (deleted video files after): 'Return to Mandy' (399k, 56 s) = own gameplay, opens on the house at night, walks through the empty flat. Scuba treasure (498k, 76 s) = own gameplay how-to, title card first, map screen mid-way. Free Car + Garage (258k, 77 s) = own gameplay guide, 'DON'T MISS THIS' tag, ends driving the car away. All need our own gameplay; no new lesson for stream reactions.
+- Ours (no new post since 25 Dec ~13:00): Emiru Cooties 1258, Emiru 'You Okay?' 1185, side-on car 1195, DarkViperAU guard 1032, Loserfruit rifle 1019, Vanillamace 989, Labrador 923, Island Dreams 921 (15 h), ExtraEmily 'Asks How...' 860, CohhCarnage 448, ExtraEmily floorboard 296, Loserfruit texts 166, Fuslie 3, Loserfruit backup 2, DarkViperAU 'Pleads With a Tree' 0 (14.5 h). No DE posted.jsonl.
+- Holds (read only, nothing released): 25 held, 11 for cutscene, 14 with ending/finale/cartel in the hold line. Top FAIL classes: other/NSFW buttocks 272, title_mismatch 184, no_payoff 163. Context gate: recent skips are talk or walking with no clear event.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (about 1.0-1.3k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts, views flat). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 at 14.5 h: check once at 24 h for a blocked or limited upload.
+- Island Dreams mission-first title 921: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-26 06:19 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'vault', <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.85M (82 s), Orca 1.4M (131 s), Jason 'REAL voice' 747k (28 s), Trailer 3 ending 616k, Giorgio vs Dardan 599k, vault how-to 587k. Full per-video metadata not read this run.
+- Contact sheets (first study, downloads deleted): DarkViperAU Clips 'freedom of choice' 105k (47 s) = opens on a wrecked car at a pond, streamer abandons Jason and drives off, the game answers with an angry text ("why did you ditch me"): a choice with a visible consequence, usable for stream reactions. DarkViperAU Clips 'CAMEO' 146k (39 s) = spoiler-warning card first, cutscene, switches to full-screen facecam at the reaction and ends on the streamer laughing. xQc radio host 382k (104 s) = plain driving with map screens; the hook is the audio and the title.
+- Ours (no new post for ~17 h): Emiru interest-free 1260, Emiru Cooties 1258, side-on car 1195, Emiru 'You Okay?' 1183, DarkViperAU guard 1032, Loserfruit rifle 1019, Vanillamace 989, Labrador 925, Island Dreams 921 (18 h), ExtraEmily 'Asks How...' 860, SUV ramp 249, DarkViperAU 'Pleads With a Tree' 0 (17.5 h). One Fuslie lookup failed (skipped). No DE posted.jsonl.
+- Holds (read only, nothing released): 25 held; 11 for cutscene, 14 with ending/finale/cartel in the hold line; 1 clear left this week. Top FAIL classes: other/NSFW buttocks 272, title_mismatch 184, no_payoff 163. Gate skips: recent ones include xQc bank/corridor walks and Loserfruit driving.
+### WHAT WORKS
+- Plain visible thing + streamer name, 22-37 s (1.0-1.3k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. No new mission names or search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts, views flat). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 at 17.5 h: check once after 24 h for a blocked or limited upload.
+- Island Dreams mission-first title 921: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+### BIGGER IDEAS
+- Cut to full-screen facecam for the reaction beat (seen on the CAMEO clip, one data point).
+- A "streamer chooses, game answers (text / result screen)" moment type for the context gate (one data point).
+
+## 2026-12-26 09:19 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'hidden charges', <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.85M (82 s), Jason 'REAL voice' 756k (28 s), Trailer 3 ending 617k, Giorgio vs Dardan 599k, vault how-to 588k, money method 471k. Metadata read for 3 videos only.
+- Contact sheets (first study, deleted after): Giorgio vs Dardan (116 s) = own gameplay, question text on frame 1, numbered choices, answer card at the end. Vault how-to (133 s) = own gameplay with map screens. Good/bad ending (98 s) = cutscene montage, creator facecam at the end. All need own gameplay or cutscene footage; nothing new for stream reactions.
+- Ours (no new post for ~20 h; newest 20): Emiru interest-free 1260, Emiru Cooties 1260, side-on car 1195, Emiru 'You Okay?' 1185, DarkViperAU guard 1032, Loserfruit rifle 1019, Labrador 1008 (33 h, 11 likes), Vanillamace 989, Island Dreams 931, ExtraEmily 'Asks How...' 867, Loserfruit flip 795, CohhCarnage 448, floorboard 296, Loserfruit texts 167, 'Pleads With a Tree' 0 (20.6 h). One Fuslie lookup failed. No DE posted.jsonl.
+- Holds (read only, nothing released): 'rights.py holds' lists cutscene/ending holds as before. REJECTIONS classes and gate skips not re-read this run.
+### WHAT WORKS
+- Plain visible thing + streamer name, 22-37 s (0.9-1.3k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: 0. Best competitor ending Shorts show every choice with a question up front; needs own gameplay. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (no new posts, views flat). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 at 20.6 h: check once after 24 h for a blocked or limited upload.
+- Island Dreams mission-first title 931: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+- Daily cap reset was 09:00 CET today; if the next run still sees no new post, check the post queue (publish loop log was not at output/live/publish-en-loop.log this run).
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-26 12:19 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'vault', <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.85M (82 s), Orca 1.4M (131 s), Jason 'REAL voice' 763k (28 s), Trailer 3 ending 617k, Giorgio vs Dardan 600k, vault how-to 589k, money method 471k. Per-video metadata (yt-dlp -j) not read this run.
+- Contact sheets (first study, deleted after): Kordell confronts Raul 241k (160 s) = cutscene only, no streamer; nothing usable. 'DarkViperAU Reference in GTA 6?!' 179k (38 s) = opens on a blurred pause menu, in-game phone comments about the streamer, cuts to full-screen facecam for the reaction, ends on them laughing with chat.
+- Ours (newest posts): Emiru interest-free / Cooties ~1.26k, side-on car 1195, DarkViperAU guard 1032, Loserfruit rifle 1019, Labrador 1010, Joe Bartolozzi Island Dreams 937 (24 h), ExtraEmily 'Asks How...' 869, floorboard 296, Loserfruit texts 167, Fuslie 3, 'Pleads With a Tree' 0 (23.6 h), Tiger 4 (0.3 h, too new). No DE posted.jsonl.
+- Holds (read only, nothing released): 25 held; 11 for cutscene, 14 with ending/finale/cartel in the hold line.
+- Gate skips: newest entries are bank/corridor walks and driving (xQc, Loserfruit). Top FAIL classes: other/NSFW buttocks 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name, 22-37 s (about 0.9-1.3k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: none among the newest posts. No new mission names or search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (one new post, still too new). LEARNED.md unchanged. post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 at 23.6 h; public metadata still loads. Owner could check Studio for a limit or block.
+- Island Dreams mission-first title 937: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+- Post queue is moving again (Tiger clip posted around 12:00).
+### BIGGER IDEAS
+- Full-screen facecam on the reaction beat: second sighting (CAMEO, Reference), both from DarkViperAU Clips, so one channel only.
+
+## 2026-12-26 15:35 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'vault', <=180 s): Trevor radio 4.8M (32 s), 'Lucia left in PRISON' 1.95M (160 s), steroids comparison 1.89M (138 s), Lucia/Mandy 1.86M (82 s), Orca 1.4M (131 s), Jason 'REAL voice' 769k (28 s), Trailer 3 ending 617k, Giorgio vs Dardan 601k, vault how-to 589k. Per-video metadata (yt-dlp -j) not read this run.
+- Contact sheets: the three made this run (prison, Mandy, steroids) had all been studied before, so nothing new was learned from them; downloads deleted.
+- Ours (newest 30 posts): Emiru interest-free / Cooties 1260, carmen reptile 1234, DarkViperAU chopper 1219, side-on car 1195, Emiru 'You Okay?' 1187, DarkViperAU Labrador 1011, Island Dreams 942 (27.5 h), ExtraEmily 'Asks How...' 872, Tiger 144 (3.5 h), Sweet Anita 'Couldn't Believe This' 40 (2.8 h), Emiru seaplane 1 (0.7 h), 'Pleads With a Tree' 0 (26.8 h). One Fuslie lookup failed.
+- Holds (read only, nothing released): 'rights.py holds' lists cutscene and ending/spoiler holds, as before. No DE posted.jsonl. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163. Newest gate skip: Loserfruit calm driving.
+- Network was slow while the live pipeline downloaded; I stopped one stuck lookup of my own.
+### WHAT WORKS
+- Plain visible thing + streamer name, 23-37 s (0.9-1.3k).
+### CHAPTER 3 / ENDING
+- Our posts with ending / Cartel Heist / Chapter 3 in title: none among the newest 30. Top ending/choice Shorts need own gameplay. No new mission names or search phrases.
+### APPLIED THIS HOUR
+- 0 of 3 (the data shows no new weakness that LEARNED.md does not already cover). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- 'Pleads With a Tree' 0 after 24 h: owner could check Studio for a limit or block.
+- A 'Couldn't Believe This' title shipped on 26 Dec although LEARNED.md says never to title with only the reaction; compare its views at 24 h.
+- Island Dreams mission-first title 942: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles deterministically in the title code, since the written rule alone did not stop one.
+
+## 2026-12-26 22:55 (learning loop, scheduled run: Chapter 3 / ending) - NO DATA
+### DATA
+- Nothing usable collected. The Mac was on battery (16% at 22:31) and in Maintenance Sleep, so commands stalled for up to an hour. Competitor searches (two attempts) returned 0 lines; our post views, holds, FAIL reasons and gate skips did not come back. No contact sheets.
+### WHAT WORKS
+- Not re-checked. See the 15:35 entry.
+### CHAPTER 3 / ENDING
+- Not checked.
+### APPLIED THIS HOUR
+- Nothing. LEARNED.md and post.json not touched.
+### WATCHING
+- Unchanged from 15:35.
+- Plug in the Mac: the live pipeline cannot run while it sleeps. A yt-dlp group from another session (started about 2 h before 22:15) was also hanging; left alone.
+### BIGGER IDEAS
+- Give the loop's lookups a hard wall-clock limit (--socket-timeout did not stop the hangs).
+- Late correction (same run): the holds, FAIL-reason and gate-skip output did arrive afterwards. 'rights.py holds' printed 76 lines, 15 matching ending/finale/cartel. Top FAIL classes unchanged (other/NSFW 272, title_mismatch 184, no_payoff 163). All 30 view lookups timed out, so there are still no view numbers or competitor data.
+
+## 2026-12-26 18:23 to 2026-12-27 00:00 (learning loop, scheduled run: Chapter 3 / ending; very slow run)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'vault', <=180 s, searched 20:14-23:26): Trevor radio 4.8M (32 s), steroids comparison 1.89M (138 s), Lucia/Mandy 1.86M (82 s), GTA 5 protagonists mentioned 1.74M (108 s), Orca 1.4M (131 s), Jason 'REAL voice' 788k (28 s), Trailer 3 ending 617k, vault how-to 591k, money method 472k, welcome-back cutscene after beating the game 468k (151 s), Jason visits Mandy after the story 427k (109 s).
+- Not done this run: per-video metadata and contact sheets (lookups took hours).
+- Ours (last 24 posted.jsonl rows, repeats included): side-on car 1195, DarkViperAU guard 1035, Loserfruit rifle 1018, Labrador 1011, Island Dreams 940 (35.5 h), ExtraEmily 'Asks How...' 873, floorboard 296, Tiger 183, Loserfruit texts 167, Sweet Anita 'Couldn't Believe This' 91 (11 h), Emiru seaplane 48 (9 h), Fuslie 3, 'Pleads With a Tree' 0 (35 h). No DE posted.jsonl.
+- Holds (read only, nothing released): 25 held, 1 clear left this week. Gate skips: corridor and driving moments (Loserfruit, xQc). Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name, 22-37 s (0.9-1.2k).
+### CHAPTER 3 / ENDING
+- None of the newest posts looked at has ending / Cartel Heist / Chapter 3 in the title. Post-story videos (welcome-back cutscene, visiting Mandy after finishing) now draw 400k+; possible search phrase: 'after finishing story'.
+### APPLIED THIS HOUR
+- 0 of 3 (no new weakness that LEARNED.md does not already cover). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- The run took about 5.5 h instead of under 10 min: yt-dlp lookups crawled or timed out, while a plain request to youtube.com answered in 0.14 s. Many of the pipeline's yt-dlp section downloads were running at once (possibly stuck), and the Mac may also have slept. Nothing was killed. Owner should check this.
+- Newest post looked at was about 9 h old at lookup: check the post queue if the next run still sees none newer.
+- 'Pleads With a Tree' 0 at 35 h: owner could check Studio for a limit or block.
+- 'Couldn't Believe This' title 91 at 11 h, against 0.9-1.2k for visible-thing titles; the existing rule covers it.
+- Island Dreams mission-first title 940: still one data point against name-first. 'Then' bullet: still ONE contradiction.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code.
+- Give pipeline download calls a hard overall time limit so hung yt-dlp processes cannot pile up.
+- Process check at the end of this run: 25 yt-dlp processes running (includes any wrapper matches), several more than 5 days old, so hung downloads are piling up.
+
+## 2026-12-27 00:17 to 02:33 (learning loop, scheduled run: Chapter 3 / ending) - NO VIEW DATA
+### DATA
+- All 6 competitor searches returned 0 lines and all 30 view lookups failed, despite hard per-call time limits. No contact sheets. The run took over 2 h, so the Mac very likely slept during it.
+- Battery: 5% at 00:17, 3% at 02:32, not charging.
+- Local only: newest posted rows end with Sweet Anita (Breakfast Run) and Emiru seaplane. Holds (read only, nothing released): 'rights.py holds' 76 lines, 15 matching ending/finale/cartel. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163, layout 82. Recent gate skips: xQc and Loserfruit driving / corridor / yard moments.
+### WHAT WORKS
+- Not re-checked. See the 26 Dec 18:23 entry.
+### CHAPTER 3 / ENDING
+- Not checked.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- Unchanged.
+- Plug in the Mac. It is about to shut down, which stops the live pipeline.
+- 50 processes matched 'yt-dlp' at 02:32 (includes wrapper matches). Nothing was killed. Owner should check for hung downloads.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-27 08:04 (learning loop, scheduled run: Chapter 3 / ending; view data back)
+### DATA
+- Competitors (5 ending/Chapter 3 queries + 'vault', <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), steroids comparison 1.89M (138 s), Lucia/Mandy 1.86M (82 s), Jason 'REAL voice' 816k (28 s), Trailer 3 ending 617k, Giorgio vs Dardan 605k, vault how-to 593k, money method 472k, welcome-back cutscene 468k (151 s), 'This Cutscene During the Ending Looked FAMILIAR' 342k (135 s), Chapter 3 bank heist 100% 289k (164 s). Per-video metadata not read (lookups take about 2 min each).
+- Contact sheets (first study, downloads deleted): welcome-back = opens on the STORY COMPLETE card, then plain cutscene, no voice-over text; the card and title are the hook. Ending-cutscene comparison = game footage cut against an old film it quotes; needs outside film footage, not usable. Chapter 3 heist = small creator facecam top left over gameplay, mid-action first frame, on-screen money counter and timer, walks through steps to 'Alarm Disabled'; pacing lesson usable (visible goal and counter), format needs own gameplay.
+- Ours (14 newest looked up): side-on car 1195, Emiru 'You Okay?' 1187, DarkViperAU guard 1036, Labrador 1018, Island Dreams 1009 (~44 h), ExtraEmily 'Asks How...' 1003, floorboard 297, Tiger 202, Loserfruit texts 167, Sweet Anita 'Couldn't Believe This' 124 (~19 h), Emiru seaplane 48 (~17 h), Loserfruit wreck 2, 'Pleads With a Tree' 0 (~43 h). Cooties 1261. No DE posted.jsonl.
+- Holds (read only, nothing released): 25 held, 15 lines match ending/finale/cartel. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163. Gate skips: corridor and driving moments.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (about 1.0-1.3k).
+### CHAPTER 3 / ENDING
+- None of the newest posts has ending / Cartel Heist / Chapter 3 in the title. Strong ones are own-gameplay how-to, comparison or full cutscenes. No new mission names.
+### APPLIED THIS HOUR
+- 0 of 3 (nothing new that LEARNED.md does not cover). LEARNED.md unchanged (backup made). post.json does not exist, not touched.
+### WATCHING
+- No new post in about 17 h (last: Emiru seaplane, 26 Dec afternoon). publish.py is running; cause not checked further. Owner should look at the queue.
+- Mac was at 2-7% battery but charging at about 07:55. 23 yt-dlp processes still running; nothing killed.
+- 'Pleads With a Tree' 0 after 43 h: check Studio for a limit or block.
+- 'Then' bullet: still ONE contradiction. Island Dreams mission-first title: still one data point against name-first.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code.
+- Give pipeline download calls a hard overall time limit.
+
+## 2026-12-27 08:05 (learning loop, scheduled run: Chapter 3 / ending; follows the 08:04 run)
+### DATA
+- Competitor and our-view data reused from the 08:04 entry (one minute old), not re-collected. No new contact sheets.
+- Top-five metadata, skipped at 08:04 (from 2 of the queries): HULK monster 5.24M, 28k likes, 2.3k comments, 128 s; Trevor radio 4.83M, 52k likes, 32 s; Lucia-in-prison choice 1.95M, 20k likes, 6.6k comments, 159 s; Lucia finds out about Mandy 1.86M, 81 s; Giorgio vs Dardan choice 605k, 116 s.
+- No post since Emiru seaplane, about 17 h ago.
+### WHAT WORKS
+- Unchanged: plain visible thing + streamer name, 19-37 s.
+### CHAPTER 3 / ENDING
+- "What if / choice" videos draw far more comments (6.6k on the prison one); they need own gameplay. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched (so no new backup). post.json does not exist, not touched.
+### WATCHING
+- Posting gap of about 17 h: owner should check the queue.
+- Battery 8%, charging.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-27 09:56 (learning loop, scheduled run: Chapter 3 / ending) - NO NEW DATA
+### DATA
+- 6 competitor searches returned 0 lines (100 s limit each); one retry also timed out (45 s). No view lookups or contact sheets. Last good data: the 08:04 entry.
+- posted.jsonl last changed 26 Dec 14:52; newest post is still Emiru seaplane.
+- Battery 13% and discharging, 17 min estimated. 30 processes matched 'yt-dlp'; nothing killed.
+### WHAT WORKS
+- Not re-checked. See 08:04.
+### CHAPTER 3 / ENDING
+- Not checked. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. post.json does not exist, not touched.
+### WATCHING
+- Plug in the Mac: it was about to run out of power, which stops the live pipeline.
+- No new post for about 19 h: check the queue.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit.
+
+## 2026-12-27 12:39 (learning loop, scheduled run: Chapter 3 / ending) - NO NEW DATA, BATTERY NEARLY EMPTY
+### DATA
+- Mac at 1% on Battery Power (13% at 09:56). Run cut short to avoid dying mid-write.
+- 5 competitor searches were started; output files still empty when checked. No view lookups, contact sheets or rights-holds check.
+- posted.jsonl last changed 26 Dec 14:52; newest post is Emiru seaplane. output/youtube/de/posted.jsonl does not exist.
+### WHAT WORKS
+- Not re-checked. Last good data: 27 Dec 08:04.
+### CHAPTER 3 / ENDING
+- Not checked.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. post.json does not exist, not touched.
+### WATCHING
+- PLUG IN THE MAC NOW: the live pipeline and these runs stop when it dies.
+- No new post in posted.jsonl since 26 Dec: check the queue once powered.
+### BIGGER IDEAS
+- None new.
+
+## 2026-12-27 15:15 (learning loop, scheduled run: Chapter 3 / ending; view data back, charging)
+### DATA
+- Competitors (6 queries incl. breakfast run, <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia-in-prison choice 1.95M, Lucia/Mandy 1.87M, Jason 'REAL voice' 834k (28 s), Trailer 3 ending 618k, Giorgio vs Dardan 607k, vault how-to 595k, money method 473k, 'Run Away With Me' race 445k (77 s), parody 425k, xQc radio 383k (104 s), 'looked FAMILIAR' ending cutscene 343k. Full per-video metadata not fetched.
+- Contact sheets (deleted after): money method = own gameplay loop with map screens; xQc radio = one continuous drive, small facecam and chat, only the audio carries it (backs the TV/radio bullet); Run Away With Me = race to the club set to a licensed song (download partly corrupt, first half seen; music makes it unsafe to copy).
+- Ours (age, views): side-on car 99 h 1195, 'You Okay?' 123 h 1187, guard 75 h 1036, rifle 122 h 1018, Labrador 63 h 1018, Island Dreams 51 h 1012, 'Asks How...' 50 h 1008, Cop AI 123 h 989, Scooter Woman 2.4 h 388, floorboard 299, Tiger 27 h 221, Sweet Anita 'Couldn't Believe This' 27 h 171, Lucia texts 167, Seaplane 25 h 48, Loserfruit 'Got Your Back' 1 h 5, Fuslie 'Vicki' 99 h 3, 'Pleads With a Tree' 51 h 0, Emiru 'Couldn't Believe This' 1.7 h 0.
+- Holds (read only, nothing released): 76 output lines, 15 match ending/finale/cartel. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163, layout 82. Recent gate skips: NSFW-adjacent bedroom/shop, no face, police chase/cabin moments.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s: eight posts at 989-1195.
+### CHAPTER 3 / ENDING
+- None of our newest 18 titles is ending or Cartel Heist. The strong competitor ones remain own-gameplay how-to, choice or cutscene videos. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged: the data repeats bullets already there. post.json does not exist, not touched.
+### WATCHING
+- Three posts went out about 1-2.4 h before this run, so the earlier posting gap has ended.
+- Two "Couldn't Believe This" titles posted against the LEARNED.md AVOID bullet: the title code does not enforce it.
+- 'Pleads With a Tree' 0 after 51 h and Fuslie 3 after 99 h: check Studio for a limit or block.
+- 31 processes matched 'yt-dlp' at run start; nothing killed.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-27 18:20 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (6 queries incl. breakfast run): Trevor radio 4.8M (32 s), Lucia/Mandy 1.87M (81 s), 'All 5 Endings Explained' 1.80M (197 s, over the limit), 'gta 5 protagonists mentioned' 1.74M (107 s), CaseOh sees Niko 1.03M (184 s), Jason escape ending 811k (239 s). Metadata read for Trevor (52k likes, 2.0k comments), Mandy, protagonists (30k likes), Jason 'REAL voice' 842k (27 s, 20 Dec), Asmongold reviews 5.3M.
+- Contact sheets (deleted after): protagonists = one static parked truck for 107 s, the audio carries it all; Jason voice = two plain dialogue scenes with subtitles, the audio trick is the hook. Neither has a face or a cut hook. Title states the hidden thing to listen for; fits our radio/TV bullet, format needs own footage.
+- Ours (age, views): Cohh 149 h 449, Cop AI 126 h 989, 'You Okay?' 126 h 1187, rifle 125 h 1018, side-on car 102 h 1195, guard 78 h 1036, floorboard 299, Labrador 66 h 1018, Island Dreams 54 h 1012, 'Asks How...' 53 h 1008, Tiger 30 h 224, Sweet Anita 'Couldn't Believe' 30 h 191, Seaplane 27 h 47, Scooter Woman 5.3 h 771, Loserfruit 'Got Your Back' 4 h 5, Emiru 'Couldn't Believe' 4.7 h 0, 'Pleads With a Tree' 54 h 0, Fuslie 3, Loserfruit wreck 150 h no count returned.
+- Holds (read only): 76 output lines, 15 match ending/finale/cartel. Top FAIL classes unchanged (other/NSFW 272, title_mismatch 184, no_payoff 163). Gate is still refusing moments in the last hour (cutscene talk, calm driving).
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (about 1.0-1.2k; Scooter Woman 771 already at 5 h).
+### CHAPTER 3 / ENDING
+- Long ending explainers and full cutscenes lead; none fit a stream-reaction clip as is. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched (data repeats existing bullets). post.json does not exist, not touched.
+### WATCHING
+- 'Couldn't Believe This' (0 at 4.7 h) again supports the AVOID bullet; the title code does not enforce it.
+- No new post for about 4 h.
+- 31 processes matched yt-dlp at run start; the few ages sampled later were under 1 s. Nothing killed.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-27 21:23 (learning loop, scheduled run: Chapter 3 / ending)
+### DATA
+- Competitors (7 queries incl. heist planning and the end of the road, <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.87M, protagonists mentioned 1.74M, Jason 'REAL voice' 853k, Trailer 3 ending 618k, Giorgio vs Dardan 609k, vault how-to 596k, money method 473k, Bryce Cartel Heist 289k.
+- Contact sheets (deleted after): Trailer 3 ending, Giorgio vs Dardan, vault how-to. All three had been studied before (picked before checking the log), so no new lesson.
+- Ours (age, views): side-on car 105 h 1195, 'You Okay?' 129 h 1187, rifle 128 h 1018, guard 81 h 1036, Labrador 69 h 1019, Island Dreams 57 h 1013, 'Asks How...' 56 h 1009, Scooter Woman 8 h 887, floorboard 299, Tiger 33 h 240, Sweet Anita 'Couldn't Believe' 33 h 210, Seaplane 31 h 47, Loserfruit 'Got Your Back' 7 h 9, Emiru 'Couldn't Believe' 8 h 0, 'Pleads With a Tree' 57 h 0.
+- Gate skips (recent): calm driving/boat rides, cutscene talk, menus, one talk-type skip. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163.
+### WHAT WORKS
+- Plain visible thing + streamer name, 19-37 s (1.0-1.3k).
+### CHAPTER 3 / ENDING
+- Ending and heist leaders are still own-gameplay guides, choice comparisons or cutscenes. No new search phrases.
+- Posted ending/heist clips among the newest 30: none. Holds: see 18:20 entry (read only, nothing released).
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged. output/live/post.json does not exist; not created.
+### WATCHING
+- Emiru 'Couldn't Believe This' still 0 at 8 h: the AVOID bullet holds; the title code does not enforce it.
+- No new post for about 7 h: check the queue.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-28 12:06 (learning loop, scheduled run: Chapter 3 / ending) - NO NEW DATA, MAC SLEEPING ON BATTERY
+### DATA
+- Run started 10:34. Competitor searches (6) and view lookups (18, then a retry with a short keep-awake) returned nothing. The sleep log shows Maintenance Sleep on battery during the run; battery 96%; discharging. No contact sheets.
+- Local only: newest post is 27 Dec 14:13 loserfruit. Holds (read only, nothing released): 18 held lines listed by rights.py. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163, layout 82. Recent gate skips: calm boat ride, impounded car.
+### WHAT WORKS
+- Not re-checked. Last good data: 27 Dec 21:23.
+### CHAPTER 3 / ENDING
+- Not checked. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- Plug in the Mac and keep it awake: sleep stalls downloads, and probably the live pipeline too.
+- 34 processes matched 'yt-dlp' at the end; many Twitch VOD ones are days old (up to 7). Nothing of the pipeline's was killed.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit (repeat).
+
+## 2026-12-28 13:25 (learning loop, scheduled 12:07 run) - NO NEW DATA AGAIN, MAC SLEEPING ON BATTERY
+### DATA
+- Competitor searches (7) returned nothing by 13:52; the Mac slept on battery (95%) for long stretches. Stopped them. No contact sheets, no view lookups.
+- Local only: newest post seen in posted.jsonl is DarkViperAU "Insists He Can Park Wherever He Wants". Holds read only (55 lines of rights.py output), nothing released.
+### WHAT WORKS
+- Not re-checked. Last good data: 27 Dec 21:23.
+### CHAPTER 3 / ENDING
+- Not checked. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- Second run in a row without data: plug in the Mac and keep it awake.
+- 34 processes matched 'yt-dlp' at run start; none of the pipeline's were killed.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit (repeat).
+
+## 2026-12-28 16:00 (learning loop, scheduled 15:07 run: Chapter 3 / ending) - data is back, on battery
+### DATA
+- Competitors (7 queries, <=180 s): Speed 'HULK-LIKE MONSTER' 5.2M (129 s), Trevor radio 4.8M (32 s), Lucia/Mandy 1.88M, Rosebud/orca 1.41M (131 s), Jason 'REAL voice' 899k, Trailer 3 ending 618k, Giorgio vs Dardan 614k, vault how-to 600k, Bryce 100% Cartel Heist 290k. Upload dates and full metadata not re-checked this run.
+- Contact sheets (deleted after): Skull Mask how-to (86 s, 65k): the mask fills the first frame, then map and steps. Lucia/Andy after the ending (94 s, 104k): one unbroken bike ride, a text card in frame 1 gives the premise. Vault practice guide (60 s, 165k): map marker first, then the task. All own gameplay; the usable lesson (show the named thing in frame 1) is already covered.
+- Ours (age, views): 'Literally Fine' 172 h 1278, side-on car 123 h 1195, 'You Okay?' 147 h 1187, guard 100 h 1038, Labrador 88 h 1028, rifle 147 h 1018, Island Dreams 76 h 1016, 'Asks How...' 75 h 1012, Scooter Woman 27 h 894, Sweet Anita 'Couldn't Believe' 51 h 315, Park Wherever 3 h 304, floorboard 303, Tiger 52 h 290, Loserfruit 'Got Your Back' 26 h 9, Fuslie 3, Emiru 'Couldn't Believe' 27 h 0, 'Pleads With a Tree' 75 h 0. No DE results in the newest 22.
+- Holds (read only, nothing released): 11 lines of rights.py output mention ending/finale/cartel. Top FAIL classes: other/NSFW 272, title_mismatch 184, no_payoff 163, layout 82. Gate skips: slow boat ride, impounded car, no face.
+### WHAT WORKS
+- Plain visible thing or own quoted line + streamer name, 19-37 s (about 1.0-1.3k).
+### CHAPTER 3 / ENDING
+- New: 'Emiru Talks Down a Guard in GTA 6 The Cartel Heist' posted today 14:54, under 1 h old, not counted yet. Compare it next runs.
+- Leaders are still own-gameplay guides, choice comparisons and cutscenes. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md unchanged: the data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Emiru 'Couldn't Believe This' still 0 at 27 h: the AVOID bullet holds; the title code does not enforce it.
+- Three posts at 0-9 views ('Pleads With a Tree', Fuslie, 'Got Your Back'): check Studio for a limit.
+- Mac was on battery (93%); searches took minutes. Plug it in and keep it awake.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-28 18:20 (learning loop, scheduled 18:14 run: Chapter 3 / ending) - PARTIAL, on battery 35%
+### DATA
+- Competitors: only the Cartel Heist side returned (<=180 s, upload dates not checked): Gamers Heroes 'You Don't Need Yasmani - How To Rob Bank Vaults' 600k (133 s), Bryce '100% The $10,000,000 Heist (And Save Nicole)' 290k, Abyss Breakdown cutscene 'Kordell confronts Raul' 258k, Jay Dunna 'PERFECTLY Open the Vault' 219k, TyphoonX safe practice guide 165k. The four ending / Chapter 3 queries returned nothing. No full metadata, no contact sheets.
+- Our views: not fetched (all lookups timed out). Newest posts include 'Emiru Talks Down a Guard in GTA 6 The Cartel Heist' and DarkViperAU 'Insists He Can Park Wherever He Wants'. No DE posted file.
+- Read only: 11 lines of rights.py holds mention ending/finale/cartel (nothing released). Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are ohnepixel/xQc VOD stories.
+### WHAT WORKS
+- Not re-checked. Last view data: 16:00 entry.
+### CHAPTER 3 / ENDING
+- Heist how-to (vault, 100%, save Nicole) still leads; needs our own gameplay. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- Plug in the Mac: 35%, about 1 h left. The pipeline stops if it runs out.
+- Compare views of the Cartel Heist post next run.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit (repeat).
+
+## 2026-12-28 21:20 (learning loop, scheduled run: Chapter 3 / ending) - PARTIAL, battery 6% and discharging
+### DATA
+- Competitors (7 queries, <=180 s, upload dates and full metadata not checked): Trevor radio 4.84M (32 s), Lucia finds out about Mandy 1.88M (82 s), GTA 5 protagonists 1.74M, Jason 'REAL voice' 910k (28 s), Trailer 3 ending 618k, Giorgio vs Dardan all choices 615k (116 s), vault how-to 601k, scuba treasure how-to 522k (76 s), Bryce 100% Cartel Heist 290k, ending cutscene 'looked FAMILIAR' 349k. No contact sheets (battery).
+- Our views: all 22 lookups timed out. Gate skips: xQc, ohnepixel and fuslie VOD stories.
+- Holds (read only, nothing released): 9 lines of rights.py output mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82.
+### WHAT WORKS
+- Not re-checked. Last view data: 28 Dec 16:00 entry.
+### CHAPTER 3 / ENDING
+- Leaders are still choice comparisons, how-tos and cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC: about 10 minutes of battery left at 21:2x. The whole pipeline stops when it dies.
+- Cartel Heist post views still not compared.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit (repeat).
+
+## 2026-12-29 00:30 (learning loop, scheduled run: Chapter 3 / ending) - data is back, on AC (80%)
+### DATA
+- Competitors (5 queries, <=180 s; no separate mission query): Speed 'HULK-LIKE MONSTER' 5.25M (128 s, 19 Nov), Trevor radio 4.84M (32 s, 19 Nov), Mandy 1.88M (81 s, 23 Nov), Jason 'REAL voice' 916k (27 s, 20 Dec). 'Lucia Gets NERVOUS' 2.49M is a 2025 upload, excluded.
+- Contact sheets (deleted after): Jason voice: static two-shot dialogue with subtitles, the title carries the hook. Trevor radio: calm boat ride, the payoff is all audio (a known character on the radio). Mandy: frame 1 text card states the what-if, more cards guide the run. All own gameplay.
+- Ours (views, age): 'Literally Fine' 1278 (180 h), side-on car 1197, 'You Okay?' 1187, guard 1041, Labrador 1029, Island Dreams 1020, rifle 1018, 'Asks How...' 1018, cop AI 991, Scooter Woman 896 (35 h), Park Wherever 576 (11 h), Emiru Cartel Heist 553 (9 h), crouch 449, Sweet Anita 'Couldn't Believe' 330, floorboard 307, Tiger 290, Loserfruit texts 167, C4 81 (under 1 h), seaplane 47 (57 h), 'Got Your Back' 9, Fuslie 3, Emiru 'Couldn't Believe' 0 (35 h), 'Pleads With a Tree' 0 (84 h). DE results not checked (no de folder).
+- Holds (read only, nothing released): 8 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Latest gate skips: xQc, ohnepixel, fuslie VOD stories.
+### WHAT WORKS
+- Plain visible thing or own quoted line + streamer name, 19-37 s (about 1.0-1.3k).
+### CHAPTER 3 / ENDING
+- Cartel Heist post 553 at 9 h: on pace, compare again at 24 h+. The rest of the leaders are how-tos, choice comparisons and cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: the data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Posts stuck at 0-9 views ('Couldn't Believe', 'Pleads With a Tree', Fuslie, 'Got Your Back'): check Studio for a limit.
+- Single-video lookups took 3+ minutes each today; searches were fast. Earlier "timed out" runs may only have been impatient.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+- For view checks, use yt-dlp -j in the background and wait 4 min.
+
+## 2026-12-29 04:16 (learning loop, scheduled 03:07 run: Chapter 3 / ending) - NO NEW DATA, battery 23% and discharging
+### DATA
+- Competitors: 6 search queries (incl. Breakfast Run) returned nothing in over 25 min; 5 single-video view lookups also returned nothing. youtube.com answered curl in 0.3 s, so the hang is inside yt-dlp (its processes used about 0.5 s CPU in 31 min). Load about 9. My own hung lookups were stopped.
+- Ours: views not fetched. Newest posts include C4 Despawned, Cartel Heist guard, Park Wherever. Last figures: 00:30 entry.
+- Holds (read only, nothing released): 7 lines of rights.py holds mention ending/finale/cartel. Newest gate skips are DarkViperAU live moments.
+### WHAT WORKS
+- Not re-checked.
+### CHAPTER 3 / ENDING
+- Not re-checked. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC (battery 23%). The pipeline stops when it dies.
+- Cartel Heist post views still to compare at 24 h+.
+- Several pipeline yt-dlp downloads (360p sections) have been running for 1 to 8 days: hung, left alone.
+### BIGGER IDEAS
+- Give pipeline yt-dlp calls a hard overall time limit (repeat, now with hung processes days old).
+
+## 2026-12-29 09:56 (learning loop, scheduled 06:07 run started 08:57: Chapter 3 / ending) - NO NEW DATA, battery 15% and discharging
+### DATA
+- Competitors: 6 search queries (incl. Breakfast Run) returned nothing in about an hour. No metadata, no contact sheets.
+- Ours: 22 view lookups returned nothing. Newest posts: DarkViperAU 'Thinks His C4 Despawned', Emiru 'Talks Down a Guard' (Cartel Heist). Last figures: 00:30 entry.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU moments.
+### WHAT WORKS
+- Not re-checked.
+### CHAPTER 3 / ENDING
+- Not re-checked. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC (battery 15%). The pipeline stops when it dies.
+- Cartel Heist post views still to compare at 24 h+.
+- Second run in a row with no data.
+### BIGGER IDEAS
+- Give yt-dlp calls a hard overall time limit (repeat).
+
+## 2026-12-29 12:28 (learning loop, scheduled 09:07 run started 10:43) - data is back, battery 12% and discharging
+### DATA
+- Competitors (6 queries incl. Breakfast Run, <=180 s; upload dates and full metadata not checked): Trevor radio 4.85M (32 s), Lucia finds out about Mandy 1.89M (82 s), Jason 'REAL voice' 934k (28 s), Giorgio vs Dardan all choices 619k (116 s), Trailer 3 ending 619k, vault how-to 604k, $500k/h money method 475k, Cartel Heist 100% guide 291k. No contact sheets (battery).
+- Ours (8 newest): Scooter Woman 1018, Park Wherever 682 (was 576), Cartel Heist guard 636 (was 553), Sweet Anita 'Couldn't Believe' 338, C4 144 (was 81), seaplane 47, 'Got Your Back' 9, Emiru 'Couldn't Believe' 0. Older posts, DE and VI channels not checked.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. Newest gate skips are DarkViperAU live and VOD moments. REJECTIONS/POSTMORTEM not re-read.
+### WHAT WORKS
+- Named visible thing or action + streamer name, about 25 s (about 0.6-1.0k).
+### CHAPTER 3 / ENDING
+- Cartel Heist post 636: mid-field, below the best plain-mishap posts. One post only. Leaders are still choice comparisons, how-tos and cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: the data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC (battery 12%). The pipeline stops when it dies.
+- yt-dlp works but is very slow (searches and view lookups took many minutes). The empty 04:16 and 09:56 runs were probably this, not a block.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-29 16:2x (learning loop, scheduled 15:07 run started 16:16: Chapter 3 / ending) - battery 3% and discharging
+### DATA
+- Competitors (6 queries incl. Breakfast Run, <=180 s; upload dates and full metadata not checked, no contact sheets): iShowSpeed monster 5.25M (129 s), Trevor radio 4.85M (32 s), Jason left in prison what-if 1.95M, Lucia finds out about Mandy 1.89M, Jason 'REAL voice' 941k, Giorgio vs Dardan all choices 621k, Trailer 3 ending 619k, vault how-to 605k, welcome-back cutscene after finishing the game 469k, Cartel Heist 100% guide 291k.
+- Ours, 10 newest (views, age; arrived after the entry was written): Scooter Woman 1016 (52 h), Park Wherever 735 (27 h), Cartel Heist guard 659 (26 h), Sweet Anita 'Couldn't Believe' 338, Emiru bombs/helicopter 322 (4 h), C4 144 (17 h), seaplane 47, 'Got Your Back' 9, Emiru 'Couldn't Believe' 0 (51 h), DarkViperAU 'Couldn't Believe' 0 (3 h). Cartel Heist at 26 h is mid-field. DE and VI channels not checked.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU live and VOD moments.
+### WHAT WORKS
+- No change from the 12:28 entry.
+### CHAPTER 3 / ENDING
+- Leaders are still choice comparisons, how-tos and cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC NOW (battery 3%). The pipeline stops when it dies.
+- Newest post is 'DarkViperAU Couldn't Believe This', the title shape LEARNED.md already says to avoid. posted.jsonl marks recent uploads processing "timeout": check Studio.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-29 18:49 (learning loop, scheduled 18:07 run: Chapter 3 / ending) - battery 2% and discharging
+### DATA
+- Competitors (6 queries incl. Heist Planning, <=180 s; upload dates and full metadata not checked, no contact sheets): Trevor radio 4.85M (32 s), Lucia finds out about Mandy 1.89M (82 s), Jason 'REAL voice' 944k (28 s), Giorgio vs Dardan all choices 621k, Trailer 3 ending 619k, $500k/h money method 475k, heist planning how-to 347k, $10M heist 100% 291k, free car + garage before finishing Chapter 3 260k.
+- Ours (views): Park Wherever 741, Cartel Heist guard 672, Emiru bombs/helicopter 322, C4 136, 'Got Your Back' 9, DarkViperAU 'Couldn't Believe' 0. DE and VI channels not checked.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU live and VOD moments.
+### WHAT WORKS
+- No change from the 12:28 entry.
+### CHAPTER 3 / ENDING
+- Cartel Heist post mid-to-high among the newest posts. Leaders are still choice comparisons and how-tos (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched. output/live/post.json does not exist; not created.
+### WATCHING
+- PLUG IN THE MAC NOW (battery 2%, about 6 minutes). The pipeline stops when it dies.
+- 'DarkViperAU Couldn't Believe This' still at 0: the title shape LEARNED.md says to avoid.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-29 21:30 (learning loop, scheduled run: Chapter 3 / ending) - on AC again, battery 27% and charging
+### DATA
+- Competitors (6 queries incl. Heist Planning, <=180 s; upload dates and full metadata not checked, no contact sheets): iShowSpeed monster 5.25M (129 s), Trevor radio 4.85M (32 s), Lucia finds out about Mandy 1.89M (82 s), Jason 'REAL voice' 949k (28 s), Lucia performance award 746k, Giorgio vs Dardan all choices 622k, Trailer 3 ending 619k.
+- Ours (views): Park Wherever 754, Cartel Heist guard 673, Emiru bombs/helicopter 401 (was 322), C4 136, 'Got Your Back' 9, DarkViperAU 'Couldn't Believe' 0. Older posts and VI not checked; no DE posted.jsonl found.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. REJECTIONS/POSTMORTEM/skips not re-read.
+### WHAT WORKS
+- Named visible thing or action + streamer name (about 0.4-0.75k on the newest posts).
+### CHAPTER 3 / ENDING
+- One Cartel Heist post at 673, among our better recent ones. Leaders are choice comparisons, cutscenes and streamer finds. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Power is back; keep the Mac plugged in.
+- 'DarkViperAU Couldn't Believe This' still at 0, as the AVOID bullet predicts.
+- Six yt-dlp searches in parallel hit a 300 s limit and returned nothing; one alone took 162 s. Run fewer at once with a 500 s limit.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 00:19 (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (6 queries incl. Pool Boy, <=180 s; upload dates and full metadata not checked): iShowSpeed monster 5.25M (129 s), Trevor radio 4.85M (32 s), Lucia finds out about Mandy 1.89M (82 s), GTA 5 protagonists 1.74M, Orca reaction 1.42M, Jason 'REAL voice' 954k (28 s), Giorgio vs Dardan 624k, Trailer 3 ending 620k, vault how-to 607k. No contact sheets: the top ones are already studied or are own-gameplay / parody.
+- Ours (views, age): Couldn't Believe (DarkViperAU) 0 (11 h), Emiru bombs/helicopter 401 (12 h), C4 136 (24 h), Cartel Heist guard 673 (33 h), Park Wherever 758 (35 h), Scooter Woman 1016 (59 h), Tiger 290 (84 h), ExtraEmily 'How She Was Supposed to Know' 1020, Island Dreams reaction (Joe Bartolozzi) 1022 (108 h), Labrador 1029 (120 h), 'Got Your Back' 9, Emiru 'Couldn't Believe' 0, tree plea 0. DE and VI channels not checked.
+- Holds (read only, nothing released): 5 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 273, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU live and VOD moments. POSTMORTEM not re-read.
+### WHAT WORKS
+- Streamer name + a concrete visible thing or action, 19-37 s (about 0.7-1.0k at 35 h+). Vague titles sit at 0.
+### CHAPTER 3 / ENDING
+- One Cartel Heist post at 673, a bit below our best plain mishaps (about 1.0k). Leaders are still choice comparisons and how-tos (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Mission-name search titles: Island Dreams reaction 1022, one post; compare the next ones before writing a bullet.
+- 'Couldn't Believe' titles are still being posted (DarkViperAU, 0 views).
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 03:19 (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (6 queries incl. Hidden Charges, <=180 s; upload dates, full metadata and contact sheets skipped): iShowSpeed monster 5.25M (129 s), Trevor radio 4.85M (32 s), Lucia finds out about Mandy 1.89M (82 s), Jason 'REAL voice' 960k (28 s), Giorgio vs Dardan 625k, Trailer 3 ending 620k, vault how-to 607k.
+- Ours (8 newest, views): Emiru 'Jason in the Car!' police car heist 243 (3 h), DarkViperAU 'Couldn't Believe' 0 (14 h), Emiru bombs/helicopter 423, C4 136, Cartel Heist guard 681, Park Wherever 772, 'Got Your Back' 9, Emiru 'Couldn't Believe' 0. DE and VI channels not checked.
+- Holds (read only, nothing released): 6 lines of rights.py holds mention ending/finale/cartel. Newest gate skips are cinna VOD moments. REJECTIONS/POSTMORTEM not re-read.
+### WHAT WORKS
+- Unchanged: streamer name + a concrete visible thing or action, about 25 s. Both 'Couldn't Believe' posts sit at 0.
+### CHAPTER 3 / ENDING
+- One Cartel Heist post at 681, close behind our best plain mishaps. Leaders are choice comparisons, how-tos and streamer finds. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Mission-name search titles (Island Dreams reaction 1022): still one post.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 06:18 (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (6 queries incl. Safe Word, <=180 s; upload dates and full metadata not checked): iShowSpeed monster 5.25M (129 s), Trevor radio 4.85M (32 s), Jason left in prison what-if 1.95M (160 s), Lucia finds out about Mandy 1.89M (82 s), Jason 'REAL voice' 965k (28 s), Giorgio vs Dardan 626k, Trailer 3 ending 620k, vault how-to 608k, $500k/h money method 476k, Lucia Spanish insult 431k (44 s).
+- Contact sheets (deleted after): prison what-if opens on the map with the mission marker and ends on Lucia's readable goodbye text; money method is in-scene steps plus map; Spanish insult is one unbroken walk-and-talk with subtitles. All own gameplay; the usable point (end on a readable in-game payoff) is already covered by the result-screen bullet.
+- Ours (views, upload date): Emiru police car heist 254 (29 Dec), Emiru bombs/helicopter 426, DarkViperAU 'Couldn't Believe' 0 (29 Dec), C4 139, Park Wherever 778, Cartel Heist guard 699, Scooter Woman 1016, Tiger 290, Sweet Anita 'Couldn't Believe' Breakfast Run 340 (43 s), Seaplane 46, Emiru 'Couldn't Believe' 0, 'Got Your Back' 9. No DE posted.jsonl found; VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes include layout 82, menu_screen 67, spoiler 55, nsfw 50. Newest gate skips are DarkViperAU and cinna moments.
+### WHAT WORKS
+- Unchanged: streamer name + a concrete visible thing or action, about 25 s.
+### CHAPTER 3 / ENDING
+- Cartel Heist guard post 699, close behind our best mishaps. Leaders are own-gameplay choices and how-tos. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Sweet Anita 'Couldn't Believe' with a mission name got 340; the other two such titles got 0. Still below named-thing titles, so the AVOID bullet stays.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 09:19 (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (6 queries incl. Run Away With Me, <=180 s; all finished in about 1 min): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), Jason 'REAL voice' 969k (28 s), Giorgio vs Dardan 627k, Trailer 3 ending 620k, vault how-to 609k.
+- Contact sheets (deleted after): welcome-back cutscene after the game (469k, 151 s, 22 Nov) opens on the readable STORY COMPLETE screen; ending film-reference (357k, 135 s, 16 Dec) cuts the game ending against old film scenes under a "did you know" hook; Run Away With Me race (460k, 77 s, 22 Nov) is a music drive with a dead "thanks for watching" tail. All need own gameplay or other footage.
+- Ours (views, age): Emiru police car heist 404 (9 h), DarkViperAU 'Couldn't Believe' 0 (20 h), Emiru bombs/helicopter 430 (21 h), C4 139 (33 h), Cartel Heist guard 713 (42 h), Park Wherever 783 (44 h), Scooter Woman 1016, ExtraEmily 'How She Was Supposed to Know' 1023, Island Dreams reaction 1022, Labrador 1029, 'Got Your Back' 9, Emiru 'Couldn't Believe' 0, tree plea 0. DE and VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU and cinna moments. POSTMORTEM not re-read.
+### WHAT WORKS
+- Unchanged: streamer name + a concrete visible thing or action, 19-37 s (about 0.7-1.0k at 40 h+).
+### CHAPTER 3 / ENDING
+- One Chapter 3 post in the newest set (Cartel Heist guard 713), a bit below our best mishaps; no ending post. Leaders are own-gameplay cutscenes, choices and how-tos. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Mission-name search titles (Island Dreams reaction 1022): still one post.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 12:18 (learning loop, scheduled run: Chapter 3 / ending) - on battery, 92%
+### DATA
+- Competitors (6 queries incl. Heist Planning, <=180 s): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), GTA 5 protagonists 1.74M, Jason 'REAL voice' 972k (28 s), Giorgio vs Dardan 628k, Trailer 3 ending 620k, vault how-to 610k. Full metadata not fetched.
+- Contact sheets (deleted after): "Don't Finish Chapter 3 Until You Get This Free Car" (260k, 77 s, 21 Nov): driving shot, 'DON'T MISS THIS' label, then each step to the garage and a drive away. "100% the $10M Heist" (291k, 164 s, 22 Nov): gameplay with a small reaction face in the corner and a run timer. "Shoot Giorgio vs Spare Him, all 4 outcomes" (197k, 129 s, 21 Nov): finale cutscenes only. All need own gameplay.
+- Ours (views, age): Emiru police car heist 427 (12 h), DarkViperAU 'Couldn't Believe' 0 (23 h), Emiru bombs/helicopter 436 (24 h), C4 139 (36 h), Cartel Heist guard 714 (45 h), Park Wherever 785 (47 h), 'Got Your Back' 9, Emiru 'Couldn't Believe' 0, Scooter Woman 1016 (71 h), Seaplane 46, Sweet Anita Breakfast Run 343, Tiger 290, ExtraEmily Tourist Trap 1023 (119 h), tree plea 0. Orca Plan post under 1 h, not counted. DE and VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips are DarkViperAU and cinna moments. POSTMORTEM not re-read.
+### WHAT WORKS
+- Unchanged: streamer name + a concrete visible thing or action, 19-26 s (about 0.4-1.0k).
+### CHAPTER 3 / ENDING
+- Counted apart: one Chapter 3 finale post (Cartel Heist guard 714), no ending post; the rest of the newest set tops out at 1023. Leaders are how-tos and outcome comparisons (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- The Mac is on battery again; plug it in so the loops keep running.
+### BIGGER IDEAS
+- Reject "couldn't/can't believe" titles in the title code (repeat).
+
+## 2026-12-30 15:2x (learning loop, scheduled run: Chapter 3 / ending) - on battery, 32%
+### DATA
+- Competitors (6 queries incl. What Comes Around, <=180 s): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), Jason 'REAL voice' 975k (28 s), Giorgio vs Dardan 629k, Trailer 3 ending 620k, money method 476k, clone key how-to 388k. Full metadata not fetched.
+- Contact sheets (deleted after): NickEh30 'finally got his karma in GTA 6 ending' (121k, 60 s, 30 Nov) is a stream reaction: full-screen ending cutscene with a small shocked facecam on the left throughout; Lucia Tells Andy (109k, 94 s) is one bike ride with a text hook on the first frame; Kordell confronts Raul (272k, 160 s) is a raw cutscene. Only the first fits our stream clips, and ending clips stay held.
+- Ours (views, age): CohhCarnage dog 510 (2 h), Emiru container crash 372 (1 h), Orca Plan 0 (3 h), Emiru police car heist 537 (15 h), DarkViperAU 'Couldn't Believe' 0 (25 h), Emiru bombs 445, C4 139, Cartel Heist guard 723 (48 h), Park Wherever 800, Scooter Woman 1016, Labrador 1029, Babysitting guard 1046 (146 h), Island Dreams 1022, ExtraEmily 1023, 'Got Your Back' 9, Emiru 'Couldn't Believe' 1, tree plea 0. DE and VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips: DarkViperAU and cinna. POSTMORTEM not re-read.
+### WHAT WORKS
+- Unchanged: streamer name + a concrete visible thing, own-words lines ('Jason in the Car!', 'We're Friendly'), about 19-32 s.
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (723), no ending post; our best plain posts reach about 1.0k. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Battery 32% and discharging (about 2 h left at 15:2x): the loops stop if the Mac is not plugged in.
+- Newest recorded live clip file is from 04:14 today; live.py is running, so this may just be quiet streams. Check next run.
+### BIGGER IDEAS
+- Source of the flat 'Couldn't Believe This' titles: fallback_title() in pipeline/titler.py:325. Better: drop or hold the clip when no verified title exists, or build the fallback from the gate's visible 'beat'. Posts with it got 0, 0, 1 (one with a mission name got 343).

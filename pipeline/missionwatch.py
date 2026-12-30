@@ -294,7 +294,7 @@ def _chunk(url, k, category, tmp):
     a0 = k * CHUNK
     out = os.path.join(tmp, f"k{k}.mp4")
     import vod
-    vod.yt_dlp(["-q", "-f", "360p30/360p/b[height<=360]/worst", "--download-sections", f"*{a0}-{a0 + CHUNK}",
+    vod.yt_dlp(["-q", "-f", "360p30/360p/b[height<=360]/worst", "--download-sections", f"*{a0}-{a0 + CHUNK}", *vod.STALL_ARGS,
                 "-o", out, "--force-overwrites"], url, timeout=600)
     if not os.path.exists(out):
         raise RuntimeError(f"could not download {url} {a0}-{a0 + CHUNK}s")

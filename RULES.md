@@ -46,6 +46,8 @@ Rockstar's general video policy (updated Jan 2025) targets:
 
 A spoiler warning does **not** protect you. There is no end date. → Clip **reactions and gameplay chaos**. Never post a clip where the cutscene is the content. Do not title a clip "ending" or "story". Keep the review step mandatory.
 
+**20 Dec 2026 (owner):** ending reactions are cut again (`story_focus` in config/clipping.json) and may be titled as such. Each one is held until the owner clears it with `rights.py clear --force`; the strike risk above still applies.
+
 ## 7. Paid campaign clips: ad label
 A paid campaign clip is advertising. In Germany (UWG §5a) and on TikTok, IG and YouTube, it needs a disclosure: the platform's "paid partnership / branded content" toggle and/or `#ad` / `#Werbung`. ✅ Render campaign clips with `render_seam.py … --ad`. That puts `#ad #Werbung` first in the caption and adds an AD reminder line. Turn on the toggle by hand when you post.
 

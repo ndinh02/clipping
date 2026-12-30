@@ -9,7 +9,7 @@ score them (chat + audio) and render the winners with render_seam.py, exactly li
 Twitch VOD chat needs tools/twitchdl/TwitchDownloaderCLI (Twitch blocks anonymous GQL for VOD chat).
 YouTube uses yt-dlp's live_chat replay. Section download idea from Clippy/clipfarm.
 """
-import argparse, bisect, glob, json, os, re, subprocess, sys, time
+import argparse, bisect, glob, json, os, re, signal, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -81,13 +81,32 @@ def yt_auth_options(url):
     return opts or [[]]
 
 
+# ffmpeg (yt-dlp's section downloader) waits forever on a stalled HLS read: 18 downloads hung for up to 7 days
+# (28 Dec). Give up after 60 s without data, which also covers a caller that was restarted and left them behind.
+STALL_ARGS = ["--downloader-args", "ffmpeg_i:-rw_timeout 60000000"]
+
+
+def _run_tree(cmd, timeout=None):
+    """subprocess.run that, on timeout or interrupt, also kills the children (yt-dlp's ffmpeg)."""
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          start_new_session=True) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except BaseException:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def yt_dlp(args, url, timeout=None):
     """Run yt-dlp, trying each cookie source until one works. Returns the last CompletedProcess."""
     r = None
     for auth in yt_auth_options(url):
         try:
-            r = subprocess.run(["yt-dlp", "--no-warnings", "--js-runtimes", "node", *auth, *args, url],
-                               capture_output=True, text=True, timeout=timeout)
+            r = _run_tree(["yt-dlp", "--no-warnings", "--js-runtimes", "node", *auth, *args, url], timeout)
         except subprocess.TimeoutExpired:
             log(f"yt-dlp ({' '.join(auth[:2]) or 'no cookies'}): timed out")
             continue
@@ -221,7 +240,7 @@ def download_section(url, t0, t1, out):
     # 1 Dec: an ohnepixel section download hung for hours (48-byte .part, no timeout) and an earlier try left a file
     # ffprobe reads as duration 'N/A', which crashed facecam. Cap the wait and only hand back a playable file.
     yt_dlp(["-q", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
-            "--download-sections", f"*{t0:.0f}-{t1:.0f}", "-o", out, "--force-overwrites"], url,
+            "--download-sections", f"*{t0:.0f}-{t1:.0f}", *STALL_ARGS, "-o", out, "--force-overwrites"], url,
            timeout=max(600, int(4 * (t1 - t0))))
     if not os.path.exists(out):
         return None
@@ -376,7 +395,9 @@ def main():
                                                          **{k: ev[k] for k in ("bucket", "lane", "topic_radar", "nostalgia", "search_target") if k in ev}}),
                                 "--chat", cj, "--spike", f"{ev['t'] - t0:.1f}", "--streamer", streamer,
                                 "--link", link, "--category", a.category, "--out", out, "--kit", os.path.splitext(out)[0] + ".kit"] + (["--ad"] if a.ad else [])
-                               + (["--format", a.format] if a.format else []), capture_output=True, text=True)
+                               + (["--format", a.format] if a.format else [])
+                               + (["--ending"] if ev.get("ending") or clipcfg.is_ending(ev.get("clip_title", "")) else []),  # 23 Dec: not the desk term
+                               capture_output=True, text=True)
             os.remove(cj)
             for d in glob.glob(os.path.join(work, "seam_*")):
                 rmrf(d)

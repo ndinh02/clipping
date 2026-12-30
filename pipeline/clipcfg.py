@@ -6,6 +6,7 @@
 Every threshold the boundary selector (boundary.py), the context gate (moment.py), the reviewer policy (policy.py)
 and the rule learner (learn.py) uses lives here, so tuning never needs a code change.
 """
+import re
 import copy, json, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -121,6 +122,25 @@ def load(path=None):
 
 def get(section):
     return load()[section]
+
+
+# --- story focus (20 Dec, owner): players reached Chapter 3 / the ending, so ending reactions are cut again ---
+# not "ending up in water", "rear-ending", "ending his life" (23 Dec: those held ordinary clips as endings)
+ENDING_RX = re.compile(r"(?<!rear-)(?<!rear )\b(endings?(?!\s+(?:up|his|her|my|their)\b)|final mission|last mission"
+                       r"|beat(s|ing)? the game)\b", re.I)
+
+
+def endings_on():
+    """config story_focus.endings: cut ending / final-mission reactions. They are ALWAYS a manual hold (rights.py)."""
+    return bool((load().get("story_focus") or {}).get("endings", False))
+
+
+def ending_boost():
+    return float((load().get("story_focus") or {}).get("ending_boost", 10))
+
+
+def is_ending(text):
+    return endings_on() and bool(ENDING_RX.search(text or ""))
 
 
 if __name__ == "__main__":

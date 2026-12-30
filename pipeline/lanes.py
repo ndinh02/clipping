@@ -9,7 +9,7 @@ render_seam, titler, review, publish, panel...) is shared by every lane and neve
   lanes/<name>/topic.json    optional overlay over config/topic.json     (read by topic.py when CLIP_LANE=<name>)
   lanes/<name>/*.py          the lane's own entry points
 
-Only the lanes you activate run:  LANES="gta6-gameplay" ./launch.sh   (default: every lane with "default": true)
+Only the lanes you activate run:  LANES="streamer" ./launch.sh   (default: every lane with "default": true)
 
   .venv/bin/python pipeline/lanes.py list                  every lane, its services, on/off by default
   .venv/bin/python pipeline/lanes.py services [lane ...]   core + lane services to start (launch.sh uses this)
@@ -27,7 +27,7 @@ PY = ".venv/bin/python"   # relative on purpose: launch.sh's pgrep patterns matc
 
 # Shared services every lane feeds (review gate, posting, panel, learning). Started whatever lanes are on;
 # launch.sh adds publish-<account>, instagram, tiktok itself (they depend on sign-ins).
-CORE_SERVICES = ["review", "panel", "cleanup", "perf", "repost"]
+CORE_SERVICES = ["review", "panel", "cleanup", "perf"]
 
 
 def active():

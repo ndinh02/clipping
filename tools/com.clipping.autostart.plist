@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Clipping autostart: runs tools/autostart.sh once at login (starts the saved services again after a restart).
+     Install: cp tools/com.clipping.autostart.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.clipping.autostart.plist
+     Remove:  launchctl unload ~/Library/LaunchAgents/com.clipping.autostart.plist && rm ~/Library/LaunchAgents/com.clipping.autostart.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.clipping.autostart</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/admin/Documents/Clipping/tools/autostart.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/admin/Documents/Clipping</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- the loops it starts must keep running after the script ends -->
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <!-- no background CPU/disk throttling: this renders video -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardOutPath</key>
+  <string>/Users/admin/Documents/Clipping/output/live/loops/autostart.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/admin/Documents/Clipping/output/live/loops/autostart.log</string>
+</dict>
+</plist>

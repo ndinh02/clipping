@@ -674,6 +674,8 @@ def edit(ctx, lane, hint=None, avoid=None, why=""):
         cmd.append("--meme")
     elif searched and not go:
         cmd += ["--format", "search_mission"]  # 30 Nov: 3 s mission-name stamp for search clickers
+    if g.get("ending"):
+        cmd.append("--ending")
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         why_ = ((r.stderr or "").strip().splitlines() or ["?"])[-1]
@@ -720,6 +722,7 @@ def run_vod(h, v, a):
 # Rank every context of every GTA archive VOD of the given streamers, round-robin across streamers (publish.py
 # allows max 3 in a row from one streamer), and edit them one by one down to a viewer-clip view floor.
 # Story-ending stretches are skipped up front: review.py FAILs big story spoilers anyway (wasted download+LLM).
+import clipcfg  # noqa: E402  (story_focus: endings)
 SPOILER = re.compile(r"\bend(ing|ed)?\b|final(e| mission| boss)|credits|last mission|beat(s|ing)? (the )?(game|gta)|"
                      r"\bdies\b|\bdeath of\b|betray|plot twist|spoiler", re.I)
 
@@ -768,7 +771,7 @@ def nostalgia(g):
 FARM_CFG = os.path.join(OUT, "farm.json")  # edit live: add streamers the day after they finish the story
 FARM_DEFAULT = {"logins": ["jasontheween", "lacy", "xqc"], "min_views": 20, "floors": {"jasontheween": 10},
                 "exclude": ["kaicenat"], "buffer": 24, "hours": "00:00-24:00", "since": "2026-11-18",
-                "jank_share": 0.25, "jank_sweep": True}
+                "jank_share": 0.0, "jank_sweep": False}
 # 25 Nov: VOD is the main source now (big streamers done with live GTA 6): farm all day at nice 15, buffer 24.
 
 
@@ -877,7 +880,8 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
             for g in contexts(h, v, 9999, max_clips=2000, game_id=gid):
                 if g["top"]["view_count"] < (floors or {}).get(l, min_views):
                     continue
-                if any(SPOILER.search(c["title"]) for c in g["clips"]):
+                ending = any(clipcfg.is_ending(c["title"]) for c in g["clips"])
+                if not ending and any(SPOILER.search(c["title"]) for c in g["clips"]):
                     continue
                 if THIRST.search(g["top"]["title"]):  # body/shower stretches: the NSFW gates kill them after the download
                     continue
@@ -889,6 +893,8 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
                     g["score"], g["search"] = g["score"] * (1 + pts / 10), term
                 if nostalgia(g):  # 29 Nov (owner): he recognizes a trailer scene -> x(1 + boost/10), manual hold later
                     g["score"], g["nostalgia"] = g["score"] * (1 + nostalgia_boost() / 10), True
+                if ending:  # 20 Dec (owner): players reached the ending; rendered but held for the owner
+                    g["score"], g["ending"], g["lane"] = g["score"] * (1 + clipcfg.ending_boost() / 10), True, "story"
                 gs.append(g)
         gs.sort(key=lambda g: -g["score"])
         per[l] = gs

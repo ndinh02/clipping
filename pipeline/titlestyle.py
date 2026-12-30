@@ -153,7 +153,10 @@ def prompt_block(name, game="", recent=None):
         f"('... in {g}'). Never ' - {name}' at the end, never start with '{g}:', never 'had him'.",
         "- A third-person EVENT (what he did / found / failed at / how he reacted) beats a quote. Quote only when "
         "his exact short line IS the joke.",
-        "- One concrete noun a stranger recognises (a character, an NPC type, a car, the place), not a vague 'this'.",
+        "- One concrete noun a stranger recognises (a character, an NPC type, a car, the place), not a vague 'this'.\n"
+        "- NO PUNCHLINE SPOILERS: frame the setup, stakes, or reaction so the viewer has to watch to see how it goes "
+        "wrong — never summarize the entire joke and its ending in the title (still concrete and true, never vague "
+        "'wait for it' clickbait).",
         f"- 0-2 emoji, varied ({' '.join(EMOJI)}); not the same emoji as the recent titles below.",
         "- For THIS clip prefer one of these shapes (only if the clip supports it, the facts come first):",
     ]

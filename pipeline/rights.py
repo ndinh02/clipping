@@ -166,6 +166,8 @@ def content_holds(f, text=None):
         out.append("cutscene: held by the context gate (moment.py)")
     if g.get("kind") == "cutscene" and g.get("streamer_caused") is not True and not out:
         out.append("cutscene: the context gate classed the beat as a cutscene")
+    if g.get("hold") == "spoiler" or g.get("spoiler") is True or rec.get("ending"):
+        out.append("suspected story spoiler: ending / big reveal")
     if text is None:
         md = rec.get("metadata") or {}
         text = " ".join(str(md.get(k) or "") for k in ("title", "banner", "caption", "pin"))
@@ -304,7 +306,7 @@ def recent_clears(days=7, now=None):
 def clear_allowed(holds, now=None):
     """(ok, why). Spoilers are never cleared; cutscene clears are capped per 7 days."""
     if any(h.startswith(("suspected story spoiler", "spoiler finding")) for h in holds):
-        return False, "story spoiler (ending / reveal): owner decision 29 Nov = never posted"
+        return False, "story spoiler (ending / reveal): Rockstar takes these down (strike risk); post only with --force"
     cap = int(cutscene_cfg().get("max_clears_per_7d", 1))
     n = len(recent_clears(7, now))
     if n >= cap:

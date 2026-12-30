@@ -113,6 +113,7 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         f"Streamer: {streamer or '?'}. Window: 0-{length:.0f}s. The loudest beat is ~{moment:.0f}s, chat spiked at "
         f"{spike if spike is not None else moment:.0f}s (chat reacts 2-15 s late).\n"
         + _pronouns(streamer)
+        + _ending_note()
         + (f"Extra context: {context}\n" if context else "")
         + look +
         f"Streamer transcript (speech-to-text, rough):\n\"{tr}\"\n\nLive chat:\n\"{ch or '(none)'}\"\n\n" + FUNNY
@@ -140,8 +141,10 @@ def understand(src, start, length, words, chat, spike, moment, streamer, tmp, co
         "caused the chaos (his input, his mistake, him shooting mid-scene)\n"
         "- trailer_callback: true if he RECOGNIZES a scene/place/line from the GTA 6 trailers or an older GTA and "
         "reacts to that (nostalgia, 'it's the trailer!', chills, hype); his face/voice reaction is the content\n"
-        "- spoiler: true if the window shows or names the game's ENDING / credits / final mission, a main character "
-        "dying or a major story reveal/twist\n"
+        "- spoiler: true ONLY if the window shows or names the game's ENDING / credits / final mission, a named story "
+        "character dying in the plot, or a major plot reveal/twist. NOT a spoiler (false): a WASTED/BUSTED/death "
+        "screen, a failed mission, a crash, a shootout, an NPC or the player's own character dying, ordinary mission "
+        "gameplay and its dialogue (23 Dec: 14 ordinary clips were held as spoilers)\n"
         "- start/end: the best cut in window seconds: start where the setup begins (never mid-sentence), end after "
         "the payoff AND the full reaction on a finished sentence (if a second payoff or a replay follows, include it); "
         "20-120 s, longer is fine when the story needs it\n"
@@ -226,6 +229,20 @@ def _pronouns(streamer):
         return ""
 
 
+def endings_on():
+    try:
+        sys.path.insert(0, HERE)
+        import clipcfg
+        return clipcfg.endings_on()
+    except Exception:
+        return False
+
+
+def _ending_note():
+    return ("The channel WANTS reactions to the game's ending and final missions (players just got there): judge "
+            "his reaction as the content, and still set spoiler=true for them.\n") if endings_on() else ""
+
+
 def cutscene_reactions_on():
     """config cutscene_reactions.enabled (owner, 29 Nov). Turn it off the moment a Rockstar notice arrives."""
     try:
@@ -251,8 +268,10 @@ def judge(d):
     # approved): a scripted cutscene strangers can't follow ranks at most CUTSCENE_CAP unless he caused the chaos.
     # 29 Nov (owner): mid-story cutscenes that he recognizes from the trailers (nostalgia reactions, the Breakfast
     # Run kind) are farmed: no rank cap, they still go to the manual hold below (rights.py clear, max 1 per 7 days).
-    # Endings / big story reveals are never rendered (Rockstar's first takedown example, RULES.md section 6).
-    if d.get("spoiler") is True:
+    # Endings / big reveals (Rockstar's first takedown example, RULES.md section 6): skipped unless config
+    # story_focus.endings (20 Dec, owner), and then they are rendered but held for the owner (rights.py).
+    ending = d.get("spoiler") is True
+    if ending and not endings_on():
         d["skip"] = "story spoiler (ending / death / big reveal): never posted"
         d["soft"] = []
         return d
@@ -261,11 +280,13 @@ def judge(d):
         d["nostalgia"] = True
         d.setdefault("notes", []).append("trailer-callback cutscene reaction: not capped, manual hold")
     if (d.get("cutscene") is True and d.get("streamer_caused") is not True and d["score"] > CUTSCENE_CAP
-            and not nostalgia):
+            and not nostalgia and not ending):
         d["score_raw"], d["score"] = d["score"], CUTSCENE_CAP
         d.setdefault("notes", []).append(f"cutscene capped at {CUTSCENE_CAP:g}")
     if d.get("cutscene") is True and d.get("streamer_caused") is not True:
         d["hold"] = "cutscene"  # never auto-posted (rights.content_holds), whatever the score
+    if ending:
+        d["hold"] = "spoiler"
     for k in SUBSCORES:
         try:
             d[k] = max(0.0, min(10.0, float(d[k]))) if d.get(k) is not None else None

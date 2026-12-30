@@ -1,20 +1,20 @@
-# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 03 Dec 19:21)
+# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 30 Dec 04:57)
 <!-- Written by pipeline/learn.py. Read by render_seam.py (titles/cuts) and all 3 reviewers. Do not hand-edit: change CLASSES in learn.py or LEARNED.md instead. -->
 
-## Most common rejections first (422 rejected reviews so far)
-- [REJECTED 154x] TITLE/BANNER/CAPTION/PIN: events (crashes, chases, fights, glitches) are proven by the FRAMES; the transcript need not mention them (streamers react or talk about something else while it happens). The words only matter for quotes and when they contradict the claim. Never invent an event the frames don't show; if unsure, describe the streamer's reaction.
-- [REJECTED 147x] CUT: start where the setup begins and end only after the payoff lands on a finished sentence; never end on a menu, autosave or blur.
-- [REJECTED 76x] LAYOUT: the top half must show the streamer's face in most frames; if no facecam is found, do not post the clip in the stacked style (blurred fill with no face = reject).
-- [REJECTED 58x] GAMEPLAY: the bottom half must be live gameplay; cut out pause/map/settings menus, logo or title screens, loading and 'NO SIGNAL' screens, and never pick a moment that is mostly menus.
-- [REJECTED 49x] No game story spoilers (mission endings, deaths, final twist).
-- [REJECTED 43x] NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).
-- [REJECTED 30x] DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay/IRL footage is normal and never a reason to reject; only real black video counts (ffmpeg black_s > 3 s).
-- [REJECTED 30x] ONE SCENE: the clip must be one continuous situation; no jumps between unrelated scenes, streamers or games.
-- [REJECTED 20x] CAPTIONS: drop words with foreign-script or broken characters and whisper sound tags; if the speech is unclear, do not caption it.
+## Most common rejections first (481 rejected reviews so far)
+- [REJECTED 184x] TITLE/BANNER/CAPTION/PIN: events (crashes, chases, fights, glitches) are proven by the FRAMES; the transcript need not mention them (streamers react or talk about something else while it happens). The words only matter for quotes and when they contradict the claim. Never invent an event the frames don't show; if unsure, describe the streamer's reaction.
+- [REJECTED 163x] CUT: start where the setup begins and end only after the payoff lands on a finished sentence; never end on a menu, autosave or blur.
+- [REJECTED 82x] LAYOUT: the top half must show the streamer's face in most frames; if no facecam is found, do not post the clip in the stacked style (blurred fill with no face = reject).
+- [REJECTED 67x] GAMEPLAY: the bottom half must be live gameplay; cut out pause/map/settings menus, logo or title screens, loading and 'NO SIGNAL' screens, and never pick a moment that is mostly menus.
+- [REJECTED 55x] No game story spoilers (mission endings, deaths, final twist).
+- [REJECTED 50x] NSFW (VISUAL only): never clip gameplay showing strip clubs, pole/lap dances, sex or bed scenes, nudity or thong/bikini close-ups. Words, innuendo and jokes are allowed (copyrighted songs are their own class).
+- [REJECTED 31x] DARK IS FINE (owner, 20 Nov): night driving, dim or tinted low-light gameplay/IRL footage is normal and never a reason to reject; only real black video counts (ffmpeg black_s > 3 s).
+- [REJECTED 31x] ONE SCENE: the clip must be one continuous situation; no jumps between unrelated scenes, streamers or games.
+- [REJECTED 23x] CAPTIONS: drop words with foreign-script or broken characters and whisper sound tags; if the speech is unclear, do not caption it.
 - [REJECTED 10x] Game streams need visible gameplay; talk-only or capture-card-off clips are not posted. Non-game streams (Just Chatting, IRL) need the real scene on screen, never a black or 'be right back' screen.
 - [REJECTED 9x] THUMBNAIL quality is never a reason to reject (owner, 18 Nov 23:25): a blurred top half or a menu in the cover is fine; improve it in thumbs.py, but PASS the clip.
 - [REJECTED 4x] COPYRIGHTED MUSIC (24 Nov, Content ID blocked 3 Shorts worldwide): a recognizable song (in-game radio, the streamer's music) under most of the clip gets it blocked when the clip is long. Keep clips <= 58 s and cut away from stretches where a song with vocals plays; the song may be audible for ~20 s at most.
-- [REJECTED 2x] SWEARS IN TEXT (24 Nov, a Short went 18+): never write fuck/shit/bitch unmasked in the TITLE, BANNER or thumbnail; mask as f**k (profanity.clean_text does it at render/upload).
+- [REJECTED 3x] SWEARS IN TEXT (24 Nov, a Short went 18+): never write fuck/shit/bitch unmasked in the TITLE, BANNER or thumbnail; mask as f**k (profanity.clean_text does it at render/upload).
 
 ## YouTube notices (platform facts, always active; YouTube Studio 24 Nov)
 - COPYRIGHTED MUSIC: Content ID BLOCKED 3 Shorts worldwide and 1 in some countries (Drake 'Hold On, We're Going Home' UMG, Depeche Mode 'People Are People' SME, Rupa 'Aaj Shanibar' Merlin, Gorillaz 'DARE' WMG): songs from the GTA 6 in-game radio or the streamer's music. Studio: 'claimed content exceeds the length limits'. Every global block was a 1:33-1:42 clip with 37-99 s of the song; a 0:28 clip with 21 s was only blocked in some territories. Reviewers: a recognizable song under most of the clip = copyright_music, BLOCKER over 60 s, FIXABLE (recut) otherwise. Not claims: the streamer singing/freestyling himself, game sound effects.
@@ -28,39 +28,39 @@
 - [NEW 20 Nov 18:06] Before upload, copy the title into a text search for "GTA 6"; if the exact string is missing, rewrite the title — #gta6 in tags alone is not acceptable.
 
 ## Rule proposals (NOT active; enable with `learn.py enable ID` once the evidence holds)
-  * p1796003474317 [distill] support 144 / counter 14 / 41 streamers: Setup not shown in the clip: a scolding about a character in water or on a boat needs the cause visible in-frame, or the payoff is unclear to strangers. Also end only after the reaction finishes its s
-  * p1796008955318 [distill] support 23 / counter 6 / 13 streamers: Game-stream clips: TAGS must match the game and the clip's content only. Never use IRL or Just Chatting tags such as #irlfail. Check each tag before upload.
-  * p1796015718319 [distill] support 94 / counter 8 / 37 streamers: Any color, vehicle model, or count written in TITLE, BANNER, CAPTION or PIN must match the frames; verify it on the exact frame before writing it.
-  * p1796040078320 [distill] support 66 / counter 6 / 33 streamers: CUT: The clip must open where the premise is stated on screen, not mid-thought, and end within 2 s of the reaction line, with no dead screen between event and reaction.
-  * p1796053062321 [distill] support 43 / counter 7 / 25 streamers: Flag any clip showing a mid-mission story beat (cutscene dialogue or plot reveal, not a clear ending, death or twist) for manual review before posting.
-  * p1796108449322 [distill] support 5 / counter 0 / 4 streamers: Before upload, run ffprobe on each render; if there is no audio stream or the audio is silent, re-render with audio and do not post.
-  * p1796177575323 [distill] support 11 / counter 2 / 9 streamers: Trim each clip's end to the last fully spoken word, and check that the final second has no black frame. Cut before any black tail.
-  * p1796178926324 [distill] support 52 / counter 5 / 24 streamers: Every reaction (e.g. "Shit", "Ah") needs its trigger visible on screen within 3 s; if it has none, re-cut to a moment where it does or drop the clip.
-  * p1796256944325 [distill] support 44 / counter 4 / 21 streamers: Quotes in TITLE or BANNER must appear word-for-word in the audible transcript of the cut; otherwise retitle from what is said or drop the quote.
-  * p1796258822326 [distill] support 44 / counter 3 / 24 streamers: Clips need a visible event with setup and payoff inside the cut. If the opening 12 seconds are only walking or talk, start the cut at the event.
-  * p1796259872327 [distill] support 43 / counter 3 / 23 streamers: CAPTION: never deny an event the frames or the streamer's speech show (e.g. "no collision" over a visible crash); check the caption against both before render.
-  * p1796260984328 [distill] support 31 / counter 4 / 19 streamers: Clip must show a discrete visible event in its first 25 s that a stranger can see in the frames; if none, skip it. Title names only that event.
-  * p1796261613329 [distill] support 21 / counter 2 / 16 streamers: TITLE: lead with the streamer's name and a verb matching his on-screen reaction, put "GTA 6" late, and never end the title with a " - Name" tail.
-  * p1796262352330 [distill] support 16 / counter 3 / 11 streamers: Title and banner may name a game, mission, or content type only if live footage of it plays in the clip; otherwise drop the label.
-  * p1796263065331 [distill] support 8 / counter 0 / 7 streamers: After rendering, confirm with ffprobe that the file has an audio stream; a silent render is never uploaded.
-  * p1796264375332 [distill] support 9 / counter 1 / 6 streamers: Before cutting, run ffmpeg blackdetect on the full source. Any black run over 3 s means cut only the live gameplay segments, never render a clip containing it.
-  * p1796269053333 [distill] support 12 / counter 2 / 8 streamers: Before writing a title or caption, check the frames. If the footage is not live game footage (a real room, a build, IRL), never name GTA 6, a game, a mission, or a character.
-  * p1796277460334 [distill] support 0 / counter 0 / 0 streamers: Before writing metadata, read the game from the HUD or logo in frames; title, game field and hashtags must name that game only, never CS2 or another title.
-  * p1796281137335 [distill] support 8 / counter 0 / 7 streamers: Quoted on-screen lines and titles must match what he actually says in the transcript near that timestamp; if the framing contradicts his words, rewrite it around the real line or the crash.
-  * p1796321783336 [distill] support 1 / counter 0 / 1 streamers: TITLE: don't claim a reaction ("couldn't believe", "shocked", "mad") unless the frames show it; name the visible beat (robbery, getaway line), not vague "This".
+  * p1797342453342 [distill] support 138 / counter 28 / 25 streamers: TAGS: every GTA 6 clip must include #gta6 and only tags that match what is on screen; never #IRL or Just Chatting tags on gameplay.
+  * p1797343347343 [distill] support 125 / counter 47 / 23 streamers: Set the game field and every tag to the game visible on screen; a wrong game name or tag (e.g. #fortnite on GTA 6) gets rejected.
+  * p1797346203344 [distill] support 142 / counter 47 / 24 streamers: Before writing any pronoun in TITLE, BANNER, PIN or CAPTION, confirm the streamer on camera's gender; match it or drop the pronoun.
+  * p1797346837345 [distill] support 179 / counter 68 / 23 streamers: BANNER/TITLE/CAPTION: never use he/him or she/her for the streamer unless the facecam clearly matches it; otherwise drop the pronoun, e.g. 'the reaction 😭'.
+  * p1797349241346 [distill] support 19 / counter 11 / 13 streamers: Any "possible sexual content" flag on low-res or unclear frames goes to a human frame check at full resolution; do not post or auto-reject it.
+  * p1797350061347 [distill] support 128 / counter 53 / 24 streamers: Title and game label must name the game the frames show, and name the visible event, not a generic reaction like "insane."
+  * p1797351394348 [distill] support 55 / counter 40 / 18 streamers: Any clip where a bed or intimate scene might be on screen must be held for a manual full-resolution frame check before posting, never posted on a guess.
+  * p1797652272349 [distill] support 18 / counter 13 / 10 streamers: Easter_egg clips must keep the streamer's audio: confirm the render has an audio track and mean_volume_db above -40 before review.
+  * p1797654600350 [distill] support 125 / counter 63 / 22 streamers: STANDALONE: the clip must show its own visible event or audible reaction a stranger can see; a payoff only in chat, or off-screen, means recut or drop.
+  * p1797659632351 [distill] support 78 / counter 37 / 19 streamers: AUDIO: if the transcript has speech but the render is silent or has no audio stream, it's a render failure; re-encode and never post.
+  * p1797707623352 [distill] support 43 / counter 25 / 15 streamers: TAGS: the GAME label and every hashtag must name the game visible in the frames; if the footage is GTA-style, use GTA 6, never another title.
+  * p1797712763353 [distill] support 40 / counter 28 / 15 streamers: Game name in TITLE, TAGS and game field must match the game visible in frames (e.g. GTA 6, not Minecraft); fix all three together before upload, or reject.
+  * p1797720467354 [distill] support 26 / counter 14 / 14 streamers: Before render, verify the footage matches the stated game and lane and that the claimed beat is visible at its timestamps; if not, re-cut or drop.
+  * p1797823498355 [distill] support 21 / counter 11 / 10 streamers: DEAD SCREENS: cut out any frozen, black or white stretch over 3 s anywhere in the clip, including before the end card; if trimming breaks the story, re-cut it.
+  * p1797998584356 [distill] support 14 / counter 12 / 9 streamers: Before rendering, check any frames showing skin or lingerie at full resolution; if underwear or nudity is visible or unclear, cut that span out.
+  * p1798038248357 [distill] support 4 / counter 0 / 3 streamers: If two frame descriptions of the same clip disagree on nudity or clothing, hold it for human frame review and do not post until a person rules nudity out.
+  * p1798124409358 [distill] support 13 / counter 18 / 8 streamers: Public tag, game label and title must all name the game visible in the clip; verify each against the frames before upload.
+  * p1798141855359 [distill] support 15 / counter 14 / 7 streamers: Title and game hashtag must name the game the footage shows; check the source VOD and game name before upload, and fix both if they don't match.
+  * p1798160953360 [distill] support 22 / counter 23 / 7 streamers: Title, game field and tags must name the game visible in the frames, and describe only the exact on-screen event, not a bigger claim. Check before upload.
+  * p1798474395361 [distill] support 9 / counter 3 / 3 streamers: AUDIO: reject any clip with silent or unusable audio; before render, confirm the audio track has audible speech or sound across the whole clip.
 
 ## Latest evidence (not read by the prompts)
-  title_mismatch: "The transcript clock and the on-screen subtitle disagree by about 17 seconds, so captions may be out of sync with the picture. (at 19.0s)"
-  no_payoff: "The clip ends mid-sentence on an unfinished line instead of landing the payoff on a finished sentence. (at 6.5s)"
-  layout: "Menu screens fill the bottom half for several seconds, and the facecam is partly covered at 8s. (at 2-4s, 8-11s)"
-  menu_screen: "Menu screens fill the bottom half for several seconds, and the facecam is partly covered at 8s. (at 2-4s, 8-11s)"
-  spoiler: "Visible chat text spoils the ending and character deaths of a GTA 6 story mission, which is a big story spoiler and not allowed. Crop the chat out or cut the clip before 11s. (at 11.4-12.8s)"
-  nsfw: "This reads as a strip-club scene with sexualized framing of women, which is banned visual content. The text is clean, but the footage would fail the NSFW gate. (at 0-12s)"
-  dark_night: "Real black video totals 13.9 s, which exceeds the 3 s limit. Dark gameplay is allowed, but these black stretches are not. (at 0-32s)"
-  incoherent_scenes: "The sampled frames jump between unrelated scenes and do not show one continuous GTA 6 situation. (at 16-33s)"
-  garbled_text: "The captions are whisper junk: a repeated phrase at fixed 30-second intervals over silence, not speech from the streamer. (at 0.1-90.2s)"
+  title_mismatch: "The caption describes objects and crowd density that the frames do not show. Correct the object names and the crowd claim. (at CAPTION)"
+  no_payoff: "The final sentence starts at 21.2s and likely runs past the 21.7s cut, so the punchline may be clipped mid-sentence. (at 20.8-21.7s)"
+  layout: "If the bed frames are cleared, the cut should drop 16.9-19.0s so the clip runs from the facecam reaction to the payoff without the tangle. (at 16.9-19.0s)"
+  menu_screen: "A full pause/weapon menu sits inside the payoff window. Trim or recut the menu frames out of the clip. (at ~10-13s)"
+  spoiler: "The banner hints that Donnie may die. The frames show only a fire by a car and no death, so this is a mild hint at most, not a visible story spoiler. (at BANNER)"
+  nsfw: "Visible bare buttocks and underwear close-ups in a pool or lounge setting fall under the visual NSFW rule (thong/bikini close-ups). Captions and speech are not the problem; the frames are. The image i"
+  dark_night: "The title's claim that he swears contradicts what he says in the clip. Retitle to what is said, e.g. 'DarkViperAU Says He Can Handle Either Way in GTA 6'. (at TITLE)"
+  incoherent_scenes: "Second unrelated scene breaks the single-situation rule. (at 28-32s)"
+  garbled_text: "Wrong, garbled caption that does not match what the streamer says. Re-caption from the transcript with correct wording and timing. (at 0-7s)"
   no_gameplay: "The clip is typed as game but shows no GTA 6 gameplay. Game-stream clips need visible gameplay. (at TYPE)"
   thumbnail: "The top half shows no facecam (0/8 face frames) in most frames, and the bottom is mostly a map/pause menu, not live gameplay. The thumbnail is a tinted menu frame."
   copyright_music: "Song-like music covers most of a 13.4 s clip. It may be a recognizable track or the streamer's own music. Confirm it is instrumental background or cut it out, since this is a copyright risk for Conten"
-  profanity_text: "An unmasked strong swear in the title is fixable by masking it as s**t. (at TITLE)"
-  other (221x, waiting to be distilled): "'Couldn't Believe This' claims a reaction the frames do not prove, and 'This' is vague. Retitle to the visible beat, e.g. the Rococo Rich robbery or the 'I'm a hero' getaway line. (at TITLE)"
+  profanity_text: "An unmasked strong swear in the banner must be masked (for example 'f**k'). (at BANNER)"
+  other (274x, waiting to be distilled): "Possible visible nudity or underwear close-up. Hold the clip and check these seconds at full resolution. If it is clothing, the FAIL can be cleared. (at 28.75s-31.9s)"

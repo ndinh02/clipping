@@ -175,7 +175,11 @@ def verify(findings, tech=None, grounding=None, cfg=None, legacy=False):
             continue
         c, notes = f["category"], []
         f["claimed"] = f["severity"] or "-"
-        if c in SAFETY:
+        if c == "spoiler" and clipcfg.endings_on():
+            # 20 Dec (owner): ending clips are wanted. Not a reject; rights.content_holds turns it into a manual hold.
+            f["severity"] = PREFERENCE
+            notes.append("ending clip: held for the owner, not rejected")
+        elif c in SAFETY:
             f["severity"] = BLOCKER  # safety is never downgraded, whatever the reviewer called it
         elif c in PREF_CATS:
             if f["severity"] in (BLOCKER, FIXABLE):

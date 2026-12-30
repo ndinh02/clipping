@@ -1,9 +1,9 @@
 #!/bin/zsh
 # ONE command for the whole pipeline, end to end:
 #   Lanes (lanes/<name>/lane.json, see lanes/README.md): one shared engine (pipeline/) + one folder per type of clip.
-#   Only the lanes you turn on run; core services (review, posting, panel, cleanup, perf, repost) always run.
-#   LANES="gta6-gameplay" ./launch.sh              only the GTA 6 gameplay lane (+ core)
-#   LANES="streamer content-rewards gta6-gameplay" ./launch.sh   the current default set (or choose any enabled lanes)
+#   Only the lanes you turn on run; core services (review, posting, panel, cleanup, perf) always run.
+#   LANES="streamer" ./launch.sh                   only the streamer lane (+ core)
+#   LANES="streamer search" ./launch.sh            the current default set (or choose any enabled lanes)
 #   ./launch.sh lanes                              list lanes and their services
 #
 #   preflight → live record/detect/score/render/thumbnail (lanes/streamer/start-live.sh)
@@ -16,7 +16,7 @@
 #   ./launch.sh approve         list the review queue (then: publish.py approve <clip> / all)
 #   ./launch.sh panel           only the live panel (watch + approve in the browser): http://localhost:8790
 #
-#   Restart loops (overnight safety): every service (live, review, overflow, panel, vod, publish-<acct>) runs in its
+#   Restart loops (overnight safety): every service (live, review, panel, vod, publish-<acct>) runs in its
 #   own detached loop that restarts it 5 s after any exit, and a supervisor re-spawns any loop that dies (the loops
 #   re-spawn the supervisor too). Each loop keeps the Mac awake. To restart a service after a code change, kill ONLY
 #   its .venv/bin/python process; its loop brings it back. Never start a second copy by hand.
@@ -58,9 +58,12 @@ GRACE=75   # s a loop waits before starting a service it did not run itself (let
 pid_alive() { [[ -f $1 ]] && kill -0 $(cat $1) 2>/dev/null }
 loop_alive() { pid_alive $LOOPDIR/$1.pid }
 sup_alive() { pid_alive $LOOPDIR/supervisor.pid }
+tiktok_on() {   # signed in and not switched off (config/clipping.json tiktok.enabled)
+  [[ -f .secrets/tiktok.json ]] && $PY -c 'import sys; sys.path.insert(0, "pipeline"); import clipcfg; sys.exit(not clipcfg.get("tiktok").get("enabled", True))'
+}
 services() {   # enabled services; launch.sh writes the file, default = everything
   if [[ -f $LOOPDIR/services ]]; then cat $LOOPDIR/services
-  else $PY pipeline/lanes.py services ${=LANES-}; [[ -f .secrets/instagram.json ]] && echo instagram; [[ -f .secrets/tiktok.json ]] && echo tiktok; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
+  else $PY pipeline/lanes.py services ${=LANES-}; [[ -f .secrets/instagram.json ]] && echo instagram; tiktok_on && echo tiktok; for a in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$a; done; fi
 }
 svc_running() {   # is the service itself up (no matter who started it)?
   case $1 in
@@ -101,9 +104,9 @@ svc_cmd() {   # run the service in the foreground
     instagram) $PY pipeline/publish_ig.py watch ;;   # Reels: mirrors public YouTube posts (20 Nov)
     tiktok)    $PY pipeline/publish_tiktok.py watch ;;   # TikTok inbox drafts + caption to phone (24 Nov, from Clippy)
     publish-*) $PY pipeline/publish.py watch --launch --account ${1#publish-} ;;
-    live)      ./lanes/streamer/start-live.sh ${=$(cat $LOOPDIR/live-args 2>/dev/null)} ;;
+    live)      /bin/zsh ./lanes/streamer/start-live.sh ${=$(cat $LOOPDIR/live-args 2>/dev/null)} ;;   # pass it to zsh: run as ./script from a login start, macOS blocks its children from the folder
     vod)       vod_worker ;;
-    *)         $PY pipeline/lanes.py exec $1 ;;   # lane services from lanes/*/lane.json: overflow, stories, farm, missions, crsubmit, gameplay...
+    *)         $PY pipeline/lanes.py exec $1 ;;   # lane services from lanes/*/lane.json: stories, farm, missions, crsubmit...
   esac
 }
 spawn_loop() {   # $1 service, $2 "now" = skip the grace wait
@@ -156,7 +159,6 @@ case "$1" in
       pgrep -f "publish.py watch .*--account $acct" >/dev/null && echo "post [$acct] ✅ running" || echo "post [$acct] ❌ not running"
     done
     pgrep -f "pipeline/review.py watch" >/dev/null && echo "review    ✅ running" || echo "review    ❌ not running"
-    pgrep -f "lanes/streamer/overflow.py watch" >/dev/null && echo "overflow  ✅ running" || echo "overflow  ❌ not running"
     $PY pipeline/review.py status --limit 8
     pgrep -f "pipeline/vod.py" >/dev/null && echo "vod       ⏳ rendering" || echo "vod       idle"
     panel_port_busy && echo "panel     ✅ http://localhost:8790" || echo "panel     ❌ not running (./launch.sh panel)"
@@ -169,7 +171,6 @@ case "$1" in
     [[ -f .secrets/instagram.json ]] && { echo "── Instagram"; $PY pipeline/publish_ig.py queue; }
     [[ -f .secrets/tiktok.json ]] && { echo "── TikTok"; $PY pipeline/publish_tiktok.py queue; }
     services | grep -qx crsubmit && { echo "── Content Rewards"; CLIP_LANE=content-rewards $PY lanes/content-rewards/crsubmit.py status; }
-    services | grep -qx gameplay && { echo "── GTA 6 gameplay"; $PY lanes/gta6-gameplay/gameplay.py status; }
     echo "── VOD queue: $(grep -cv '^\s*$' $QUEUE) waiting"; grep -v '^\s*$' $QUEUE | head -5
     for acct in ${=POST_ACCOUNTS:-$(accounts)}; do echo "── YouTube [$acct]"; $PY pipeline/publish.py status --launch --account $acct; done
     echo "── last log lines"; for f in $(ls -t $LOGDIR/*.log 2>/dev/null | head -4); do echo "[$f]"; tail -3 $f; done
@@ -268,7 +269,7 @@ OLD_SERVICES=$(cat $LOOPDIR/services 2>/dev/null)
   done
   [[ -z "$NO_POST" ]] && for acct in ${=POST_ACCOUNTS:-$(accounts)}; do echo publish-$acct; done
   [[ -z "$NO_IG" && -f .secrets/instagram.json ]] && echo instagram
-  [[ -z "$NO_TT" && -f .secrets/tiktok.json ]] && echo tiktok } > $LOOPDIR/services
+  [[ -z "$NO_TT" ]] && tiktok_on && echo tiktok } > $LOOPDIR/services
 for s in ${(f)OLD_SERVICES}; do   # switching lanes: stop what the previous launch ran and this one does not
   grep -qx -- "$s" $LOOPDIR/services || { stop_svc $s; echo "$s → stopped (not in LANES=${LANES:-default})"; }
 done

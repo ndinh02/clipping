@@ -36,7 +36,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import publish as P  # noqa: E402  (clip list, accounts, sidecars)
 import llm  # noqa: E402
-import dsshadow  # noqa: E402  (log-only DeepSeek side-by-side of text + sense; never decides)
 import topic  # noqa: E402
 import learn  # noqa: E402  (BLOCKER/FIXABLE rejections -> evidence log + rule PROPOSALS, see learn.py)
 import policy  # noqa: E402  (severity-tagged findings -> approve / repair / hold / reject)
@@ -126,7 +125,7 @@ def top_face(f, dur, n=8):
         top_bgr = img[: img.shape[0] // 2]
         top = cv2.cvtColor(top_bgr, cv2.COLOR_BGR2GRAY)
         sharp.append(cv2.Laplacian(cv2.resize(top, (540, 480)), cv2.CV_64F).var())
-        if faces_2x(top_bgr) or len(CASCADE.detectMultiScale(cv2.equalizeHist(top), 1.1, 5, minSize=(80, 80))):
+        if faces_2x(top_bgr, (0, 0, top_bgr.shape[1], top_bgr.shape[0])) or len(CASCADE.detectMultiScale(cv2.equalizeHist(top), 1.1, 5, minSize=(80, 80))):
             hits += 1
     return {"top_face_frames": f"{hits}/{len(sharp)}", "top_sharpness": round(float(np.median(sharp)), 1) if sharp else None,
             "_hits": hits, "_n": len(sharp)}
@@ -379,7 +378,6 @@ def ask_text(prompt, cwd, kind="text"):
         out, backend = claude(prompt, "sonnet", cwd), "claude-sonnet"
     else:
         out, backend = llm.ask(prompt, timeout=180, ok=_parses)
-    dsshadow.shadow(prompt, out, backend, kind, os.path.basename(cwd or ""))  # log-only DeepSeek A/B (29 Nov)
     return out, backend
 
 
@@ -1390,7 +1388,10 @@ def purge_rejected():
             continue
         if r.get("disposition") == "repair":
             continue  # second chance in flight (settle() always ends it with hold/reject/approve)
-        if r.get("disposition") in ("hold", "error") and (time.time() - r.get("ts", 0) < hold_s or f in approved_any):
+        keep_s = hold_s
+        if r.get("disposition") == "hold" and any("spoiler" in h for h in rights.content_holds(f)):
+            keep_s = max(hold_s, 7 * 86400)  # 20 Dec: ending clips wait for the owner a week, not hold_expire_h
+        if r.get("disposition") in ("hold", "error") and (time.time() - r.get("ts", 0) < keep_s or f in approved_any):
             continue  # held for the owner (or reviewers were down): kept hold_expire_h hours, never once approved
         if r.get("errors") and not r.get("retry"):
             continue  # fail-closed error: it gets one more review first

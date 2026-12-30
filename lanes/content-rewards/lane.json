@@ -1,7 +1,7 @@
 {
   "title": "Content Rewards: 30-min submit desk for posted Shorts that match a joined campaign",
-  "description": "Watches every account's posted.jsonl and alerts within the 30-minute submit window. Campaigns: output/contentrewards/campaigns.json. Needs the rights gate (config/rights.json) like every publisher.",
-  "default": true,
+  "description": "Watches every account's posted.jsonl and alerts within the 30-minute submit window. Off since 30 Dec (owner: run without me): submitting is manual. Campaigns: output/contentrewards/campaigns.json. Needs the rights gate (config/rights.json) like every publisher.",
+  "default": false,
   "services": {
     "crsubmit": {"script": "lanes/content-rewards/crsubmit.py", "args": ["watch"]}
   },
