@@ -1,114 +1,114 @@
 # What works: real views vs the pipeline (perf.py)
 
-_Generated 2026-12-30 14:38 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
+_Generated 2026-12-31 02:53 by `pipeline/perf.py analyze`. Only posts older than 24 h count in the tables. hit = 100+ views, dead = 5 or less._
 
 ## youtube_en
 
-168 posts (164 settled) · 72808 views · 530 likes · 76 hits · 53 dead · median 42.5
+168 posts (165 settled) · 74326 views · 533 likes · 77 hits · 52 dead · median 46
 
 Top posts:
 
-- **14500** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
+- **14541** · jasontheween · 53s · morning 6-12 ET · GTA 6 breakfast run turns into a diner robbery?? 😳 - jasontheween #shorts
 - **1741** · joe_bartolozzi · 23s · evening 18-24 ET · Joe Calls This Pool Our Own Shrek Swamp in GTA 6 🐊 #shorts
-- **1512** · kaicenat · 39s · morning 6-12 ET · Kai Cenat Says Breakfast Is On Him in GTA 6 Breakfast Run 🧇 #shorts
+- **1513** · kaicenat · 39s · morning 6-12 ET · Kai Cenat Says Breakfast Is On Him in GTA 6 Breakfast Run 🧇 #shorts
 - **1425** · jasontheween · 50s · morning 6-12 ET · GTA 6 NPC crash made him say oh my god 😳 - jasontheween #shorts
 - **1344** · ludwig · 39s · evening 18-24 ET · Ludwig Calls His GTA 6 Car Crash Creative Financing 💀 #shorts
 
 | feature | value | n | hit rate | avg views | lift |
 |---|---|---|---|---|---|
-| streamer | jasontheween | 5 | 100% | 3661 | 8.37 |
-| streamer | lacy | 4 | 75% | 651 | 1.49 |
-| streamer | joe_bartolozzi | 8 | 62% | 625 | 1.43 |
-| streamer | emiru | 15 | 60% | 604 | 1.38 |
-| streamer | loserfruit | 4 | 75% | 497 | 1.14 |
-| streamer | darkviperau | 18 | 67% | 473 | 1.08 |
-| streamer | cohhcarnage | 8 | 62% | 361 | 0.83 |
+| streamer | jasontheween | 5 | 100% | 3670 | 8.35 |
+| streamer | lacy | 4 | 75% | 651 | 1.48 |
+| streamer | joe_bartolozzi | 8 | 62% | 625 | 1.42 |
+| streamer | emiru | 16 | 62% | 612 | 1.39 |
+| streamer | loserfruit | 4 | 75% | 498 | 1.13 |
+| streamer | darkviperau | 18 | 67% | 474 | 1.08 |
+| streamer | cohhcarnage | 8 | 62% | 361 | 0.82 |
 | streamer | kaicenat | 5 | 40% | 352 | 0.8 |
-| streamer | ludwig | 12 | 42% | 345 | 0.79 |
-| streamer | caseoh_ | 8 | 25% | 330 | 0.76 |
-| streamer | zerkaa | 8 | 62% | 288 | 0.66 |
+| streamer | ludwig | 12 | 42% | 345 | 0.78 |
+| streamer | caseoh_ | 8 | 25% | 330 | 0.75 |
+| streamer | zerkaa | 8 | 62% | 289 | 0.66 |
 | streamer | jynxzi | 5 | 20% | 266 | 0.61 |
 | streamer | sweet_anita | 5 | 60% | 258 | 0.59 |
 | streamer | quin69 | 6 | 33% | 199 | 0.45 |
-| streamer | ohnepixel | 13 | 15% | 120 | 0.28 |
-| streamer | brookeab | 4 | 25% | 99 | 0.23 |
+| streamer | ohnepixel | 13 | 15% | 120 | 0.27 |
+| streamer | brookeab | 4 | 25% | 99 | 0.22 |
 | streamer | angryginge13 | 11 | 9% | 33 | 0.08 |
 | streamer | typicalgamer | 6 | 0% | 5 | 0.01 |
 | streamer | nickmercs | 4 | 0% | 3 | 0.01 |
 | streamer_src | joe_bartolozzi / vod | 6 | 50% | 658 | 1.5 |
-| streamer_src | lacy / vod | 4 | 75% | 651 | 1.49 |
-| streamer_src | emiru / live | 12 | 58% | 623 | 1.42 |
-| streamer_src | loserfruit / live | 4 | 75% | 497 | 1.14 |
-| streamer_src | darkviperau / live | 18 | 67% | 473 | 1.08 |
-| streamer_src | cohhcarnage / live | 5 | 60% | 398 | 0.91 |
+| streamer_src | lacy / vod | 4 | 75% | 651 | 1.48 |
+| streamer_src | emiru / live | 13 | 62% | 632 | 1.44 |
+| streamer_src | loserfruit / live | 4 | 75% | 498 | 1.13 |
+| streamer_src | darkviperau / live | 18 | 67% | 474 | 1.08 |
+| streamer_src | cohhcarnage / live | 5 | 60% | 398 | 0.9 |
 | streamer_src | zerkaa / live | 4 | 50% | 360 | 0.82 |
 | streamer_src | kaicenat / vod | 5 | 40% | 352 | 0.8 |
 | streamer_src | ludwig / vod | 4 | 25% | 350 | 0.8 |
 | streamer_src | ludwig / live | 8 | 50% | 342 | 0.78 |
 | streamer_src | caseoh_ / vod | 5 | 20% | 262 | 0.6 |
-| streamer_src | zerkaa / vod | 4 | 75% | 217 | 0.5 |
+| streamer_src | zerkaa / vod | 4 | 75% | 217 | 0.49 |
 | streamer_src | ohnepixel / live | 10 | 10% | 133 | 0.3 |
-| streamer_src | brookeab / vod | 4 | 25% | 99 | 0.23 |
+| streamer_src | brookeab / vod | 4 | 25% | 99 | 0.22 |
 | streamer_src | angryginge13 / live | 11 | 9% | 33 | 0.08 |
 | streamer_src | typicalgamer / live | 6 | 0% | 5 | 0.01 |
 | streamer_src | nickmercs / live | 4 | 0% | 3 | 0.01 |
-| format | search_mission | 4 | 100% | 806 | 1.84 |
-| format | facecam | 152 | 45% | 443 | 1.01 |
+| format | search_mission | 4 | 100% | 807 | 1.84 |
+| format | facecam | 153 | 46% | 445 | 1.01 |
 | format | jank | 7 | 29% | 139 | 0.32 |
-| length | 45-60s | 37 | 22% | 541 | 1.24 |
-| length | <30s | 58 | 55% | 451 | 1.03 |
+| length | 45-60s | 37 | 22% | 542 | 1.23 |
+| length | <30s | 59 | 56% | 456 | 1.04 |
 | length | 30-45s | 64 | 52% | 373 | 0.85 |
 | length | >60s | 5 | 60% | 337 | 0.77 |
-| post_et | morning 6-12 ET | 79 | 42% | 522 | 1.19 |
-| post_et | evening 18-24 ET | 57 | 63% | 477 | 1.09 |
+| post_et | morning 6-12 ET | 79 | 42% | 523 | 1.19 |
+| post_et | evening 18-24 ET | 58 | 64% | 480 | 1.09 |
 | post_et | afternoon 12-18 ET | 4 | 50% | 161 | 0.37 |
 | post_et | night 0-6 ET | 24 | 21% | 111 | 0.25 |
-| post_berlin | 12-15 Berlin | 61 | 46% | 593 | 1.36 |
-| post_berlin | 00-03 Berlin | 52 | 69% | 522 | 1.19 |
-| post_berlin | 15-18 Berlin | 18 | 28% | 283 | 0.65 |
+| post_berlin | 12-15 Berlin | 61 | 46% | 594 | 1.35 |
+| post_berlin | 00-03 Berlin | 53 | 70% | 525 | 1.2 |
+| post_berlin | 15-18 Berlin | 18 | 28% | 283 | 0.64 |
 | post_berlin | 21-24 Berlin | 4 | 50% | 161 | 0.37 |
 | post_berlin | 09-12 Berlin | 18 | 28% | 142 | 0.32 |
 | post_berlin | 06-09 Berlin | 6 | 0% | 16 | 0.04 |
 | post_berlin | 03-06 Berlin | 5 | 0% | 5 | 0.01 |
-| crowd_2h | 2+ others | 70 | 46% | 551 | 1.26 |
-| crowd_2h | 0 others | 44 | 57% | 428 | 0.98 |
+| crowd_2h | 2+ others | 70 | 46% | 552 | 1.26 |
+| crowd_2h | 0 others | 45 | 58% | 435 | 0.99 |
 | crowd_2h | 1 other | 50 | 38% | 286 | 0.65 |
-| source | vod | 4 | 100% | 930 | 2.13 |
-| source | live | 103 | 47% | 498 | 1.14 |
-| source | vod-story | 51 | 41% | 296 | 0.68 |
+| source | vod | 4 | 100% | 930 | 2.12 |
+| source | live | 104 | 47% | 501 | 1.14 |
+| source | vod-story | 51 | 41% | 296 | 0.67 |
 | source | gameplay | 6 | 50% | 268 | 0.61 |
-| type | game | 106 | 52% | 533 | 1.22 |
-| type | story | 51 | 41% | 296 | 0.68 |
+| type | game | 107 | 52% | 536 | 1.22 |
+| type | story | 51 | 41% | 296 | 0.67 |
 | type | talk | 6 | 0% | 12 | 0.03 |
-| trigger | chat | 101 | 46% | 493 | 1.13 |
-| trigger | vod_story | 51 | 41% | 296 | 0.68 |
-| kind | crash_fail | 72 | 51% | 405 | 0.93 |
-| kind | stunt | 5 | 60% | 383 | 0.88 |
-| kind | story | 13 | 38% | 363 | 0.83 |
+| trigger | chat | 102 | 46% | 496 | 1.13 |
+| trigger | vod_story | 51 | 41% | 296 | 0.67 |
+| kind | crash_fail | 72 | 51% | 405 | 0.92 |
+| kind | story | 14 | 43% | 387 | 0.88 |
+| kind | stunt | 5 | 60% | 383 | 0.87 |
 | kind | weird_world | 16 | 38% | 236 | 0.54 |
-| kind | action | 28 | 25% | 217 | 0.5 |
+| kind | action | 28 | 25% | 218 | 0.5 |
 | kind | talk | 8 | 12% | 30 | 0.07 |
-| score | 70+ | 92 | 52% | 534 | 1.22 |
-| score | 50-69 | 65 | 37% | 321 | 0.73 |
-| review_q | 6-7.9 | 107 | 39% | 289 | 0.66 |
-| review_q | <6 | 22 | 45% | 207 | 0.47 |
-| late_stream | late | 38 | 34% | 599 | 1.37 |
-| late_stream | early/mid | 126 | 50% | 388 | 0.89 |
-| tease | no tease | 95 | 49% | 410 | 0.94 |
+| score | 70+ | 92 | 52% | 535 | 1.22 |
+| score | 50-69 | 66 | 38% | 327 | 0.74 |
+| review_q | 6-7.9 | 108 | 40% | 293 | 0.67 |
+| review_q | <6 | 22 | 45% | 208 | 0.47 |
+| late_stream | late | 38 | 34% | 600 | 1.37 |
+| late_stream | early/mid | 127 | 50% | 391 | 0.89 |
+| tease | no tease | 96 | 50% | 413 | 0.94 |
 | tease | tease | 55 | 33% | 193 | 0.44 |
-| title_question | question | 6 | 67% | 2906 | 6.64 |
-| title_question | statement | 158 | 46% | 344 | 0.79 |
-| title_name | name in title | 129 | 47% | 464 | 1.06 |
+| title_question | question | 6 | 67% | 2912 | 6.63 |
+| title_question | statement | 159 | 46% | 346 | 0.79 |
+| title_name | name in title | 130 | 48% | 467 | 1.06 |
 | title_name | no name | 35 | 43% | 339 | 0.77 |
-| title_len | long 45+ | 157 | 47% | 451 | 1.03 |
+| title_len | long 45+ | 158 | 47% | 453 | 1.03 |
 | title_len | short <45 | 7 | 29% | 137 | 0.31 |
-| title_emoji | no emoji | 8 | 75% | 457 | 1.05 |
-| title_emoji | emoji | 156 | 45% | 436 | 1.0 |
-| search_desk | feed | 163 | 46% | 434 | 0.99 |
+| title_emoji | no emoji | 8 | 75% | 458 | 1.04 |
+| title_emoji | emoji | 157 | 45% | 439 | 1.0 |
+| search_desk | feed | 164 | 46% | 436 | 0.99 |
 
 ## instagram
 
-112 posts (111 settled) · 13949 views · 48 likes · 101 hits · 9 dead · median 129
+113 posts (111 settled) · 14072 views · 48 likes · 101 hits · 9 dead · median 129
 
 Top posts:
 

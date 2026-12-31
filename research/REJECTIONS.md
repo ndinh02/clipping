@@ -1,4 +1,4 @@
-# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 30 Dec 04:57)
+# Rules learned from reviewer rejections (auto, regenerated on every FAIL; 31 Dec 05:37)
 <!-- Written by pipeline/learn.py. Read by render_seam.py (titles/cuts) and all 3 reviewers. Do not hand-edit: change CLASSES in learn.py or LEARNED.md instead. -->
 
 ## Most common rejections first (481 rejected reviews so far)
@@ -28,26 +28,26 @@
 - [NEW 20 Nov 18:06] Before upload, copy the title into a text search for "GTA 6"; if the exact string is missing, rewrite the title — #gta6 in tags alone is not acceptable.
 
 ## Rule proposals (NOT active; enable with `learn.py enable ID` once the evidence holds)
-  * p1797342453342 [distill] support 138 / counter 28 / 25 streamers: TAGS: every GTA 6 clip must include #gta6 and only tags that match what is on screen; never #IRL or Just Chatting tags on gameplay.
-  * p1797343347343 [distill] support 125 / counter 47 / 23 streamers: Set the game field and every tag to the game visible on screen; a wrong game name or tag (e.g. #fortnite on GTA 6) gets rejected.
-  * p1797346203344 [distill] support 142 / counter 47 / 24 streamers: Before writing any pronoun in TITLE, BANNER, PIN or CAPTION, confirm the streamer on camera's gender; match it or drop the pronoun.
-  * p1797346837345 [distill] support 179 / counter 68 / 23 streamers: BANNER/TITLE/CAPTION: never use he/him or she/her for the streamer unless the facecam clearly matches it; otherwise drop the pronoun, e.g. 'the reaction 😭'.
+  * p1797342453342 [distill] support 140 / counter 29 / 25 streamers: TAGS: every GTA 6 clip must include #gta6 and only tags that match what is on screen; never #IRL or Just Chatting tags on gameplay.
+  * p1797343347343 [distill] support 127 / counter 49 / 23 streamers: Set the game field and every tag to the game visible on screen; a wrong game name or tag (e.g. #fortnite on GTA 6) gets rejected.
+  * p1797346203344 [distill] support 145 / counter 49 / 24 streamers: Before writing any pronoun in TITLE, BANNER, PIN or CAPTION, confirm the streamer on camera's gender; match it or drop the pronoun.
+  * p1797346837345 [distill] support 184 / counter 71 / 23 streamers: BANNER/TITLE/CAPTION: never use he/him or she/her for the streamer unless the facecam clearly matches it; otherwise drop the pronoun, e.g. 'the reaction 😭'.
   * p1797349241346 [distill] support 19 / counter 11 / 13 streamers: Any "possible sexual content" flag on low-res or unclear frames goes to a human frame check at full resolution; do not post or auto-reject it.
-  * p1797350061347 [distill] support 128 / counter 53 / 24 streamers: Title and game label must name the game the frames show, and name the visible event, not a generic reaction like "insane."
-  * p1797351394348 [distill] support 55 / counter 40 / 18 streamers: Any clip where a bed or intimate scene might be on screen must be held for a manual full-resolution frame check before posting, never posted on a guess.
+  * p1797350061347 [distill] support 132 / counter 54 / 24 streamers: Title and game label must name the game the frames show, and name the visible event, not a generic reaction like "insane."
+  * p1797351394348 [distill] support 55 / counter 41 / 18 streamers: Any clip where a bed or intimate scene might be on screen must be held for a manual full-resolution frame check before posting, never posted on a guess.
   * p1797652272349 [distill] support 18 / counter 13 / 10 streamers: Easter_egg clips must keep the streamer's audio: confirm the render has an audio track and mean_volume_db above -40 before review.
-  * p1797654600350 [distill] support 125 / counter 63 / 22 streamers: STANDALONE: the clip must show its own visible event or audible reaction a stranger can see; a payoff only in chat, or off-screen, means recut or drop.
-  * p1797659632351 [distill] support 78 / counter 37 / 19 streamers: AUDIO: if the transcript has speech but the render is silent or has no audio stream, it's a render failure; re-encode and never post.
-  * p1797707623352 [distill] support 43 / counter 25 / 15 streamers: TAGS: the GAME label and every hashtag must name the game visible in the frames; if the footage is GTA-style, use GTA 6, never another title.
-  * p1797712763353 [distill] support 40 / counter 28 / 15 streamers: Game name in TITLE, TAGS and game field must match the game visible in frames (e.g. GTA 6, not Minecraft); fix all three together before upload, or reject.
-  * p1797720467354 [distill] support 26 / counter 14 / 14 streamers: Before render, verify the footage matches the stated game and lane and that the claimed beat is visible at its timestamps; if not, re-cut or drop.
-  * p1797823498355 [distill] support 21 / counter 11 / 10 streamers: DEAD SCREENS: cut out any frozen, black or white stretch over 3 s anywhere in the clip, including before the end card; if trimming breaks the story, re-cut it.
-  * p1797998584356 [distill] support 14 / counter 12 / 9 streamers: Before rendering, check any frames showing skin or lingerie at full resolution; if underwear or nudity is visible or unclear, cut that span out.
+  * p1797654600350 [distill] support 130 / counter 67 / 22 streamers: STANDALONE: the clip must show its own visible event or audible reaction a stranger can see; a payoff only in chat, or off-screen, means recut or drop.
+  * p1797659632351 [distill] support 82 / counter 38 / 19 streamers: AUDIO: if the transcript has speech but the render is silent or has no audio stream, it's a render failure; re-encode and never post.
+  * p1797707623352 [distill] support 46 / counter 25 / 15 streamers: TAGS: the GAME label and every hashtag must name the game visible in the frames; if the footage is GTA-style, use GTA 6, never another title.
+  * p1797712763353 [distill] support 42 / counter 29 / 15 streamers: Game name in TITLE, TAGS and game field must match the game visible in frames (e.g. GTA 6, not Minecraft); fix all three together before upload, or reject.
+  * p1797720467354 [distill] support 30 / counter 15 / 14 streamers: Before render, verify the footage matches the stated game and lane and that the claimed beat is visible at its timestamps; if not, re-cut or drop.
+  * p1797823498355 [distill] support 22 / counter 12 / 10 streamers: DEAD SCREENS: cut out any frozen, black or white stretch over 3 s anywhere in the clip, including before the end card; if trimming breaks the story, re-cut it.
+  * p1797998584356 [distill] support 16 / counter 12 / 10 streamers: Before rendering, check any frames showing skin or lingerie at full resolution; if underwear or nudity is visible or unclear, cut that span out.
   * p1798038248357 [distill] support 4 / counter 0 / 3 streamers: If two frame descriptions of the same clip disagree on nudity or clothing, hold it for human frame review and do not post until a person rules nudity out.
-  * p1798124409358 [distill] support 13 / counter 18 / 8 streamers: Public tag, game label and title must all name the game visible in the clip; verify each against the frames before upload.
-  * p1798141855359 [distill] support 15 / counter 14 / 7 streamers: Title and game hashtag must name the game the footage shows; check the source VOD and game name before upload, and fix both if they don't match.
-  * p1798160953360 [distill] support 22 / counter 23 / 7 streamers: Title, game field and tags must name the game visible in the frames, and describe only the exact on-screen event, not a bigger claim. Check before upload.
-  * p1798474395361 [distill] support 9 / counter 3 / 3 streamers: AUDIO: reject any clip with silent or unusable audio; before render, confirm the audio track has audible speech or sound across the whole clip.
+  * p1798124409358 [distill] support 15 / counter 19 / 9 streamers: Public tag, game label and title must all name the game visible in the clip; verify each against the frames before upload.
+  * p1798141855359 [distill] support 17 / counter 17 / 8 streamers: Title and game hashtag must name the game the footage shows; check the source VOD and game name before upload, and fix both if they don't match.
+  * p1798160953360 [distill] support 26 / counter 26 / 8 streamers: Title, game field and tags must name the game visible in the frames, and describe only the exact on-screen event, not a bigger claim. Check before upload.
+  * p1798474395361 [distill] support 11 / counter 3 / 4 streamers: AUDIO: reject any clip with silent or unusable audio; before render, confirm the audio track has audible speech or sound across the whole clip.
 
 ## Latest evidence (not read by the prompts)
   title_mismatch: "The caption describes objects and crowd density that the frames do not show. Correct the object names and the crowd claim. (at CAPTION)"

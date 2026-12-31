@@ -2317,3 +2317,90 @@
 - Newest recorded live clip file is from 04:14 today; live.py is running, so this may just be quiet streams. Check next run.
 ### BIGGER IDEAS
 - Source of the flat 'Couldn't Believe This' titles: fallback_title() in pipeline/titler.py:325. Better: drop or hold the clip when no verified title exists, or build the fallback from the gate's visible 'beat'. Posts with it got 0, 0, 1 (one with a mission name got 343).
+
+## 2026-12-30 18:2x (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 36% charging
+### DATA
+- Competitors (6 queries incl. Security Expert, <=180 s; upload dates checked only for the 3 sheeted): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), Jason 'REAL voice' 979k (28 s), Giorgio vs Dardan 630k, Trailer 3 ending 620k, vault how-to 611k, Manni L Perez award 747k (Security Expert query, not gameplay).
+- Contact sheets (deleted after): perfect vault how-to (229k, 163 s, 27 Nov) ends on a run timer and $10M counter; Finding Felipe (135k, 124 s, 22 Nov) is a raw walk-and-talk cutscene; Return to Raul's hideout after the ending (120k, 100 s, 4 Dec) opens on the map, searches rooms and ends on a subscribe card. All own gameplay; nothing new for stream clips.
+- Ours (views, age): CohhCarnage dog "We're Friendly" 899 (6 h), Emiru container crash 705 (5 h), Orca Plan 0 (6 h), Emiru 'Jason in the Car!' 617 (18 h), DarkViperAU 'Couldn't Believe' 0 (29 h), Emiru bombs 448, C4 139 (42 h), Cartel Heist guard 726 (51 h), Park Wherever 800, Scooter Woman 1016, Labrador 1029 (138 h), Island Dreams 1022, ExtraEmily 1024, 'Got Your Back' 9, Emiru 'Couldn't Believe' 1, Tree plea 0. DE and VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. POSTMORTEM unchanged since last read.
+### WHAT WORKS
+- Streamer name + own-words line or visible mishap, 25-32 s: the two newest (dog quote, container crash) are our fastest starters today.
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (726), no ending post. Leaders are how-tos and cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Power is back (AC). Live clip files newer than 29 Dec 00:55: 22.
+- 'Orca Plan' title names no visible event and has 0 views at 6 h; fits the existing AVOID bullets.
+### BIGGER IDEAS
+- fallback_title() in pipeline/titler.py still produces 'Couldn't Believe This' titles; drop or hold the clip instead.
+
+## 2026-12-30 21:2x (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (6 queries incl. Pool Boy, <=180 s): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), Rosebud orca 1.43M (131 s), Manni L Perez award 1.30M (not gameplay), Jason 'REAL voice' 983k (28 s), 'devs knew we'd try this' 705k (65 s), Giorgio vs Dardan 632k. Full metadata fetched for one video only.
+- Contact sheet (deleted after): 'GTA 6 developers just knew we'd try this..' (705k, 65 s, 19 Nov): own gameplay, no facecam; a text line on the first frame says what to do ('when you go to Mandy's to collect rent'), then 2 more short lines as she goes to the bathroom and he follows and knocks. Only one new video studied (the other top ones are in earlier entries). Needs own gameplay.
+- Ours (views, age): CohhCarnage dog 921 (9 h), Emiru container crash 879 (8 h), Orca Plan 0 (9 h), Emiru 'Jason in the Car!' 676 (21 h), DarkViperAU 'Couldn't Believe' 0 (32 h), Emiru bombs ~450, C4 139 (45 h), Cartel Heist guard 730 (54 h), Park Wherever 800, Scooter Woman 1016, Emiru 'Couldn't Believe' 1, 'Got Your Back' 9. No DE posted.jsonl.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. POSTMORTEM-LOG last changed 29 Nov.
+### WHAT WORKS
+- Unchanged: streamer name + own-words line or visible mishap, 25-32 s (dog quote 921, container crash 879 in under 10 h).
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (730), no ending post. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- live.py, the publisher and the watchdog are running; watched streamers show as off and no live/ clip file is newer than 12:00 today. Publisher: daily cap of 3 reached, next reset Thu 09:00 CET.
+### BIGGER IDEAS
+- fallback_title() in pipeline/titler.py still produces 'Couldn't Believe This' titles; drop or hold the clip instead.
+
+## 2026-12-31 00:2x (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (7 queries incl. Hidden Charges and Island Dreams, <=180 s): iShowSpeed monster 5.25M (129 s), Trevor radio 4.86M (32 s), Lucia finds out about Mandy 1.90M (82 s), Jason 'REAL voice' 987k (28 s), Giorgio vs Dardan 634k, Trailer 3 ending 621k, vault how-to 612k, Scuba treasure 534k. Upload dates and full metadata not checked.
+- Contact sheets: none new; the leaders checked against the log were already studied or listed earlier.
+- Ours (views): CohhCarnage dog 922, Emiru container crash 881, Orca Plan 0, Emiru 'Jason in the Car!' 687, DarkViperAU 'Couldn't Believe' 0, Emiru bombs 461, C4 139, Cartel Heist guard 731, Park Wherever 800, Scooter Woman 1016, Sweet Anita 'Couldn't Believe' 346, Emiru 'Couldn't Believe' 1, 'Got Your Back' 10, Tree plea 0. DE and VI not checked.
+- Holds (read only, nothing released): 4 lines of rights.py holds mention ending/finale/cartel. FAIL reasons and gate skips not re-read this run.
+### WHAT WORKS
+- Unchanged: streamer name + own-words line or visible mishap, 25-32 s.
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (731), no ending post. No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Views have barely moved since the 21:2x run and no newer post is in posted.jsonl.
+### BIGGER IDEAS
+- fallback_title() in pipeline/titler.py still produces 'Couldn't Believe This' titles; drop or hold the clip instead (repeat).
+
+## 2026-12-31 03:2x (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (7 queries incl. Safe Word and Heist Planning, <=180 s): iShowSpeed monster 5.25M (129 s), Trevor radio 4.87M (32 s), Lucia finds out about Mandy 1.90M (82 s), Jason 'REAL voice' 992k (28 s), Giorgio vs Dardan 636k, vault how-to 613k, xQc radio reaction 385k (104 s). Upload dates checked only for the 3 sheeted.
+- Contact sheets (deleted after): Giorgio vs Dardan (636k, 116 s, 9 Dec) is own gameplay: a text line on frame one states the choice, then each option labelled #1/#2/#3, verdict line, subscribe card. xQc Clips radio (385k, 104 s, 19 Nov) is a stream clip: one uncut drive with the facecam small at left, carried by the in-game radio talk. 'This cutscene looked FAMILIAR' (364k, 135 s, 16 Dec) is a side-by-side with a film: needs outside footage, not for us.
+- Ours (views, age): CohhCarnage dog 927 (14 h), Emiru container crash 881 (13 h), Orca Plan 0 (15 h), Emiru 'Jason in the Car!' 691, DarkViperAU 'Couldn't Believe' 0, Emiru bombs 461, C4 139, Cartel Heist guard 731, Park Wherever 800, 'Got Your Back' 10, Sweet Anita 347, Tree plea 0. DE and VI not checked.
+- Holds (read only, nothing released): 5 lines of rights.py holds mention ending/finale/cartel (4 last run; one is only 'Ending Up in Water' in a title). Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. Newest gate skips: DarkViperAU (nightclub and save-menu scenes).
+### WHAT WORKS
+- Unchanged: streamer name + own-words line or visible mishap, 25-32 s. The xQc radio hit supports the existing in-game TV/radio bullet.
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (731), no ending post. Leaders are choice comparisons and how-tos (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- Views of the older posts have stopped moving; no new post since 30 Dec 13:24.
+### BIGGER IDEAS
+- The 'Ending Up in Water' clip looks held by a plain word match on 'Ending' (not verified in the clip); rights.py could match 'the ending' / 'ending reaction' instead. Owner decides.
+- fallback_title() in pipeline/titler.py still produces 'Couldn't Believe This' titles (repeat).
+
+## 2026-12-31 06:2x (learning loop, scheduled run: Chapter 3 / ending) - on AC, battery 100%
+### DATA
+- Competitors (7 queries incl. Pool Boy and Run Away With Me, <=180 s): Trevor radio 4.87M (32 s), vault how-to 613k (133 s), Bryce 100% Cartel Heist 292k (164 s, 22 Nov), Abyss cutscene 'Kordell confronts Raul' 278k (160 s, 22 Nov), Jay Dunna vault 233k (163 s, 27 Nov). The ending queries added nothing to the top of the list. Upload dates checked for those last three only.
+- Contact sheets: none new; earlier log notes cover these leaders.
+- Ours (views, age): CohhCarnage dog 928 (18 h), Emiru container crash 881 (17 h), Orca Plan 0 (18 h), Emiru 'Jason in the Car!' 728 (30 h), DarkViperAU 'Couldn't Believe' 0, Emiru bombs 474, C4 139, Cartel Heist guard 731, Park Wherever 800, Scooter Woman 1020, 'Got Your Back' 10, seaplane 46. DE and VI not checked.
+- Holds (read only, nothing released): 7 lines of rights.py holds mention ending/finale/cartel (word match, includes titles like 'Ending Up in Water'). Top FAIL classes: other 274, title_mismatch 184, no_payoff 163, layout 82. Gate is still skipping moments from today's Emiru stream and VOD, so live.py ran through the night.
+### WHAT WORKS
+- Unchanged: streamer name + own-words line or visible mishap, 25-32 s.
+### CHAPTER 3 / ENDING
+- Counted apart: one Cartel Heist post (731), no ending post. Leaders are vault/heist how-tos and raw cutscenes (own gameplay). No new search phrases.
+### APPLIED THIS HOUR
+- 0 of 3. LEARNED.md not touched: data matches existing bullets. output/live/post.json does not exist; not created.
+### WATCHING
+- No new post since 30 Dec 13:24; check after the 09:00 CET daily cap reset.
+### BIGGER IDEAS
+- fallback_title() in pipeline/titler.py still produces 'Couldn't Believe This' titles; those posts got 0-1 views (repeat).
