@@ -112,7 +112,8 @@ def quote_ok(title, transcript):
     -> True when there is no quote or it matches a transcript span (>= 85% word overlap, in order)."""
     import difflib
     t = re.sub(r"\s+-\s+[^-]+$", "", title or "")  # drop ' - streamer'
-    qs = re.findall(r"[\"“'‘]([^\"”’]{6,})[\"”’]", t)
+    q_rx = r'"([^"]{6,})"|“([^”]{6,})”|(?<!\w)\'((?:[^\']|(?<=\w)\'(?=\w)){6,})\'(?!\w)|(?<!\w)‘((?:[^’]|(?<=\w)’(?=\w)){6,})’(?!\w)'
+    qs = [next(g for g in m.groups() if g is not None) for m in re.finditer(q_rx, t)]
     if not qs and "..." in t:
         qs = [t.split("...")[0]]
     tr = _norm(transcript)
@@ -162,7 +163,7 @@ def main():
     f = sys.argv[1]
     base = os.path.splitext(f)[0]
     txt = open(base + ".txt", encoding="utf-8").read()
-    fields = {k: (re.search(rf"^{k}:\s*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
+    fields = {k: (re.search(rf"^{k}:[ \t]*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
     rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
     tr = " ".join(w["w"] for w in rj.get("words", []))
     new, rep = verify(fields, tr, (rj.get("meta") or {}).get("brief"))

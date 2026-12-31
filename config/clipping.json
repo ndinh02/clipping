@@ -1,10 +1,18 @@
 {
   "_doc": "Tunable without code changes. Read by pipeline/clipcfg.py (re-read when this file changes). Missing keys fall back to the defaults in clipcfg.py.",
+  "render": {
+    "_doc": "12 Dec (owner): 'letterbox' = crisp uncropped 16:9 horizontal stream raised to y=580..1188 (1080x608) with pure black bars above & below + 4px progress bar at y=1188..1192, hook text in top black bar (y~380-545), captions in bottom black bar (y=1315). Set 'stack' to restore the old 50/50 split.",
+    "layout": "letterbox"
+  },
+  "perf": {
+    "_doc": "3 Dec (Roast Room freeze until 2 Jan): keep collecting real views, but no LLM explain pass. Remove this key to restore the 12 h default.",
+    "explain_every_h": 100000
+  },
   "capture": {
-    "_doc": "Seconds of the ring buffer cut around a chat/audio spike (the spike is only an ANCHOR). The buffer keeps 240 s, so pre + post must stay below ~225.",
-    "pre": 70,
-    "post": 125,
-    "post_talk": 125
+    "_doc": "Seconds of the ring buffer cut around a chat/audio spike (the spike is only an ANCHOR). Tuned 12 Dec audit: 45s pre + 60s post = 105s raw window (plenty for 32-48s Shorts), shaving 65s off live-to-upload latency and doubling ring-buffer margin vs 240s KEEP.",
+    "pre": 45,
+    "post": 60,
+    "post_talk": 65
   },
   "boundary": {
     "_doc": "Candidate windows around the anchor; each is refined (sentence edges, reaction, payoff) and scored. pre/post are seconds before/after the ANCHOR (the chat spike).",
@@ -24,7 +32,7 @@
     },
     "_doc_feed": "30 Nov (Nov Studio: Shorts Feed winners 44.5 s long, 13.8 s AVD = 30.7% AVP, distribution stops at ~1-1.4K views): feed-first clips cut setup earlier and land 14-21 s of watch time at 65-85% AVP. Search clips keep the full payoff via formats.search_mission.boundary.",
     "min_setup": 4.0,
-    "react_pad": 1.5,
+    "react_pad": 0.5,
     "react_max_after": 45.0,
     "start_slack": 6.0,
     "late_payoff_db": 3.0,
@@ -55,16 +63,16 @@
     "feed_short": {
       "game_only": false,
       "captions": true,
-      "tease": true,
+      "tease": false,
       "banner_mode": "auto",
       "stamp": false,
       "flashes": true,
       "title_mode": "default",
       "boundary": {
-        "target_len": 24.0,
-        "final_max": 32.0,
-        "final_max_extended": 32.0,
-        "min_setup": 4.0
+        "target_len": 20.0,
+        "final_max": 25.0,
+        "final_max_extended": 26.0,
+        "min_setup": 2.5
       }
     },
     "easter_egg": {
@@ -95,6 +103,40 @@
         "final_max_extended": 22.0
       }
     },
+    "small_gameplay": {
+      "_doc": "1 Dec (owner): small-streamer lane (lanes/small-streamers). Gameplay only, never the face; the streamer is always tagged: credit_on_screen = small 'twitch.tv/<login>' corner line for the whole clip, plus the @ credit in every caption/description.",
+      "game_only": true,
+      "captions": true,
+      "tease": false,
+      "banner_mode": "auto",
+      "stamp": false,
+      "flashes": false,
+      "title_mode": "game_only",
+      "credit_on_screen": true,
+      "boundary": {
+        "target_len": 22.0,
+        "final_max": 32.0,
+        "final_max_extended": 32.0,
+        "min_setup": 4.0
+      }
+    },
+    "small_search": {
+      "_doc": "2 Dec (owner): small-streamer search clips (lanes/small-streamers/smallsearch.py). small_gameplay (game only, streamer credited on screen + in every caption) with the search_mission stamp (3 s top line naming the searched mission) and its longer boundary: search viewers want the whole payoff. Not in instagram/tiktok allowed_formats: search clips stay on YouTube, like search_mission.",
+      "game_only": true,
+      "captions": true,
+      "tease": true,
+      "banner_mode": "auto",
+      "stamp": true,
+      "flashes": false,
+      "title_mode": "game_only",
+      "credit_on_screen": true,
+      "boundary": {
+        "target_len": 36.0,
+        "final_max": 48.0,
+        "final_max_extended": 48.0,
+        "min_setup": 6.0
+      }
+    },
     "search_mission": {
       "game_only": false,
       "captions": true,
@@ -110,6 +152,11 @@
         "min_setup": 6.0
       }
     }
+  },
+  "story_focus": {
+    "_doc": "20 Dec (owner: 'people are now at chapter 3, some reached the ending, focus on that'). endings: the farm, gameplay lane and search desk cut ending / final-mission reactions; each one is a MANUAL HOLD that only `rights.py clear CLIP.mp4 --by NAME --force` releases (Rockstar's video policy names ending videos as a takedown example; 3 YouTube strikes in 90 days close the channel). Set false to block endings again. ending_boost: same scale as search_boost (10 = ranked x2). Chapter 3 missions are boosted in config/search_terms.json.",
+    "endings": true,
+    "ending_boost": 10
   },
   "cutscene_reactions": {
     "_doc": "29 Nov owner decision (research/yt-studio-2026-11-27/RISK-ENDINGS-CUTSCENES.md option 3): farm facecam reactions to MID-STORY cutscenes he recognizes from the trailers (nostalgia, the Breakfast Run kind). moment.py stops capping them, they still wait for the owner (rights.py holds / clear), and clear allows at most max_clears_per_7d. boost = ranking points a viewer-clip 'trailer/chills/nostalgia' title adds in the gameplay lane. Endings, deaths and story reveals are never rendered. Set enabled false the day a Rockstar notice arrives.",
@@ -144,8 +191,8 @@
     "max_counter_rate": 0.25
   },
   "tease": {
-    "_doc": "Cold-open hook (from Clippy, 23 Nov): the Short opens with `len` s of build-up that ends `lead` s before the impact (context-gate beat_at refined by the sharpest loudness rise), then plays from the start. Skipped for talk/story/cutscene clips, when the impact is unclear, or when the payoff is < min_payoff_s into the clip.",
-    "enabled": true,
+    "_doc": "Cold-open hook (from Clippy, 23 Nov). Disabled 12 Dec audit: real YT data showed teased clips underperforming (avg 161 vs 263) because mid-word 1.5s slices without a rewind cue read as video glitches.",
+    "enabled": false,
     "len": 1.5,
     "lead": 0.3,
     "min_len": 0.8,
@@ -161,32 +208,39 @@
     ]
   },
   "posting": {
-    "_doc": "YouTube upload timing on top of the --launch schedule (CET). window '18:00-04:00' or '' = any time. slots = time-slot TEST: each posting day (06:00-06:00) posts only inside the next slot in turn for slot_min minutes; posted.jsonl + analytics 'by_slot' compare them. jitter_min = random 0..N min wait before each upload.",
-    "window": "",
+    "_doc": "YouTube upload timing on top of the --launch schedule (CET). window '00:00-03:00,12:00-15:00' (comma-separated) or '' = any time. daily_max caps uploads per quota day (0 = use schedule cap). auto_comment = post sidecar PIN question as top-level creator comment right after public upload. slots = time-slot TEST: each posting day (06:00-06:00) posts only inside the next slot in turn for slot_min minutes; posted.jsonl + analytics 'by_slot' compare them. jitter_min = random 0..N min wait before each upload.",
+    "window": "00:00-03:00,12:00-15:00",
+    "daily_max": 3,
+    "auto_comment": true,
+    "age_penalty_per_day": 0.25,
+    "age_penalty_max": 3,
     "slots": [],
     "slot_min": 240,
     "jitter_min": 4,
     "_doc_gameplay": "28 Nov (owner): gameplay-lane clips are scored from viewer-clip views (35-65), not chat spikes, so the auto/sleep min_score (75) never let one out. gameplay_min_score = their auto floor instead (the 3-agent review gate and rights gate stay mandatory). gameplay_after_live = when the last upload was a live/overflow clip, the next slot goes to a ready gameplay clip (live, gameplay, live, ...).",
     "gameplay_min_score": 35,
     "gameplay_after_live": true,
-    "_doc_probation": "29 Nov (owner): newly added streamers (the 12 women) posted at gate 5-6 / review 4-6.7 and got 0-1 views. A probation streamer's clip auto-posts only when its 3-agent review score is at least min_review_q (manual approve still works). Remove a login once their clips earn views.",
-    "probation": {"min_review_q": 6.0, "streamers": ["tenderlybae", "lilypichu", "ironmouse", "vanillamace", "sweet_anita", "loserfruit", "cinna", "emiru", "fuslie", "valkyrae", "extraemily", "brookeab"]}
+    "_doc_probation": "14 Dec: review service is off (3 Dec freeze), so probation acts as a manual-approve-only list. Removed proven performers (emiru, lilypichu, sweet_anita) and added dead-view streamers (typicalgamer, nickmercs, angryginge13, ohnepixel) so they never auto-post.",
+    "probation": {"min_review_q": 6.0, "streamers": ["typicalgamer", "nickmercs", "angryginge13", "ohnepixel", "brookeab", "tenderlybae", "ironmouse", "vanillamace", "valkyrae", "extraemily"]}
   },
   "instagram": {
     "_doc": "publish_ig.py. story = also post every Reel as a Story (log output/instagram/stories.jsonl). 27 Nov IG audit (median 127 views, 0 shares at ~40 reposts/day): daily_max reels per rolling 24 h, gap_min minutes apart, pick 'best' = highest priority first (review quality x10, + bonus.jank for gameplay-only *_jk clips, + bonus.search for a mission/ending name); min_priority = floor, below it nothing goes out. 'newest' = old behaviour. opener (27 Nov IG research: breakouts open on the game joke, not a streamer name) = caption line 1 is a streamer-free one-liner from igline.py (cached CLIP.igline.json); the 🎥 credit line keeps the name.",
     "story": true,
+    "cover_frame": false,
     "daily_max": 6,
     "gap_min": 180,
     "pick": "best",
     "min_priority": 60,
-    "bonus": {"jank": 40, "search": 15},
+    "bonus": {"jank": 0, "search": 15},
     "opener": true,
     "_doc_formats": "30 Nov (platform split): Reels is pure feed-scroll, so only these formats go out (platformfit.py); search_mission clips stay on YouTube. A feed_short needs the context gate's legible >= min_legible. max_secs = hard length cap (publish_ig.py --max-secs default). jank / easter_egg clips that passed review are taken straight from the clip logs without waiting for YouTube.",
-    "allowed_formats": ["jank", "easter_egg", "feed_short"],
+    "allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay"],
     "max_secs": 35,
     "min_legible": 7
   },
   "tiktok": {
+    "enabled": false,
+    "_doc_enabled": "30 Dec (owner: run without me): a draft needs a manual tap on Post, so the service is off. true + ./launch.sh start tiktok brings it back.",
     "_doc": "publish_tiktok.py (launch.sh service 'tiktok'). mode 'draft' = video to the TikTok inbox + caption pushed to the phone (ntfy topic: NTFY_TOPIC env or ntfy_topic here; keep it hard to guess). mode 'direct' = posts itself; until TikTok audits the app only privacy SELF_ONLY works, then PUBLIC_TO_EVERYONE. search_tags = fallback for the 2 trend tags (`publish_tiktok.py tags` overrides for 3 days).",
     "_doc_pick": "27 Nov TikTok audit (research/tiktok-studio-2026-11-27/REPORT.md: first post 58 s, 6.6 s avg watch, lost at 0:02): daily_max sends per rolling 24 h, gap_min apart; pick 'best' = Instagram's priority (review x10 + bonus) minus length_penalty per 10 s over max_secs; min_priority = floor.",
     "daily_max": 3,
@@ -194,7 +248,7 @@
     "pick": "best",
     "min_priority": 55,
     "_doc_formats": "30 Nov (platform split, platformfit.py): only allowed_formats are sent; search_mission stays on YouTube. feed_short needs legible >= min_legible and <= max_secs; the daily ranking compilation may run up to ranking_max_secs. direct_formats that passed review are sent without waiting for YouTube to post them.",
-    "allowed_formats": ["jank", "easter_egg", "feed_short", "ranking"],
+    "allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay", "ranking"],
     "min_legible": 7,
     "ranking_max_secs": 55,
     "direct_formats": ["jank", "easter_egg"],
@@ -207,19 +261,23 @@
     "click_url": "tiktok://"
   },
   "repost": {
-    "_doc": "pipeline/repost.py: daily second chance for dead EN Shorts. hide_original = set the old video PRIVATE once its repost is live (needs: repost.py auth).",
+    "_doc": "28 Dec: OFF (repost service removed, max_per_quota_day 0 holds queued reposts): re-uploads lose Shorts reach since YouTube's 1 Oct 2026 originality update, and the 3 tried had median 9 views. pipeline/repost.py: daily second chance for dead EN Shorts. hide_original = set the old video PRIVATE once its repost is live (needs: repost.py auth). 24 Dec: per_day 3 -> 1; max_queued = no new reposts while this many wait; max_per_quota_day + last_slot_only = publish.py posts at most one repost per quota day and only as the day's last upload (the 23 Dec repost of a 0-view clip took the 12:04 slot and got 0 again).",
+    "per_day": 0,
+    "max_queued": 0,
+    "max_per_quota_day": 0,
+    "last_slot_only": true,
     "hide_original": true
   },
   "reminders": [
-    {"text": "Get a new API KEY: the 1-week key runs out soon", "due": "2026-11-25 09:00"},
-    {"text": "Renew/review config/rights.json records: all accepted_risk records expire 2026-12-31", "due": "2026-12-20 09:00"}
+    {"text": "Renew/review config/rights.json records: accepted_risk records expire 2027-01-31", "due": "2027-01-25 09:00"}
   ],
   "cleanup": {
-    "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): below-bar raw windows in */low/. Score < delete_below_score and older than delete_after_days -> deleted; the rest older than shrink_after_h -> shrunk to shrink_width px (kept for replay_eval). keep_days > 0 deletes all low/ files older than that.",
+    "_doc": "pipeline/cleanup.py (launch.sh service 'cleanup'): deletes low/ raw discards and .kit/ raw cut.mp4s older than keep_days / kit_keep_days (never touches rendered clips or JSON metadata).",
     "shrink_after_h": 24,
     "shrink_width": 640,
-    "delete_below_score": 30,
-    "delete_after_days": 3,
-    "keep_days": 0
+    "delete_below_score": 35,
+    "delete_after_days": 2,
+    "keep_days": 7,
+    "kit_keep_days": 7
   }
 }

@@ -43,6 +43,11 @@ def files():
     return sorted(glob.glob(os.path.join(ROOT, "output", "*", "**", "low", "*.mp4"), recursive=True))
 
 
+def kit_media():
+    """Giant raw cut.mp4 / cut.orig.mp4 files inside old .kit/ folders (keeps kit.json metadata)."""
+    return sorted(glob.glob(os.path.join(ROOT, "output", "*", "**", "*.kit", "*.mp4"), recursive=True))
+
+
 def plan(c=None, now=None, probe=width):
     """[(action, path, bytes, why)], oldest first. action: delete | shrink."""
     c, now = c or cfg(), now or time.time()
@@ -65,6 +70,16 @@ def plan(c=None, now=None, probe=width):
                                                   f"{age_h / 24:.1f} d old"))
         elif age_h > c.get("shrink_after_h", 24) and st.st_size > 40e6 and probe(p) > c.get("shrink_width", 640):
             out.append(("shrink", p, st.st_size, f"{age_h / 24:.1f} d old, score {score}"))
+    kit_days = float(c.get("kit_keep_days", 0) or 0)
+    if kit_days > 0:
+        for p in kit_media():
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            age_h = (now - st.st_mtime) / 3600
+            if age_h > kit_days * 24:
+                out.append(("delete", p, st.st_size, f"kit media older than {kit_days:g} d"))
     return sorted(out, key=lambda x: os.path.getmtime(x[1]))
 
 
@@ -132,6 +147,11 @@ def main():
                     print(f"{time.strftime('%H:%M')} cleanup: {len(done)} files, freed {freed / 1e9:.2f} GB", flush=True)
             except Exception as e:  # never die; try again next hour
                 print(f"{time.strftime('%H:%M')} cleanup error: {e}", flush=True)
+            try:   # 28 Dec: owner reminders used to be sent by the repost service, which is off
+                import clipcfg
+                clipcfg.notify_due()
+            except Exception as e:
+                print(f"{time.strftime('%H:%M')} reminder error: {e}", flush=True)
             time.sleep(a.every)
     c = cfg()
     acts = plan(c)

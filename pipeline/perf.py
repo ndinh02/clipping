@@ -25,7 +25,7 @@ Lessons that change behaviour map to real knobs only:
 Everything else (blocked / age-restricted videos, crowding, LLM ideas) is ADVICE: shown, never applied.
 Enabled patches live in output/perf/applied.json; clipcfg.py merges it over config/clipping.json.
 """
-import argparse, glob, hashlib, json, os, re, statistics, sys, time
+import argparse, hashlib, json, os, re, statistics, sys, time
 from datetime import datetime, timezone, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -133,6 +133,8 @@ def collect():
                 mid = r.get("media_id")
                 if r.get("event") != "done" or not mid:
                     continue
+                if (stats.get(f"ig:{mid}") or {}).get("privacy") == "gone":
+                    continue
                 ins = {}
                 for metric in ("views", "reach", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time",
                                "reels_skip_rate"):   # 27 Nov: skip rate = % who swiped away in the first 3 s
@@ -145,12 +147,25 @@ def collect():
                 try:
                     m = IG.api("GET", mid, tok, fields="like_count,comments_count,timestamp,caption,permalink")
                 except Exception as ex:
-                    log(f"instagram {mid}: {str(ex)[:120]}")
+                    msg = str(ex)
+                    if "Unsupported get request" in msg or "does not exist" in msg:
+                        if f"ig:{mid}" in stats:
+                            stats[f"ig:{mid}"]["privacy"] = "gone"
+                        else:
+                            stats[f"ig:{mid}"] = {"platform": "instagram", "acc": "ig", "id": mid, "file": f,
+                                                  "privacy": "gone", "at": now}
+                    log(f"instagram {mid}: {msg[:120]}")
                     continue
                 pub = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z").timestamp()
+                base_ig = re.sub(r"\.de$", "", os.path.splitext(f or "")[0])
+                dec_ig = jload(base_ig + ".decision.json", {})
+                rv_ig = jload(base_ig + ".review.json", {})
+                ig_secs = ((dec_ig.get("final") or {}).get("duration") if isinstance(dec_ig, dict) else None) or (
+                    rv_ig.get("dur") if isinstance(rv_ig, dict) else None)
                 rec = {"platform": "instagram", "acc": "ig", "id": mid, "file": f, "uploaded": r.get("video"),
                        "streamer": r.get("streamer"), "title": (m.get("caption") or "").split("\n")[0][:120],
-                       "url": m.get("permalink") or r.get("url"), "posted": pub, "secs": None,
+                       "url": m.get("permalink") or r.get("url"), "posted": pub,
+                       "secs": round(float(ig_secs)) if ig_secs else None,
                        "views": int(ins.get("views", 0)), "likes": int(m.get("like_count", 0)),
                        "comments": int(m.get("comments_count", 0)), "reach": ins.get("reach"),
                        "saves": ins.get("saved"), "shares": ins.get("shares"),
@@ -255,12 +270,33 @@ def features(r, clip, crowd):
     name = (r.get("streamer") or "").lower()
     h_et = datetime.fromtimestamp(r["posted"], ET).hour
     h_b = datetime.fromtimestamp(r["posted"], BERLIN).hour  # 24 Nov: the posting clock (publish.py) is in Berlin time
-    secs = r.get("secs")
-    src = ("vod-story" if "/vod/stories/" in f else "vod" if "/vod/" in f else "overflow" if "/overflow/" in f
-           else "live")
+    secs = r.get("secs") or ((dec.get("final") or {}).get("duration") if isinstance(dec, dict) else None) or (
+        rv.get("dur") if isinstance(rv, dict) else None)
+    src = ("vod-story" if "/vod/stories/" in f else "vod" if "/vod/" in f else "gameplay" if "/gameplay/" in f
+           else "repost" if "/repost/" in f else "ranking" if "/ranking/" in f else "casual" if "/casual/" in f
+           else "overflow" if "/overflow/" in f else "live")
     score = clip.get("score")
-    pol = (rv.get("policy") or {}).get("score") if isinstance(rv, dict) else None
-    kind = dec.get("kind") or (dec.get("moment") or {}).get("kind") if isinstance(dec, dict) else None
+    pol = (((dec.get("review") or {}).get("score") if isinstance(dec, dict) else None)
+           or ((rv.get("policy") or {}).get("score") if isinstance(rv, dict) else None))
+    kind = (((dec.get("gate") or {}).get("kind") if isinstance(dec, dict) else None)
+            or (dec.get("kind") or (dec.get("moment") or {}).get("kind") if isinstance(dec, dict) else None))
+    fin = (dec.get("final") or {}) if isinstance(dec, dict) else {}
+    if "tease" in fin:
+        tease_val = bool(fin.get("tease"))
+    elif isinstance(dec, dict) and ("tease" in dec or "teased" in dec):
+        tease_val = bool(dec.get("tease") or dec.get("teased"))
+    else:
+        tease_val = None
+    fmt_name = None
+    try:
+        import platformfit
+        fmt_name = platformfit.clip_format(f)
+    except Exception:
+        pass
+    fmt_val = (fmt_name if fmt_name and fmt_name not in ("default", "feed_short")
+               else "jank" if re.search(r"_jk(\.de)?$", base)
+               else "game-only" if re.search(r"_go(\.de)?$", base)
+               else "facecam")
     return {
         "streamer": name or "?",
         "source": src,
@@ -274,17 +310,20 @@ def features(r, clip, crowd):
         "post_et": ("night 0-6 ET" if h_et < 6 else "morning 6-12 ET" if h_et < 12 else "afternoon 12-18 ET"
                     if h_et < 18 else "evening 18-24 ET"),
         "post_berlin": f"{h_b // 3 * 3:02d}-{h_b // 3 * 3 + 3:02d} Berlin",
-        "format": "jank" if re.search(r"_jk(\.de)?$", base) else "game-only" if re.search(r"_go(\.de)?$", base) else "facecam",
-        "streamer_src": f"{name or '?'} / {'vod' if src.startswith('vod') else 'live'}",
+        "format": fmt_val,
+        "streamer_src": f"{name or '?'} / {'vod' if src.startswith('vod') else src if src != 'live' else 'live'}",
         "crowd_2h": "0 others" if crowd == 0 else "1 other" if crowd == 1 else "2+ others",
         "late_stream": "late" if clip.get("late") else "early/mid",
-        "tease": None if dec.get("tease") is None and dec.get("teased") is None else
-                 ("tease" if (dec.get("tease") or dec.get("teased")) else "no tease"),
+        "tease": None if tease_val is None else ("tease" if tease_val else "no tease"),
         "title_question": "question" if "?" in title else "statement",
         "title_name": "name in title" if name and (name in title.lower() or name.rstrip("_") in title.lower())
                       else "no name",
         "title_len": "short <45" if len(title) < 45 else "long 45+",
         "title_emoji": "emoji" if EMOJI.search(title) else "no emoji",
+        # 30 Nov search desk (lanes/search): the searched phrase this clip was rendered for and led with, else feed
+        "search_desk": (((dec.get("metadata") or {}).get("search_lead") or {}).get("id") or "?"
+                        if (((dec.get("metadata") or {}).get("search_lead") or {}).get("ok")) else "feed")
+                       if isinstance(dec, dict) else "feed",
     }
 
 
@@ -296,14 +335,26 @@ def rows(stats):
     by_acc = {}
     for r in stats.values():
         by_acc.setdefault(r["acc"], []).append(r["posted"])
+    aud_ret = {}
+    try:
+        aud = jload(os.path.join(os.path.dirname(STATS), "audience.json"), {})
+        for v in (aud.get("top_retention") or []):
+            vid_k = v.get("video") or v.get("id")
+            if vid_k:
+                aud_ret[vid_k] = (v.get("averageViewPercentage", v.get("avp")),
+                                  v.get("averageViewDuration", v.get("avd")))
+    except Exception:
+        pass
     for k, r in stats.items():
         if r.get("privacy") not in (None, "public"):
             continue
         clip = idx.get(r.get("file")) or idx.get(re.sub(r"\.de\.mp4$", ".mp4", r.get("file") or "")) or {}
         crowd = sum(1 for t in by_acc[r["acc"]] if 0 < r["posted"] - t <= 7200)
         age_h = (now - r["posted"]) / 3600
+        avp, avd = aud_ret.get(r.get("id"), (None, None))
         out.append({**r, "key": k, "age_h": round(age_h, 1), "settled": age_h >= c["settle_h"],
                     "hit": r["views"] >= c["hit_views"], "dead": r["views"] <= c["dead_views"],
+                    "avp": avp, "avd": avd,
                     "f": features(r, clip, crowd), "banner": sidecar(r.get("file") or "").get("BANNER", ""),
                     "hook": clip.get("hook", ""), "pipeline_score": clip.get("score")})
     return out
@@ -358,11 +409,11 @@ def propose(rs, tables, c):
                 {"boundary": {"final_max_extended": 58}},
                 [f"{r['views']} views · {r['secs']}s · {r['title'][:60]}" for r in sorted(long_, key=lambda r: -r["views"])[:4]],
                 len(long_))
-    # streamers: dead vs strong, judged against the channel itself
+    # streamers: dead vs strong, judged against the channel itself (require n >= max(min_n, 6) to avoid 4-post noise)
     rate = sum(r["hit"] for r in rs) / len(rs) if rs else 0
     adj = eff.get("perf", {}).get("streamer_adjust", {})
     for b in tables.get("streamer", []):
-        if not b["enough"]:
+        if not b["enough"] or b["n"] < max(min_n, 6):
             continue
         s = b["value"]
         if b["hits"] == 0 and b["median"] <= c["dead_views"] and adj.get(s, 0) < 20:
@@ -380,7 +431,7 @@ def propose(rs, tables, c):
     win = {"night 0-6 ET": "06:00-12:00", "morning 6-12 ET": "12:00-18:00", "afternoon 12-18 ET": "18:00-00:00",
            "evening 18-24 ET": "00:00-06:00"}
     good = [b for b in tables.get("post_et", []) if b["enough"] and b["hit_rate"] >= max(0.3, 2 * rate)]
-    if good and not eff["posting"].get("window"):
+    if good and win[good[0]["value"]] != eff["posting"].get("window"):
         b = good[0]
         add("timing", f"Post in {b['value']} (CET {win[b['value']]})",
             f"{b['n']} posts in {b['value']}: hit rate {b['hit_rate']:.0%} vs channel {rate:.0%}, avg {b['avg']} views. "
@@ -449,30 +500,47 @@ def alerts(stats):
     return out
 
 
-def explain(rs, tables):
-    """The cheap LLM reads winners vs dead posts and says WHY, plus ideas. Advice only."""
+PLAT_NAME = {"youtube_en": "YouTube Shorts", "instagram": "Instagram Reels", "tiktok": "TikTok"}
+
+
+def explain(rs, tables, p7=None, plat="youtube_en"):
+    """The cheap LLM reads winners vs dead posts and says WHY, plus ideas. Advice only. With p7 (posts_7d block) it
+    also gives one reason per best / worst video at 7 days (per_video: {post key: why}). 2 Dec: one call per
+    platform (plat), so Instagram and TikTok get their own reasons instead of borrowing YouTube's."""
     import llm
     wins = sorted([r for r in rs if r["hit"]], key=lambda r: -r["views"])[:10]
     dead = sorted([r for r in rs if r["dead"]], key=lambda r: r["posted"], reverse=True)[:14]
 
     def line(r):
         f = r["f"]
-        return (f"- {r['views']} views | {r['platform']}/{r['acc']} | {f['streamer']} | {r.get('secs') or '?'}s | "
-                f"{f['post_et']} | crowd {f['crowd_2h']} | src {f['source']} | kind {f['kind']} | score "
-                f"{r.get('pipeline_score')} | TITLE: {r['title'][:90]} | BANNER: {r['banner'][:80]}")
+        ret = f" | AVP {r['avp']:.0f}%" if r.get("avp") is not None else ""
+        return (f"- {r['views']} views{ret} | {r['platform']}/{r['acc']} | {f['streamer']} | {r.get('secs') or '?'}s | "
+                f"{f['post_et']} | prev_2h_channel_uploads {f['crowd_2h']} | src {f['source']} | kind {f['kind']} | "
+                f"tease {f['tease']} | score {r.get('pipeline_score')} | TITLE: {r['title'][:90]} | BANNER: {r['banner'][:80]}")
     strong = [f"{b['feature']}={b['value']}: n={b['n']} hit {b['hit_rate']:.0%} avg {b['avg']} (lift {b['lift']})"
               for t in tables.values() for b in t if b["enough"]]
+    seven = ""
+    if p7 and p7.get("top"):
+        def l7(p):
+            f = p["features"]
+            return (f"- KEY {p['key']} | {p['views_7d']} views at 7 d | {f['streamer']} | {p.get('secs') or '?'}s | "
+                    f"{f['post_et']} | prev_2h_channel_uploads {f['crowd_2h']} | src {f['source']} | kind {f['kind']} | "
+                    f"TITLE: {(p['title'] or '')[:90]}")
+        seven = ("\n\nBEST 8 AT 7 DAYS:\n" + "\n".join(map(l7, p7["top"][:8])) +
+                 "\n\nWORST 8 AT 7 DAYS:\n" + "\n".join(map(l7, p7["bottom"][:8])))
     prompt = (
-        "You analyse a YouTube Shorts / Instagram Reels clip channel that posts livestream moments (mostly GTA 6). "
+        f"You analyse the {PLAT_NAME.get(plat, plat)} account of a clip channel that posts livestream moments "
+        "(mostly GTA 6). Every row below is from that one platform. "
         "Views are the ground truth. Explain WHY the winners got views and the dead posts did not, using only the data "
         "below. Be concrete (hook words, length, which streamer, time, title shape), no generic advice. Separate what "
         "the data shows from guesses.\n\n"
         f"WINNERS ({len(wins)}):\n" + "\n".join(map(line, wins)) +
         f"\n\nDEAD POSTS (<= {cfg()['dead_views']} views after a day; latest {len(dead)}):\n" + "\n".join(map(line, dead)) +
-        "\n\nFEATURE BUCKETS (settled posts):\n" + "\n".join(strong[:60]) +
+        "\n\nFEATURE BUCKETS (settled posts):\n" + "\n".join(strong[:60]) + seven +
         '\n\nReply with JSON only: {"summary": "2-3 sentences", "why_winners": ["..."], "why_dead": ["..."], '
         '"ideas": [{"idea": "one concrete change to the clipping workflow", "evidence": "which rows show it", '
-        '"confidence": "high|medium|low"}]}')
+        '"confidence": "high|medium|low"}]' + (', "per_video": {"<KEY>": "one sentence: why THIS video did well '
+                                                  'or badly, from its row"}' if seven else "") + '}')
 
     def ok(out):
         try:
@@ -488,6 +556,92 @@ def explain(rs, tables):
         return None
 
 
+def _snaps_at(at_h):
+    """{post key: the last snapshot at or before age at_h} from snapshots.jsonl."""
+    snaps = {}
+    if os.path.exists(SNAPS):
+        for ln in open(SNAPS, encoding="utf-8"):
+            try:
+                d = json.loads(ln)
+            except ValueError:
+                continue
+            if d.get("age_h", 1e9) <= at_h:
+                k = d.get("k")
+                if k not in snaps or d["age_h"] >= snaps[k]["age_h"]:
+                    snaps[k] = d
+    return snaps
+
+
+def _views_at(r, snaps):
+    """(views, age_h of the snapshot used) for one row; falls back to today's views when no snapshot is that young."""
+    snap = snaps.get(r["key"]) or snaps.get(f"yt:{r.get('id')}")
+    return (snap["views"], snap["age_h"]) if snap else (r["views"], None)
+
+
+DRIVERS = ("streamer", "source", "length", "post_et", "crowd_2h", "kind", "score", "format", "title_name",
+           "search_desk", "late_stream", "tease")
+
+
+def posts_7d(rs, tables, days=7):
+    """1 Dec (panel Home): every post at least `days` old with its views at that age, a hit/mid/dead label on those
+    views, and the features whose bucket lift explains it (data, not LLM): for a strong post the features with
+    lift >= 1.3, for a weak one those with lift <= 0.6. Best first."""
+    c = cfg()
+    at_h = days * 24
+    snaps = _snaps_at(at_h)
+    lift = {(t, b["value"]): b for t, bs in tables.items() for b in bs if b.get("enough") and b.get("lift")}
+    old = [(r, *_views_at(r, snaps)) for r in rs if r["age_h"] >= at_h]
+    med = statistics.median([v for _, v, _ in old]) if old else 0
+    out = []
+    for r, v, snap_h in old:
+        label = "hit" if v >= c["hit_views"] else "dead" if v <= c["dead_views"] else "mid"
+        # which side to explain: what helped a hit, what held back a dead post; in between, the 7-day median decides
+        strong = label == "hit" or (label == "mid" and v > med)
+        f = r["f"]
+        why = []
+        for feat in DRIVERS:
+            b = lift.get((feat, f.get(feat)))
+            if not b:
+                continue
+            if (strong and b["lift"] >= 1.3) or (not strong and b["lift"] <= 0.6):
+                why.append({"feature": feat, "value": f.get(feat), "lift": b["lift"], "n": b["n"],
+                            "hit_rate": b["hit_rate"]})
+        why.sort(key=lambda w: -abs(w["lift"] - 1))
+        out.append({"key": r["key"], "id": r.get("id"), "url": r.get("url"), "title": r.get("title"),
+                    "file": r.get("file"), "streamer": f.get("streamer"), "posted": r["posted"],
+                    "secs": r.get("secs"), "views_7d": v, "snap_age_h": snap_h, "views_now": r["views"],
+                    "likes": r.get("likes"), "label": label, "why": why[:4],
+                    "features": {k: f.get(k) for k in DRIVERS}})
+    return sorted(out, key=lambda p: -p["views_7d"])
+
+
+def desk_report(rs):
+    """30 Nov: search-desk posts vs feed posts on views at judge_days (search traffic grows slowly, so the 48 h
+    'settled' numbers undersell it). Views at the age come from snapshots.jsonl (the last one at or before it)."""
+    try:
+        sys.path.insert(0, HERE)
+        import searchname
+        days = int(searchname.desk("Grand Theft Auto VI").get("judge_days") or 7)
+    except Exception:
+        days = 7
+    at_h = days * 24
+    snaps = _snaps_at(at_h)
+    groups = {}
+    for r in rs:
+        if r["age_h"] < at_h:
+            continue
+        v, _ = _views_at(r, snaps)
+        groups.setdefault(r["f"].get("search_desk") or "feed", []).append(v)
+    young = {}
+    for r in rs:
+        if r["age_h"] < at_h:
+            young.setdefault(r["f"].get("search_desk") or "feed", []).append(r["views"])
+    return {"judge_days": days,
+            "judged": {k: {"n": len(v), "median": statistics.median(v), "avg": round(statistics.mean(v)),
+                           "total": sum(v)} for k, v in groups.items()},
+            "too_young": {k: {"n": len(v), "views_now": sum(v)} for k, v in young.items()}}
+
+
 def analyze(do_explain=False):
     c = cfg()
     stats = jload(STATS, {}) or collect()
@@ -496,12 +650,16 @@ def analyze(do_explain=False):
     lessons = jload(LESSONS, {})
     fresh_ids = set()
     old = jload(REPORT, {})
-    for plat, accs in (("youtube_en", ("en",)), ("youtube_de", ("de",)), ("instagram", ("ig",))):
+    old_plats = old.get("platforms") or {}
+    for plat, accs in (("youtube_en", ("en",)), ("instagram", ("ig",)), ("tiktok", ("tt",))):
         rs = [r for r in allr if r["acc"] in accs]
+        if not rs and plat == "tiktok":
+            continue   # no TikTok numbers until the sign-in has the video.list scope
         settled = [r for r in rs if r["settled"]]
         tables = {feat: buckets(settled, feat, c["min_n"]) for feat in
                   ("streamer", "streamer_src", "format", "length", "post_et", "post_berlin", "crowd_2h", "source", "type", "trigger", "kind", "score",
-                   "review_q", "late_stream", "tease", "title_question", "title_name", "title_len", "title_emoji")}
+                   "review_q", "late_stream", "tease", "title_question", "title_name", "title_len", "title_emoji",
+                   "search_desk")}
         views = [r["views"] for r in settled]
         rep["platforms"][plat] = {
             "posts": len(rs), "settled": len(settled), "views": sum(r["views"] for r in rs),
@@ -510,7 +668,28 @@ def analyze(do_explain=False):
             "top": [{k: r.get(k) for k in ("views", "likes", "title", "url", "secs", "streamer", "avg_watch_s", "reach")}
                     | {"post_et": r["f"]["post_et"]} for r in sorted(rs, key=lambda r: -r["views"])[:8]],
             "tables": tables,
+            "search_desk": desk_report(rs),
         }
+        # 1 Dec: per-video views at 7 days (panel). 2 Dec: for every platform, each judged and explained on its own
+        p7 = posts_7d(rs, tables)
+        block = {"days": 7, "n": len(p7), "hit_views": c["hit_views"], "dead_views": c["dead_views"],
+                 "median": statistics.median([p["views_7d"] for p in p7]) if p7 else 0,
+                 # best / worst halves, at most 10 each, never the same video in both
+                 "top": p7[:min(10, (len(p7) + 1) // 2)],
+                 "bottom": p7[min(10, (len(p7) + 1) // 2):][::-1][:10], "all": p7}
+        rep["platforms"][plat]["posts_7d"] = block
+        if plat == "youtube_en":
+            rep["posts_7d"] = block   # older readers (panel before 2 Dec) look here
+        if do_explain and len(settled) >= c["min_n"]:
+            ex = explain(settled, tables, block, plat)
+            if ex:
+                rep["platforms"][plat]["explain"] = ex
+        if "explain" not in rep["platforms"][plat] and (old_plats.get(plat) or {}).get("explain"):
+            rep["platforms"][plat]["explain"] = old_plats[plat]["explain"]
+        if plat == "youtube_en" and "explain" not in rep["platforms"][plat] and old.get("explain"):
+            rep["platforms"][plat]["explain"] = old["explain"]   # reports written before 2 Dec kept it at the top
+        if plat == "youtube_en" and rep["platforms"][plat].get("explain"):
+            rep["explain"] = rep["platforms"][plat]["explain"]
         if plat != "youtube_en" or len(settled) < c["min_n"]:
             continue   # lessons come from the main channel; DE / IG are too small to tune on (yet)
         for L in propose(settled, tables, c):
@@ -522,10 +701,6 @@ def analyze(do_explain=False):
                     and L["strength"] >= c["auto_min_n"]):
                 lessons[L["id"]]["status"] = "enabled"
                 log(f"auto-enabled {L['id']}: {L['title']}")
-        if do_explain:
-            ex = explain(settled, tables)
-            if ex:
-                rep["explain"] = ex
     if "explain" not in rep and old.get("explain"):
         rep["explain"] = old["explain"]
     for k, L in lessons.items():   # proposals the data no longer supports fade out (enabled ones stay)
@@ -579,9 +754,9 @@ def set_status(lid, status):
 
 
 def winning_titles(n=6):
-    """For titler.py (perf.title_examples): this channel's best-performing YouTube titles."""
+    """For titler.py (perf.title_examples): this channel's top-performing YouTube titles (>= 500 views, not 100-view seed floor)."""
     stats = jload(STATS, {})
-    hv = cfg()["hit_views"]
+    hv = max(cfg()["hit_views"], 500)
     ws = sorted([r for r in stats.values() if r.get("platform") == "youtube" and r.get("acc") == "en"
                  and r.get("privacy") == "public" and r["views"] >= hv], key=lambda r: -r["views"])[:n]
     return [(r["views"], re.sub(r"\s*#shorts?\b", "", r["title"], flags=re.I).strip()) for r in ws]
@@ -647,6 +822,11 @@ def main():
             c = cfg()
             try:
                 collect()
+                try:
+                    import audience
+                    audience.refresh_if_stale()
+                except Exception as aex:
+                    log(f"audience refresh skipped: {str(aex)[:120]}")
                 do_ex = time.time() - last_ex > c["explain_every_h"] * 3600
                 analyze(do_ex)
                 if do_ex:

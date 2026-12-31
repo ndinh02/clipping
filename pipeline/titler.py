@@ -30,8 +30,9 @@ BIG = ("kai", "cenat", "speed", "ishowspeed", "caseoh")  # fan bases big enough 
 DISPLAY = {"kaicenat": "Kai Cenat", "ishowspeed": "IShowSpeed", "caseoh": "CaseOh", "caseoh_": "CaseOh", "xqc": "xQc",
            "ludwig": "Ludwig", "jynxzi": "Jynxzi", "zackrawrr": "Asmongold", "plaqueboymax": "PlaqueBoyMax",
            "jasontheween": "JasonTheWeen", "lacy": "Lacy", "darkviperau": "DarkViperAU", "theburntpeanut": "TheBurntPeanut",
-           "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage", "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa",
-           "cohhcarnage": "CohhCarnage", "hutchmf": "Hutch", "quin69": "Quin69",
+           "nickmercs": "NICKMERCS", "tfue": "Tfue", "ohnepixel": "ohnePixel", "cohhcarnage": "CohhCarnage",
+           "angryginge13": "AngryGinge", "agent00": "Agent 00", "zerkaa": "Zerkaa", "hutchmf": "Hutch",
+           "quin69": "Quin69", "joe_bartolozzi": "Joe Bartolozzi", "typicalgamer": "Typical Gamer",
            # 29 Nov: the women streamers (titles used the raw logins 'brookeab', 'sweet_anita')
            "tenderlybae": "TenderlyBae", "lilypichu": "LilyPichu", "ironmouse": "Ironmouse", "vanillamace": "Vanillamace",
            "sweet_anita": "Sweet Anita", "loserfruit": "Loserfruit", "cinna": "Cinna", "emiru": "Emiru", "fuslie": "Fuslie",
@@ -92,7 +93,8 @@ def _chat(chat, dur):
 def _rules():
     try:
         import render_seam
-        out = render_seam.learned()[:2200]
+        # Keep LEARNED.md bounded so POSTMORTEM.md and REJECTIONS.md are never truncated away
+        out = render_seam.learned(limit=1400)[:4500]
     except Exception:
         out = ""
     try:  # 24 Nov perf.py lesson "titles" (owner-enabled): this channel's own titles that earned real views
@@ -186,7 +188,9 @@ def build_prompt(look, tr, ch, streamer, brief, context, draft, rejected, catego
         + titlestyle.prompt_block(name, lb if gm else "", recent)
         + "If you are not sure WHAT the event is, title his reaction ('" + fallback_title(name, big, category)
         + "') - a vague true title beats a specific false one.\n"
-        "- banner: max 9 words, lowercase, curiosity about what he is trying to do, never the result, max 1 emoji at end.\n"))
+        "- banner: 3-6 words max, lowercase, pure setup/tension/curiosity about what he is trying to do — NEVER reveal "
+        "the outcome, punchline, or final verb (if the viewer reads the banner and already knows how it ends, they swipe "
+        "away; e.g. 'he really trusted that shortcut' not 'he drove into the water'), max 1 emoji at end.\n"))
         + "- pin: max 12 words, a " + titlestyle.PIN_RULE + ".\n"
         "- confidence: 0-10 how sure you are that every claim in title+banner is in the scan/story or said.\n"
         "Reply with ONLY this JSON:\n"
@@ -233,23 +237,33 @@ def scan_text(s):
             f"FACECAM (the streamer, not the game): {s.get('facecam', '')}. TIMELINE: {tl}")[:2400]
 
 
-def story_prompt(scan, tr, name, brief, context, seen="", owner="", category=""):
+def _pronoun_line(streamer):
+    try:
+        import clipcfg
+        pn = clipcfg.pronoun_note(streamer)
+        return f"PRONOUNS: {pn}\n" if pn else ""
+    except Exception:
+        return ""
+
+
+def story_prompt(scan, tr, name, brief, context, seen="", owner="", category="", streamer=""):
     b = (f"EDITOR'S NOTE (from before the cut, a hint only): {brief.get('setup', '')} {brief.get('beat', '')} "
          f"{brief.get('why', '')}\n" if brief and brief.get("why") else "")
+    pn = _pronoun_line(streamer or name)
     return (
-        f"Combine what the video SHOWS with what {name} SAYS into the story of this Short ({_topic_what(category)}).\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
+        f"Combine what the video SHOWS with what {name} SAYS into the story of this Short ({_topic_what(category)}).\n" + pn + "\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
         f"VIDEO SCAN (ground truth for everything visible; made first, from the frames):\n{scan or '(no scan)'}\n\n"
         + (f"WHAT THE REVIEWER SAW (ground truth too): {seen}\n\n" if seen else "")
-        + f"WHAT HE SAYS (transcript, same clock, rough speech-to-text):\n\"{tr or '(no speech)'}\"\n\n" + b
+        + f"WHAT {name.upper()} SAYS (transcript, same clock, rough speech-to-text):\n\"{tr or '(no speech)'}\"\n\n" + b
         + (f"EXTRA CONTEXT (hint, not proof): {context[:500]}\n" if context else "") +
-        "Rules: visible events come from the scan (he does not have to say them); his lines come from the transcript; "
+        "Rules: visible events come from the scan (the streamer does not have to say them); their lines come from the transcript; "
         "keep the scan's wording for objects and colors; never add anything that is in neither. Streamers often "
         "talk about something else while the game event happens: that is normal, tell both.\n"
         "Reply with ONLY this JSON:\n"
-        '{"story": "3-4 plain sentences, chronological: setup, what visibly happens, what he says/does about it", '
-        '"main_event": "the ONE thing a stranger remembers (a visible event or a line he says)", '
-        '"human_beat": "what HE does or says that makes it funny/relatable", '
-        '"best_line": "his single best clean line, verbatim from the transcript, or none"}')
+        '{"story": "3-4 plain sentences, chronological: setup, what visibly happens, what the streamer says/does about it", '
+        '"main_event": "the ONE thing a stranger remembers (a visible event or a line said)", '
+        '"human_beat": "what the streamer does or says that makes it funny/relatable", '
+        '"best_line": "their single best clean line, verbatim from the transcript, or none"}')
 
 
 def _voice():
@@ -260,13 +274,14 @@ def _voice():
         return ""
 
 
-def caption_prompt(story, name, owner="", category=""):
+def caption_prompt(story, name, owner="", category="", streamer=""):
+    pn = _pronoun_line(streamer or name)
     return (
-        f"Write the POST DESCRIPTION (YouTube/TikTok caption) for this Short of {name} ({_topic_what(category)}).\n\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
+        f"Write the POST DESCRIPTION (YouTube/TikTok caption) for this Short of {name} ({_topic_what(category)}).\n" + pn + "\n" + (f"OWNER'S NOTE (the channel owner watched this clip; top priority, follow it exactly, it overrides the scan and every rule below except never inventing events): {owner}\n\n" if owner else "") +
         "STORY (ground truth):\n"
-        f"{story}\n\nOne SHORT lowercase line about the main moment (max 15 words, not a retelling) + one question to "
-        "farm comments (a two-sided question: who is at fault, genius or broken), 0-1 emoji, max 160 characters in "
-        "total. " + _voice() +
+        f"{story}\n\nOne SHORT lowercase line about the main moment (max 15 words, natural viewer voice, not a retelling) + "
+        "one short, clip-specific question to invite comments (never reuse stock formulas like 'genius or broken' or 'who is at fault'), "
+        "0-1 emoji, max 160 characters in total. " + _voice() +
         "Only facts from the story, same wording for objects/colors; no 'wait for it' payoffs.\n"
         'Reply with ONLY this JSON: {"caption": "..."}')
 
@@ -339,8 +354,18 @@ def _saved_mission(cut, streamer, category):
         return {}
 
 
+def _saved_target(cut):
+    """The search-desk target a re-title (review.py / retitle.py) must keep: <clip>.decision.json trigger, {} if none."""
+    try:
+        p = os.path.abspath(cut or "")
+        base = re.sub(r"\.kit$", "", os.path.dirname(p)) if os.path.dirname(p).endswith(".kit") else os.path.splitext(p)[0]
+        return ((json.load(open(base + ".decision.json")) or {}).get("trigger") or {}).get("search_target") or {}
+    except Exception:
+        return {}
+
+
 def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, rejected="", seen="", owner="", category="",
-          trimmed_words=None, source="", mission=None, fmt=""):
+          trimmed_words=None, source="", mission=None, fmt="", search_target=None):
     """-> (fields {title, banner, caption, pin}, report). words/chat must be on the CUT's clock (remapped).
     draft: the old fields (dict), kept on failure. seen: what the visual reviewer saw (retitle). Never raises.
     trimmed_words: source-window words that are NOT in the final cut (grounding flags claims taken from them)."""
@@ -377,17 +402,17 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
         if hit.get("source") == "card":   # evidence for the claim check / grounding: the game named the mission
             rep["scan"] += (f" MISSION: the game showed the title card '{hit['term']}' when he started this mission, "
                             "before this clip; the clip is part of that mission.")
-        # 2. STORY = scan + what he says (text only, free GLM first)
+        # 2. STORY = scan + what streamer says (text only, free GLM first)
         try:
-            st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner, category), "story")
+            st, steps["story"] = _ask_json(story_prompt(rep["scan"], tr, name, brief, context, seen, owner, category, streamer=streamer), "story")
         except Exception as e:
             st, steps["story"] = {}, f"failed: {str(e)[:80]}"
-        story = str(st.get("story") or "") or rep["scan"] or (f"(no scan) he says: {tr[:600]}" if tr else "")
+        story = str(st.get("story") or "") or rep["scan"] or (f"(no scan) transcript: {tr[:600]}" if tr else "")
         rep.update(what_happens=story, main_event=st.get("main_event", scan.get("main_visual_event", "")),
                    human_beat=st.get("human_beat", ""), best_line=st.get("best_line", ""))
         # 3. POST DESCRIPTION from the story
         try:
-            cp, steps["caption"] = _ask_json(caption_prompt(story, name, owner, category), "caption")
+            cp, steps["caption"] = _ask_json(caption_prompt(story, name, owner, category, streamer=streamer), "caption")
             if str(cp.get("caption") or "").strip():
                 out["caption"] = str(cp["caption"]).strip().strip('"')
         except Exception as e:
@@ -534,6 +559,31 @@ def write(cut, words, chat, streamer, tmp, brief=None, context="", draft=None, r
                 out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
         except Exception as e:
             hit["error"] = str(e)[:120]
+    # STEP 6 (30 Nov, search desk): a clip rendered FOR a searched phrase leads its title with that exact phrase
+    # ('GTA 6 Breakfast Run Reaction: Ludwig Robs The Diner'), but only when the card / frames ground it; otherwise
+    # it stays a normal clip and publish.py does not count it as a search post.
+    if search_target is None:
+        search_target = _saved_target(cut)
+    if search_target:
+        try:
+            import searchname
+            ok, why = searchname.desk_grounded(search_target, hit, rep.get("scan", ""), rep.get("on_screen", ""))
+            sl = rep["search_lead"] = {"id": search_target.get("id"), "term": search_target.get("term"),
+                                       "lead": search_target.get("lead"), "ok": ok, "why": why}
+            if ok:
+                game = (hit or {}).get("game") or "GTA 6"
+                t2 = searchname.lead_title(out.get("title", ""), search_target.get("lead", ""), game,
+                                           search_target.get("term", ""))
+                if t2:
+                    sl["before"], out["title"] = out.get("title"), t2
+                else:
+                    sl.update(ok=False, why=why + "; lead did not fit the title")
+            if sl["ok"]:
+                tail = searchname.desk_caption(search_target, game)
+                if tail.split(" · ")[0] not in (out.get("caption") or "").lower():
+                    out["caption"] = ((out.get("caption") or "").rstrip() + " · " + tail).lstrip(" ·")
+        except Exception as e:
+            rep["search_lead"] = {"id": search_target.get("id"), "ok": False, "why": f"error {str(e)[:100]}"}
     rep["secs"] = round(time.time() - t0, 1)
     return out, rep
 
@@ -544,7 +594,7 @@ def main():
     f = sys.argv[1]
     base = os.path.splitext(f)[0]
     txt = open(base + ".txt", encoding="utf-8").read()
-    old = {k: (re.search(rf"^{k.upper()}:\s*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
+    old = {k: (re.search(rf"^{k.upper()}:[ \t]*(.+)$", txt, re.M) or [None, ""])[1].strip() for k in FIELDS}
     streamer = (re.search(r"^🎥 @(.+)$", txt, re.M) or [None, ""])[1].strip()
     rj = json.load(open(base + ".review.json")) if os.path.exists(base + ".review.json") else {}
     kit = base + ".kit"

@@ -150,10 +150,6 @@ def test_grounding():
     check("mismatch: title/caption based on footage that was trimmed out", any(f == "title" for f, _ in kinds)
           and any(c.startswith("helicopter") for _, c in kinds), str(kinds))
 
-    r = grounding.check({"title": "Kai Cenat crashes after 3 cops chase him 😭"}, CUT, "kaicenat", "Grand Theft Auto VI",
-                        SCAN, translations={"de": {"title": "Kai Cenat crasht nach 5 Polizisten 😭"}})
-    check("mismatch: translated title with different facts (numbers)", bool(violations(r, "translation_mismatch")))
-
     fb = {f: grounding.fallback(f, "kaicenat", "Grand Theft Auto VI", CUT, "best driver") for f in grounding.FIELDS}
     r = grounding.check(fb, CUT, "kaicenat", "Grand Theft Auto VI", SCAN)
     check("simple fallback text is itself grounded", r["ok"], f"{fb['title']!r} {r['violations']}")

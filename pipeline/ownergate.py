@@ -4,6 +4,9 @@
   hold     the clip waits: no platform posts it until the owner resumes it (auto/sleep mode included)
   reject   the clip never posts anywhere (reason kept for the learner); restore undoes it
   targets  per-platform switch: {"youtube": bool, "instagram": bool, "tiktok": bool}; a platform set to false skips it
+  force    30 Nov: {"tiktok": true}: the owner ticked a platform the format rule (platformfit) would skip; it then
+           goes there anyway. It skips ONLY the format / legible fit, never review, rights or the length an API takes.
+  _platforms  30 Nov: global switches {"tiktok": false} = no clip posts there until switched back on (live, no restart)
 
 These come on top of the review gate and the rights gate, never instead of them: the owner can only make a clip
 post LESS, never skip the 3 reviewers or the rights check. Stored in output/youtube/owner-gate.json
@@ -98,6 +101,45 @@ def targets(f):
     return {p: bool(t.get(p, True)) for p in PLATFORMS}
 
 
+def set_force(f, force):
+    """force: {platform: bool}; True = post there even though the format rule skips it."""
+    def fn(e):
+        cur = dict(e.get("force") or {})
+        for p, v in (force or {}).items():
+            if p in PLATFORMS:
+                cur[p] = True if v else None
+        e["force"] = {p: True for p, v in cur.items() if v} or None
+    return _edit(f, fn)
+
+
+def forced(f, platform):
+    return bool((entry(f).get("force") or {}).get(platform))
+
+
+def platforms():
+    """Global per-platform switches: {"youtube": True, "instagram": True, "tiktok": False}."""
+    g = load().get("_platforms") or {}
+    return {p: g.get(p) is not False for p in PLATFORMS}
+
+
+def set_platform(platform, on):
+    if platform not in PLATFORMS:
+        raise ValueError(f"unknown platform {platform!r}")
+    import publish as P
+    os.makedirs(STATE, exist_ok=True)
+    with P.locked(PATH):
+        d = dict(load())
+        g = {k: v for k, v in (d.get("_platforms") or {}).items() if v is False and k != platform}
+        if not on:
+            g[platform] = False
+        if g:
+            d["_platforms"] = g
+        else:
+            d.pop("_platforms", None)
+        _save(d)
+    return platforms()
+
+
 def blocked(f, platform):
     """Why the owner keeps this clip off `platform`, or None. Also matches a repost/variant by its original file."""
     e = entry(f)
@@ -111,7 +153,9 @@ def blocked(f, platform):
 
 
 def allowed(f, platform):
-    return blocked(f, platform) is None
+    """Per-clip owner gate + the global platform switch (ranking.py uses blocked(): a switched-off platform doesn't
+    take clips out of the compilation pool)."""
+    return platforms().get(platform, True) and blocked(f, platform) is None
 
 
 def main():
@@ -119,9 +163,12 @@ def main():
         print(__doc__)
         return
     d = load()
+    off = [p for p, on in platforms().items() if not on]
+    if off:
+        print("switched off for every clip:", ", ".join(off))
     if not d:
         print("no owner holds, rejections or platform switches")
-    for f, e in sorted(d.items()):
+    for f, e in sorted((k, v) for k, v in d.items() if not k.startswith("_")):
         print(os.path.relpath(f, ROOT), json.dumps(e, ensure_ascii=False))
 
 

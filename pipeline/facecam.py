@@ -10,8 +10,21 @@ CASCADE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface
 
 
 def frames(video, n=12, t0=0.0, t1=None):
-    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
-                               capture_output=True, text=True).stdout or 0)
+    dur = 0.0
+    for entry in ("format=duration", "stream=duration"):   # 1 Dec: a broken download gave 'N/A' and crashed vod.py
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", entry, "-of", "csv=p=0", video],
+                             capture_output=True, text=True).stdout
+        vals = []
+        for tok in out.replace(",", "\n").split():
+            try:
+                vals.append(float(tok))
+            except ValueError:
+                pass
+        dur = max(vals, default=0.0)
+        if dur > 0:
+            break
+    if dur <= 0:
+        return   # unreadable video: no frames, the caller falls back to no facecam
     t1 = dur if t1 is None else min(t1, dur)
     for i in range(n):
         t = t0 + (t1 - t0) * (i + 0.5) / n
@@ -369,17 +382,27 @@ def _cache():
         return {}
 
 
-def cached(streamer, max_age=6 * 3600):
+def cached(streamer, max_age=6 * 3600, size=None):
     c = _cache().get((streamer or "").lower())
-    return tuple(c["rect"]) if c and time.time() - c.get("ts", 0) < max_age and c.get("rect") else None
+    if not (c and time.time() - c.get("ts", 0) < max_age and c.get("rect")):
+        return None
+    r = tuple(int(v) for v in c["rect"][:4])
+    src_sz = c.get("size")
+    if size and src_sz and len(src_sz) == 2 and src_sz[0] > 0 and src_sz[1] > 0 and tuple(src_sz) != tuple(size):
+        sx, sy = size[0] / src_sz[0], size[1] / src_sz[1]
+        r = (int(r[0] * sx) & ~1, int(r[1] * sy) & ~1, max(2, int(r[2] * sx) & ~1), max(2, int(r[3] * sy) & ~1))
+    return r
 
 
-def remember(streamer, rect, hits):
+def remember(streamer, rect, hits, size=None):
     if not streamer:
         return
     try:
         d = _cache()
-        d[streamer.lower()] = {"rect": [int(v) for v in rect], "ts": time.time(), "hits": hits}
+        entry = {"rect": [int(v) for v in rect], "ts": time.time(), "hits": hits}
+        if size and len(size) == 2:
+            entry["size"] = [int(size[0]), int(size[1])]
+        d[streamer.lower()] = entry
         tmp = CACHE + ".tmp"
         json.dump(d, open(tmp, "w"))
         os.replace(tmp, CACHE)
@@ -408,7 +431,7 @@ def check_cam(video, t0=0.0, t1=None, cam=None, streamer="", n=8, need=4):
     # A given/cached box sitting mid-frame is double-checked against the corners: 18 Nov, a face on an in-game TV in
     # the middle of a trymacs cutscene won the vote while his real cam sat bottom-right.
     cands = []
-    for rank, how, r in ((2, "given", parse(cam)), (1, "cached", cached(streamer))):
+    for rank, how, r in ((2, "given", parse(cam)), (1, "cached", cached(streamer, size=(W, H)))):
         if r and not minimap(r, W, H) and r not in [c[2] for c in cands]:
             cands.append((face_frames(imgs, r), rank, r, how))
     top = max(cands) if cands else None
@@ -433,7 +456,7 @@ def check_cam(video, t0=0.0, t1=None, cam=None, streamer="", n=8, need=4):
                 r, h, how = r2, h2, how + " +panel"
         except Exception:
             pass
-        remember(streamer, r, f"{h}/{len(imgs)}")
+        remember(streamer, r, f"{h}/{len(imgs)}", size=(W, H))
         return {"rect": r, "hits": h, "n": len(imgs), "how": how}
     best.update(hits=h, how=f"{how}: too few faces")
     return best

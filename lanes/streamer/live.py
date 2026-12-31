@@ -319,8 +319,9 @@ def slot_picker(watch, recs, slots, every=120, group=(), group_max=0, dets=None,
                 except subprocess.TimeoutExpired:
                     st, vc, rt, title = ("is_live", "", "", "?") if recs[c].on else ("", "", "", "")  # keep a running slot on a slow check
                 if st == "is_live":
-                    live[c] = (topic.is_focus(title), title[:40])
-                    cats[name(c).lower()] = {"category": "", "title": title}
+                    on_focus = topic.is_focus(title)
+                    live[c] = (on_focus, title[:40])
+                    cats[name(c).lower()] = {"category": (topic.FOCUS if on_focus else ""), "title": title}
                     info[c] = (int(vc) if vc.isdigit() else None, float(rt) if rt.replace(".", "").isdigit() else None, title)
         for c in live:  # who is asleep / deep into a long stream?
             v, st, title = info.get(c, (None, None, ""))
@@ -451,7 +452,7 @@ class Recorder:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out])
         os.remove(lst)
         start_wall = int(os.path.basename(pick[0])[:-3])
-        return out, max(0.0, t0 - start_wall)
+        return out, max(0.0, t0 - start_wall), start_wall
 
 
 def chat_reaction(chat, t, after=15):
@@ -476,16 +477,9 @@ def main():
     ap.add_argument("--test-clip", type=float, default=0, help="force one clip on the first live channel after N s (pipeline test)")
     ap.add_argument("--min-score", type=int, default=MIN_SCORE,
                     help="moment score 0-100 (chat 60 + audio 40) needed to render; below -> raw clip in low/, no render, no Haiku")
-    ap.add_argument("--langs", default="", help="also make translated versions for the DE channel, e.g. de "
-                    "(CLIP.de.mp4 ...). Rendered by a second worker only while no English render is waiting")
-    ap.add_argument("--lang-min-score", type=int, default=70, help="only translate clips with at least this score")
-    ap.add_argument("--native", default="", help="comma list of non-English streamers (e.g. German ones for the DE "
-                    "channel): at most --native-max of them record at once, and all their clips get translated versions")
-    ap.add_argument("--native-max", type=int, default=1)
     ap.add_argument("--audio-min-score", type=int, default=40,
                     help="score needed for an AUDIO-triggered moment (streamer reaction, no chat spike); 0 = audio trigger off")
     a = ap.parse_args()
-    langs = [l for l in a.langs.split(",") if l and l != "en"]
     chans = list(dict.fromkeys(c if is_yt(c) else c.lower() for c in a.channels))
     bad = [c for c in chans if not valid_channel(c)]
     if bad:
@@ -508,14 +502,10 @@ def main():
     seq = iter(range(10 ** 9))
     logf = os.path.join(a.out, "clips.jsonl")
     log(f"watchlist {', '.join(watch)} → record the top {a.max} live" + (f" ({topic.FOCUS} first)" if topic.FOCUS else "") + f" → {a.out}")
-    native = {c if is_yt(c) else c.lower() for c in a.native.split(",") if c}
-    if native:
-        log(f"native-language group (max {a.native_max} slot): {', '.join(sorted(native))}")
-    threading.Thread(target=slot_picker, args=(watch, recs, a.max), kwargs={"group": native, "group_max": a.native_max, "dets": dets, "auds": auds},
+    threading.Thread(target=slot_picker, args=(watch, recs, a.max), kwargs={"dets": dets, "auds": auds},
                      daemon=True).start()
 
     busy = threading.Event()  # set while an English render runs
-    tjobs = queue.PriorityQueue()  # (-score, seq, ch, out, kit): translations, best clip first
 
     def worker():
         while True:
@@ -528,27 +518,6 @@ def main():
             finally:
                 busy.clear()
                 jobs.task_done()
-
-    def translator():
-        """DE versions from the kit the English render left behind. Yields to English renders (speed first)."""
-        while True:
-            _, _, ch, out, kit = tjobs.get()
-            try:
-                while busy.is_set() or jobs.qsize():
-                    time.sleep(2)
-                t0 = time.time()
-                r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), "--from-kit", kit, "--langs", ",".join(langs), "--keep-kit"],
-                                   capture_output=True, text=True)
-                made = [ln.split(": ", 1)[1].split("  banner")[0] for ln in r.stdout.splitlines() if ln.startswith("done [")]
-                for m in made:
-                    subprocess.run([PY, os.path.join(HERE, "thumbs.py"), m], capture_output=True)
-                fails = [ln for ln in (r.stdout + r.stderr).splitlines() if "skipped" in ln or "failed" in ln]
-                log(f"[{ch}] 🌍 {len(made)}/{len(langs)} translated ({time.time()-t0:.0f}s): "
-                    + (", ".join(os.path.basename(m) for m in made) or "none") + (f"  ⚠️ {fails[-1][:120]}" if fails else ""))
-            except Exception as e:
-                log(f"[{ch}] translation crashed: {e}")
-            finally:  # the kit stays: review.py deletes it once the clip's review is final (second chance)
-                tjobs.task_done()
 
     def prepare(ch, ev):
         """Runs right after the spike (own thread): cut the source from the ring buffer BEFORE it rotates out,
@@ -580,7 +549,12 @@ def main():
             if not got:
                 log(f"[{ch}] not enough buffer for this moment, skipped")
                 return
-            src, off = got
+            src, off, start_wall = got
+            # If the ring buffer is younger than `pre` (start_wall > ev["t"] - pre), align spike & chat clock to the real cut start
+            win_start = max(ev["t"] - pre, start_wall)
+            eff_pre = max(1.0, ev["t"] - win_start)
+            ev["pre"] = eff_pre
+            pre = eff_pre
             sc = moment_score(ev, src, off, pre + post_for(ev), spike=pre)
             if audio:  # the trigger measured against the stream's last 2 min; the clip window may itself be loud
                 a_pts = max(sc["audio"], round(audio_points(ev["jump_db"]), 1))
@@ -592,21 +566,25 @@ def main():
             try:  # 24 Nov perf.py lessons (owner-enabled, from real views): per-streamer bar + global score floor
                 import clipcfg
                 pc = clipcfg.get("perf")
-                need = max(need + pc["streamer_adjust"].get(ch.lower().removeprefix("yt:"), 0), pc["score_floor"])
+                adj = pc["streamer_adjust"].get(ch.lower().removeprefix("yt:"), 0)
+                floor_s = max(38, pc["score_floor"] - LATE_DROP) if late else pc["score_floor"]
+                need = max(need + adj, floor_s)
             except Exception:
                 pass
             # 18 Nov 23:35: audio clips with NO chat reaction were the weakest (Trymacs chat 0.0, all rejected).
             # Late in a stream chat is half asleep, so a small echo is enough; moment.py's frames judge the rest.
             quiet_chat = audio and sc["chat"] < (LATE_AUDIO_CHAT if late else AUDIO_MIN_CHAT)
             if not ev.get("forced") and (sc["score"] < need or quiet_chat):
-                low = os.path.join(odir, "low")
-                os.makedirs(low, exist_ok=True)
-                keep = os.path.join(low, f"{stamp}_s{sc['score']:02d}.mp4")
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{off:.2f}", "-i", src, "-t", str(pre + post_for(ev)),
-                                "-c", "copy", keep])
+                keep = ""
+                if sc["score"] >= 35:  # only keep borderline 35+ raws for backtesting; drop weak noise immediately
+                    low = os.path.join(odir, "low")
+                    os.makedirs(low, exist_ok=True)
+                    keep = os.path.join(low, f"{stamp}_s{sc['score']:02d}.mp4")
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{off:.2f}", "-i", src, "-t", str(pre + post_for(ev)),
+                                    "-c", "copy", keep])
                 os.remove(src)
                 log(f"[{ch}] ⏭  {'🌙 ' if late else ''}{'🔊 chat did not react, ' if quiet_chat else ''}score {sc['score']} < {need} {'(audio) ' if audio else ''}(chat {sc['chat']} + audio {sc['audio']}), "
-                    f"not rendered → {keep}")
+                    f"not rendered{(' → ' + keep) if keep else ''}")
                 with open(logf, "a") as f:
                     f.write(json.dumps({"channel": ch, "file": keep, "skipped": True, **sc, "z": ev["z"],
                                         "source": ev.get("source", "chat"), "late": late,
@@ -654,7 +632,6 @@ def main():
             cam = cams[ch][0]
             # no facecam: render_seam keeps every shot on the gameplay (no centre-zoom guess, 18 Nov)
             out = os.path.join(odir, f"{stamp}.mp4")
-            want_langs = bool(langs) and (ev.get("forced") or ch in native or (ev.get("score") or 0) >= a.lang_min_score)
             kit = os.path.splitext(out)[0] + ".kit"  # always kept: review.py re-renders from it for a second chance
             t0 = time.time()
             r = subprocess.run([PY, os.path.join(HERE, "render_seam.py"), src, "--cam", ",".join(map(str, cam)) if cam else "none",
@@ -690,12 +667,13 @@ def main():
                 f.write(json.dumps({"channel": ch, "file": out, "type": ev["type"], "hook": hook, "score": ev.get("score"), "late": ev.get("late", False), "z": ev["z"],
                                     "source": ev.get("source", "chat"),
                                     "ratio": ev["ratio"], "moment": ev["t"], "ready": time.time()}) + "\n")
-            if want_langs and os.path.isdir(kit):
-                tjobs.put((-(ev.get("score") or 0), next(seq), ch, out, kit))
 
     def audio_loop():
         """Second trigger, own thread so decoding never delays chat checks: loud streamer reaction, no chat needed."""
         while True:
+            if _skip_audio():
+                time.sleep(15)
+                continue
             for c in watch:
                 if not recs[c].live():
                     auds[c].hist.clear()
@@ -720,9 +698,6 @@ def main():
         threading.Thread(target=audio_loop, daemon=True).start()
         log(f"audio trigger on: streamer reactions >= +10 dB (1 s) or +7 dB (3 s), max 4/h per channel, "
             f"min score {a.audio_min_score}, chat must react (>= {AUDIO_MIN_CHAT} chat pts), only channels with a facecam")
-    if langs:
-        threading.Thread(target=translator, daemon=True).start()
-        log(f"translated versions: {', '.join(langs)} for clips scoring ≥ {a.lang_min_score} (after English renders)")
     end = time.time() + a.minutes * 60 if a.minutes else float("inf")
     last_status = 0
     t_start, forced = time.time(), False

@@ -24,7 +24,7 @@ PY = os.path.join(ROOT, ".venv", "bin", "python")
 OUT = os.path.join(ROOT, "output", "vod", "stories")
 LOG = os.path.join(ROOT, "output", "vod", "clips.jsonl")   # publish.py / review.py read this
 DONE = os.path.join(OUT, "done.jsonl")
-GERMAN = {"montanablack88", "trymacs", "zarbex"}   # DE channel group (live.py --native)
+GERMAN = {"montanablack88", "trymacs", "zarbex"}   # German-speaking streamers: their clips are written in German context
 PAD_PRE, PAD_POST, WIN_MAX, GAP = 75, 40, 420, 120
 STORY_MIN, STORY_MAX = 28.0, 58.0   # fallback only: story_range() reads config boundary (30 Nov)
 # JANK LANE (owner 25 Nov, research/GTA6-JANK-PLAN.md): the game itself is the joke (broken physics, weird NPCs,
@@ -155,8 +155,16 @@ def secs(d):  # "7h19m10s" -> seconds
 def contexts(h, v, n, max_clips=300, game_id=None):
     """Cluster the VOD's viewer clips by time; each cluster = one context worth a story."""
     clips, cur = [], None
+    ended_at = None
+    try:
+        t0 = dt.datetime.fromisoformat(v["created_at"].replace("Z", "+00:00"))
+        ended_at = (t0 + dt.timedelta(seconds=secs(v.get("duration") or "") + 48 * 3600)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        pass
     while True:
         q = dict(broadcaster_id=v["user_id"], started_at=v["created_at"], first=100)
+        if ended_at:
+            q["ended_at"] = ended_at
         if cur:
             q["after"] = cur
         r = h.get("clips", **q)
@@ -506,7 +514,21 @@ def do_context(v, g, k, a):
         if not src:
             mark(key, status="download_failed")
             return made
-        length = float(sh(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src]))
+        length = 0.0
+        for fargs in (["-show_entries", "format=duration"], ["-select_streams", "v:0", "-show_entries", "stream=duration"]):
+            for ln in sh(["ffprobe", "-v", "error", *fargs, "-of", "csv=p=0", src]).strip().splitlines():
+                try:
+                    val = float(ln.strip())
+                    if val > 0:
+                        length = val
+                        break
+                except ValueError:
+                    pass
+            if length > 0:
+                break
+        if length <= 0:
+            mark(key, status="bad_duration")
+            return made
         from render_seam import transcribe
         words = transcribe(src, 0, length, tmp)
         for c in g["clips"]:
@@ -646,14 +668,14 @@ def edit(ctx, lane, hint=None, avoid=None, why=""):
            "--len", f"{dur:.2f}", "--type", "auto", "--hint", "game", "--spike", f"{beat:.1f}", "--keep-cut",
            "--streamer", login, "--link", f"twitch.tv/{login}", "--context", cx[:900], "--out", out,
            "--kit", os.path.splitext(out)[0] + ".kit"]
-    if login in GERMAN:
-        cmd += ["--langs", "de"]
     if go:
         cmd.append("--game-only")
     if jk:
         cmd.append("--meme")
     elif searched and not go:
         cmd += ["--format", "search_mission"]  # 30 Nov: 3 s mission-name stamp for search clickers
+    if g.get("ending"):
+        cmd.append("--ending")
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         why_ = ((r.stderr or "").strip().splitlines() or ["?"])[-1]
@@ -700,6 +722,7 @@ def run_vod(h, v, a):
 # Rank every context of every GTA archive VOD of the given streamers, round-robin across streamers (publish.py
 # allows max 3 in a row from one streamer), and edit them one by one down to a viewer-clip view floor.
 # Story-ending stretches are skipped up front: review.py FAILs big story spoilers anyway (wasted download+LLM).
+import clipcfg  # noqa: E402  (story_focus: endings)
 SPOILER = re.compile(r"\bend(ing|ed)?\b|final(e| mission| boss)|credits|last mission|beat(s|ing)? (the )?(game|gta)|"
                      r"\bdies\b|\bdeath of\b|betray|plot twist|spoiler", re.I)
 
@@ -748,7 +771,7 @@ def nostalgia(g):
 FARM_CFG = os.path.join(OUT, "farm.json")  # edit live: add streamers the day after they finish the story
 FARM_DEFAULT = {"logins": ["jasontheween", "lacy", "xqc"], "min_views": 20, "floors": {"jasontheween": 10},
                 "exclude": ["kaicenat"], "buffer": 24, "hours": "00:00-24:00", "since": "2026-11-18",
-                "jank_share": 0.25, "jank_sweep": True}
+                "jank_share": 0.0, "jank_sweep": False}
 # 25 Nov: VOD is the main source now (big streamers done with live GTA 6): farm all day at nice 15, buffer 24.
 
 
@@ -774,6 +797,8 @@ def streamer_weights():
                 w[r["value"].lower()] = max(0.3, min(3.0, r["lift"]))
     except (OSError, ValueError, KeyError):
         pass
+    # owner/market overrides in farm.json "weights" first, then perf.py >= +20 saturation penalties still enforce 0.0
+    w.update({k.lower(): float(v) for k, v in (farm_cfg().get("weights") or {}).items()})
     try:
         import clipcfg
         for k, v in (clipcfg.get("perf").get("streamer_adjust") or {}).items():
@@ -781,8 +806,6 @@ def streamer_weights():
                 w[k.lower()] = 0.0
     except Exception:
         pass
-    # owner/market overrides in farm.json "weights" (24 Nov market research: research/GTA6-SHORTS-MARKET.md) win
-    w.update({k.lower(): float(v) for k, v in (farm_cfg().get("weights") or {}).items()})
     return w
 
 
@@ -857,7 +880,8 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
             for g in contexts(h, v, 9999, max_clips=2000, game_id=gid):
                 if g["top"]["view_count"] < (floors or {}).get(l, min_views):
                     continue
-                if any(SPOILER.search(c["title"]) for c in g["clips"]):
+                ending = any(clipcfg.is_ending(c["title"]) for c in g["clips"])
+                if not ending and any(SPOILER.search(c["title"]) for c in g["clips"]):
                     continue
                 if THIRST.search(g["top"]["title"]):  # body/shower stretches: the NSFW gates kill them after the download
                     continue
@@ -869,6 +893,8 @@ def farm_queue(h, logins, since, min_views, floors=None, exclude=()):
                     g["score"], g["search"] = g["score"] * (1 + pts / 10), term
                 if nostalgia(g):  # 29 Nov (owner): he recognizes a trailer scene -> x(1 + boost/10), manual hold later
                     g["score"], g["nostalgia"] = g["score"] * (1 + nostalgia_boost() / 10), True
+                if ending:  # 20 Dec (owner): players reached the ending; rendered but held for the owner
+                    g["score"], g["ending"], g["lane"] = g["score"] * (1 + clipcfg.ending_boost() / 10), True, "story"
                 gs.append(g)
         gs.sort(key=lambda g: -g["score"])
         per[l] = gs

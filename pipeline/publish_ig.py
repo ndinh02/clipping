@@ -292,10 +292,32 @@ def priority(r):
 FMT_SEEN = {}  # file -> last logged format refusal (log once, not every watch tick)
 
 
+UPLOAD_MAX_S = 43.0   # this account's resumable upload fails above ~43 s (tested 20 Nov)
+
+
+def too_long(a, f, video):
+    """Over --max-secs (config instagram.max_secs). A clip the owner forced onto Instagram in the panel may pass
+    that rule, but never the ~43 s upload limit."""
+    cap = getattr(a, "max_secs", 0)
+    if not cap:
+        return False
+    secs = video_secs(video)
+    if secs <= cap:
+        return False
+    try:
+        import ownergate
+        return not (ownergate.forced(f, "instagram") and secs <= UPLOAD_MAX_S)
+    except Exception:
+        return True
+
+
 def format_ok(r, platform="instagram"):
     """30 Nov (platform split, platformfit.py): only config <platform>.allowed_formats go out (no search_mission),
     a feed_short only with the context gate's legible >= min_legible and <= max_secs."""
     try:
+        import ownergate
+        if ownergate.forced(r["file"], platform):   # owner ticked it in the panel: their call beats the format rule
+            return True
         import platformfit
         ok, why = platformfit.fits(r["file"], platform, secs=video_secs(r.get("video") or r["file"]))
     except Exception as e:  # a broken check keeps the clip off this platform rather than posting the wrong format
@@ -326,7 +348,7 @@ def due(a):
         if not os.path.exists(video):
             continue
         # this account's resumable upload is rejected ("ProcessingFailedError") above ~43 s (tested 20 Nov): skip, don't retry forever
-        if getattr(a, "max_secs", 0) and video_secs(video) > a.max_secs:
+        if too_long(a, f, video):
             continue
         rows.append({**r, "video": video})
     rows = sorted(rows, key=lambda r: r["at"], reverse=True)
@@ -360,16 +382,23 @@ def overflow(a, done, orig):
     --overflow-age hours of being made. When YouTube posts it later, Instagram already has it and skips it."""
     yt_state = YT if a.follow == "en" else os.path.join(YT, a.follow)
     ok = _lines(os.path.join(yt_state, "approved.txt"))
-    passed, held = set(), set()
+    passed, failed = set(), set()
     for rv in read_jsonl(os.path.join(YT, "review.jsonl")):  # last verdict wins
         f = rv.get("file")
         if not f:
             continue
-        (passed.add if rv.get("passed") else passed.discard)(f)
+        if rv.get("passed"):
+            passed.add(f); failed.discard(f)
+        else:
+            passed.discard(f); failed.add(f)
     hidden = _lines(os.path.join(YT, "panel-hidden.txt"))
     yt_done = set(yt_posted(a.follow))
     now, out = time.time(), []
-    for f in ok | passed:
+    try:
+        import publish as _pub
+    except Exception:
+        _pub = None
+    for f in (ok - failed) | passed:
         if (f in done or orig.get(f) in done or f in hidden or f in yt_done or not os.path.exists(f)
                 or tiktok_only(f)):
             continue
@@ -378,7 +407,7 @@ def overflow(a, done, orig):
         at = os.path.getmtime(f)
         if a.overflow_age and now - at > a.overflow_age * 3600:
             continue
-        if getattr(a, "max_secs", 0) and video_secs(f) > a.max_secs:
+        if too_long(a, f, f):
             continue
         title = ""
         try:
@@ -386,8 +415,9 @@ def overflow(a, done, orig):
             title = m.group(1).strip() if m else ""
         except OSError:
             pass
+        who = (_pub.streamer_of({"file": f}) if _pub else "") or os.path.basename(os.path.dirname(f))
         out.append({"file": f, "video": f, "at": at, "title": title, "src": "ig-first",
-                    "streamer": os.path.basename(os.path.dirname(f))})
+                    "streamer": who})
     return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
@@ -402,16 +432,18 @@ COVERS = os.path.join(ROOT, "output", "instagram", "covered")
 
 
 def with_cover(video):
-    """Instagram takes a Reel's cover from a frame of the video (an image cover needs a public URL), so burn the
-    big-text cover CLIP.thumb.jpg (what YouTube already uses) onto the very first frame, 1/30 s, and the grid /
-    Reels tab show it. Falls back to the plain video if there is no cover or ffmpeg fails."""
+    """Instagram takes a Reel's cover from a frame of the video. When config instagram.cover_frame is false (default
+    since 12 Dec audit: 1/30s static thumbnail flash hurt 0-3s Reel retention and forced a full re-encode), keep
+    the original video untouched."""
+    if not (ig_cfg().get("cover_frame", False)):
+        return video
     import subprocess
     thumb = os.path.splitext(video)[0] + ".thumb.jpg"
     if not os.path.exists(thumb):
         return video
     os.makedirs(COVERS, exist_ok=True)
     out = os.path.join(COVERS, os.path.relpath(video, ROOT).replace(os.sep, "_"))
-    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(video):
+    if os.path.exists(out) and os.path.getmtime(out) >= max(os.path.getmtime(video), os.path.getmtime(thumb)):
         return out
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-t", "1", "-i", thumb, "-filter_complex",
            "[1:v]scale=1080:1920,format=yuv420p[c];[0:v][c]overlay=enable='lt(n,1)'[v]", "-map", "[v]", "-map", "0:a?",

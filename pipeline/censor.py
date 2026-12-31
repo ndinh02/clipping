@@ -9,8 +9,7 @@ How: NudeNet scans every frame at 10 fps (top and bottom half separately: the v7
 so body parts are big enough for the 320 px model). Every exposed breast / butt / genital box gets 30 % padding and is
 held 0.4 s before and after each hit, so nothing flickers through between samples. Solid black boxes are burned in
 with ffmpeg (audio copied). Then the detector re-scans the OUTPUT: any exposed hit left = boxes grow and it runs
-again (max 3 rounds), still dirty = FAIL (the clip stays skipped). The same boxes go on CLIP.de.mp4 (same
-picture, other captions) and the thumbnail is rebuilt from the censored video and checked too.
+again (max 3 rounds), still dirty = FAIL (the clip stays skipped). The thumbnail is rebuilt from the censored video and checked too.
 Fail-closed: no detector installed, nothing detected, or not clean after 3 rounds -> returns False, nothing changes.
 Needs: uv pip install --python .venv/bin/python onnxruntime && uv pip install --python .venv/bin/python --no-deps nudenet
 """
@@ -158,28 +157,18 @@ def censor(f, rounds=3, hits=None):
         os.remove(tmp)
         return False, f"still {len(left)} exposed detections after {rounds} rounds"
     os.replace(tmp, f)  # owner: don't keep the uncensored original
-    for lang in ("de",):  # same picture + timing, other captions
-        v = f"{base}.{lang}.mp4"
-        if os.path.exists(v):
-            vt = f"{base}.{lang}.censoring.mp4"
-            if burn(v, vt, bx):
-                os.replace(vt, v)
-            else:
-                os.remove(v)  # never leave an uncensored translation next to a censored clip
-    for th in [f"{base}.thumb.jpg", f"{base}.de.thumb.jpg"]:
-        if os.path.exists(th):
-            os.remove(th)
-    for v in [f] + [f"{base}.{l}.mp4" for l in ("de",) if os.path.exists(f"{base}.{l}.mp4")]:
-        subprocess.run([PY, os.path.join(HERE, "thumbs.py"), v], capture_output=True)
-    for th in [f"{base}.thumb.jpg", f"{base}.de.thumb.jpg"]:
-        if os.path.exists(th) and available():
-            img = cv2.imread(th)
-            d = detect_img(img, 0.25)
-            for x, y, w, h, *_ in d:
-                cv2.rectangle(img, (max(0, x - w // 3), max(0, y - h // 3)), (x + w + w // 3, y + h + h // 3), (0, 0, 0), -1)
-            if d:
-                cv2.imwrite(th, img, [cv2.IMWRITE_JPEG_QUALITY, 92])
-                log(f"thumbnail {os.path.basename(th)}: boxed {len(d)} spot(s)")
+    th = f"{base}.thumb.jpg"
+    if os.path.exists(th):
+        os.remove(th)
+    subprocess.run([PY, os.path.join(HERE, "thumbs.py"), f], capture_output=True)
+    if os.path.exists(th) and available():
+        img = cv2.imread(th)
+        d = detect_img(img, 0.25)
+        for x, y, w, h, *_ in d:
+            cv2.rectangle(img, (max(0, x - w // 3), max(0, y - h // 3)), (x + w + w // 3, y + h + h // 3), (0, 0, 0), -1)
+        if d:
+            cv2.imwrite(th, img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            log(f"thumbnail {os.path.basename(th)}: boxed {len(d)} spot(s)")
     json.dump({"boxes": bx, "hits": len(found)}, open(base + ".censor.json", "w"))
     return True, f"{len(bx)} black boxes over {len(found)} detections"
 

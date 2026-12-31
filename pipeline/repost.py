@@ -445,6 +445,10 @@ def run(dry=False):
     today = datetime.now(CET).date().isoformat()
     made_today = sum(1 for r in st.values() if r.get("day") == today)
     room = max(0, c["per_day"] - made_today)
+    waiting = sum(1 for r in st.values() if r.get("status") == "queued")
+    if waiting >= int(c.get("max_queued", 3)):  # 24 Dec: 14 were queued while publish.py posts at most 1 a day
+        log(f"{waiting} reposts already queued (repost.max_queued {c.get('max_queued', 3)}): making no new ones")
+        return []
     cands, skipped = candidates()
     log(f"{len(cands)} candidates (≤{c['max_views']} views) · skipped: " +
         ", ".join(f"{k} {v}" for k, v in sorted(skipped.items(), key=lambda kv: -kv[1])) +

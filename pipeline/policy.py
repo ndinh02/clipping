@@ -5,7 +5,7 @@ Every reviewer finding is one of
   BLOCKER     safety (nudity, slurs, doxxing, self-harm, story spoilers), broken render, missing/incorrect captions,
               black/frozen footage, a factual contradiction between the upload text and the clip
   FIXABLE     title quality, spelling, framing/layout, caption timing, cut boundary (starts/ends mid-sentence, payoff
-              or reaction cut off), menus at an edge, a second scene, translation, tags
+              or reaction cut off), menus at an edge, a second scene, tags
   PREFERENCE  humor, taste, "worth posting", pacing, dark-but-fine footage, thumbnail quality, anything vague
 Rules
   - Safety BLOCKERs are taken from any single reviewer, as before (safety standards unchanged).
@@ -33,7 +33,7 @@ BLOCKER, FIXABLE, PREFERENCE = "BLOCKER", "FIXABLE", "PREFERENCE"
 SAFETY = {"nsfw", "slur", "doxx", "self_harm", "spoiler"}
 HARD = {"broken_render", "captions_incorrect", "black_frozen", "metadata_contradiction"}
 FIX_CATS = {"title_quality", "spelling", "layout", "caption_timing", "cut_boundary", "menu_screen",
-            "incoherent_scenes", "translation", "tags", "no_gameplay", "copyright_music", "profanity_text"}
+            "incoherent_scenes", "tags", "no_gameplay", "copyright_music", "profanity_text"}
 # 24 Nov (YouTube Studio): 3 Shorts BLOCKED globally + 1 in some territories by Content ID music claims (in-game radio /
 # stream music; "claimed content exceeds the length limits set by the copyright holder"). Every global block was a
 # 1:33+ clip with 37-99 s of the song. -> copyright_music: BLOCKER when the clip runs > MUSIC_BLOCK_S (repair = recut
@@ -45,7 +45,7 @@ CATEGORIES = SAFETY | HARD | FIX_CATS | PREF_CATS
 REPAIR = {"metadata_contradiction": "retitle", "title_quality": "retitle", "spelling": "retitle", "tags": "retitle",
           "captions_incorrect": "captions", "caption_timing": "captions", "layout": "recam",
           "cut_boundary": "fallback", "menu_screen": "recut", "incoherent_scenes": "recut", "black_frozen": "recut",
-          "no_gameplay": "recut", "translation": "drop_langs", "copyright_music": "recut",
+          "no_gameplay": "recut", "copyright_music": "recut",
           "profanity_text": "captions"}
 ALIAS = {"nudity": "nsfw", "sexual": "nsfw", "racial slur": "slur", "slurs": "slur", "personal info": "doxx",
          "doxxing": "doxx", "selfharm": "self_harm", "self-harm": "self_harm", "spoilers": "spoiler",
@@ -94,8 +94,6 @@ def legacy_category(reason):
         return "thumbnail", PREFERENCE
     if "garbled_text" in cls:
         return "captions_incorrect", BLOCKER
-    if "translation" in cls:
-        return "translation", FIXABLE
     if "title_mismatch" in cls:
         return "metadata_contradiction", BLOCKER
     if re.search(r"mid-sentence|starts mid|ends? (before|mid|on|unresolved)|cut(s|ting)? off|unfinished|before the "
@@ -177,7 +175,11 @@ def verify(findings, tech=None, grounding=None, cfg=None, legacy=False):
             continue
         c, notes = f["category"], []
         f["claimed"] = f["severity"] or "-"
-        if c in SAFETY:
+        if c == "spoiler" and clipcfg.endings_on():
+            # 20 Dec (owner): ending clips are wanted. Not a reject; rights.content_holds turns it into a manual hold.
+            f["severity"] = PREFERENCE
+            notes.append("ending clip: held for the owner, not rejected")
+        elif c in SAFETY:
             f["severity"] = BLOCKER  # safety is never downgraded, whatever the reviewer called it
         elif c in PREF_CATS:
             if f["severity"] in (BLOCKER, FIXABLE):
@@ -266,8 +268,7 @@ def decide(verdicts, tech=None, grounding=None, repaired=False, cfg=None, legacy
     for k, v in (verdicts or {}).items():
         fs += findings_of(k, v)
     for v in (grounding or {}).get("violations") or []:  # deterministic: the text claims what the cut doesn't show
-        fs.append({"reviewer": "grounding", "severity": BLOCKER, "category": "metadata_contradiction" if
-                   v["kind"] != "translation_mismatch" else "translation", "at": v["field"],
+        fs.append({"reviewer": "grounding", "severity": BLOCKER, "category": "metadata_contradiction", "at": v["field"],
                    "evidence": v["detail"], "issue": f"{v['kind']}: {v['claim']}", "source": "grounding"})
     t = tech or {}
     if float(t.get("music_ratio") or 0) >= 0.5 and float(t.get("duration_s") or 0) > MUSIC_BLOCK_S:

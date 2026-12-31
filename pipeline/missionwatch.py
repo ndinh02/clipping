@@ -200,15 +200,25 @@ def _direct(url, tries=3):
 
 
 BAND = 0.16     # the bottom 16% of the frame: mission card (bottom-right) + first objective (bottom-centre)
-BAND_VF = f"crop=iw:ih*{BAND}:0:ih*{1 - BAND},scale=1920:-2"
+MID_Y, MID_H = 0.18, 0.36   # mid-upper band where MISSION PASSED / FAILED renders in GTA 6
+BAND_TOTAL = MID_H + BAND
+BAND_VF = (f"split[m][b];"
+           f"[m]crop=iw:ih*{MID_H}:0:ih*{MID_Y}[mc];"
+           f"[b]crop=iw:ih*{BAND}:0:ih*{1 - BAND}[bc];"
+           f"[mc][bc]vstack=inputs=2,scale=1920:-2")
 
 
 def _band_lines(lines):
-    """OCR boxes of a bottom-band crop -> full-frame coordinates (so card()/objective() can use one geometry)."""
+    """OCR boxes of the stacked mid+bottom crop -> full-frame coordinates (so card()/objective() use one geometry)."""
+    split_y = MID_H / BAND_TOTAL
     out = []
     for l in lines:
         x, y, w, h = l.get("box") or [0, 0, 0, 0]
-        out.append(dict(l, box=[x, 1 - BAND + y * BAND, w, h * BAND]))
+        if y < split_y:
+            fy = MID_Y + y * BAND_TOTAL
+        else:
+            fy = (1 - BAND) + (y - split_y) * BAND_TOTAL
+        out.append(dict(l, box=[x, fy, w, h * BAND_TOTAL]))
     return out
 
 
@@ -284,7 +294,7 @@ def _chunk(url, k, category, tmp):
     a0 = k * CHUNK
     out = os.path.join(tmp, f"k{k}.mp4")
     import vod
-    vod.yt_dlp(["-q", "-f", "360p30/360p/b[height<=360]/worst", "--download-sections", f"*{a0}-{a0 + CHUNK}",
+    vod.yt_dlp(["-q", "-f", "360p30/360p/b[height<=360]/worst", "--download-sections", f"*{a0}-{a0 + CHUNK}", *vod.STALL_ARGS,
                 "-o", out, "--force-overwrites"], url, timeout=600)
     if not os.path.exists(out):
         raise RuntimeError(f"could not download {url} {a0}-{a0 + CHUNK}s")

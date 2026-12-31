@@ -13,12 +13,12 @@ import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-FORMATS = ("feed_short", "search_mission", "easter_egg", "jank", "ranking")
+FORMATS = ("feed_short", "search_mission", "easter_egg", "jank", "ranking", "small_gameplay", "small_search")
 LEGACY = {"default": "feed_short", "": "feed_short", None: "feed_short"}
 JANK_RE = re.compile(r"_jk(\.[a-z]{2})?\.mp4$")
 DEFAULTS = {
-    "instagram": {"allowed_formats": ["jank", "easter_egg", "feed_short"], "max_secs": 35, "min_legible": 7},
-    "tiktok": {"allowed_formats": ["jank", "easter_egg", "feed_short", "ranking"], "max_secs": 35, "min_legible": 7,
+    "instagram": {"allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay"], "max_secs": 35, "min_legible": 7},
+    "tiktok": {"allowed_formats": ["jank", "easter_egg", "feed_short", "small_gameplay", "ranking"], "max_secs": 35, "min_legible": 7,
                "ranking_max_secs": 55, "direct_formats": ["jank", "easter_egg"]},
 }
 
@@ -98,10 +98,10 @@ def fits(f, platform, secs=None, c=None):
     cap = c.get("ranking_max_secs", c.get("max_secs")) if fmt == "ranking" else c.get("max_secs")
     if cap and secs > cap:
         return False, f"{fmt} {secs:.0f}s > {cap:g}s"
-    if fmt == "feed_short":
+    if fmt in ("feed_short", "small_gameplay"):   # 1 Dec: small-streamer gameplay clips meet the same feed bar
         lg = legible(f)
         if lg is None or lg < float(c.get("min_legible", 0)):
-            return False, f"feed_short legible {lg if lg is not None else '?'} < {c.get('min_legible')}"
+            return False, f"{fmt} legible {lg if lg is not None else '?'} < {c.get('min_legible')}"
     return True, fmt
 
 

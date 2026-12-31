@@ -6,13 +6,11 @@
 #   MAX=3 MIN_SCORE=60 ./start-live.sh      -> fewer slots / stricter gate (default 50)
 #   QUALITY=720p60,720p,best ./start-live.sh -> slow/unstable internet (half the bandwidth per stream)
 #   MAX_LAG_MIN=40 (default)        -> moments still unrendered after 40 min are dropped
-#   LANGS= ./start-live.sh                  -> no DE versions (default: de for clips scoring >= LANG_MIN, 70)
 # Stop: Ctrl-C (twice if it is between restarts).
 cd "${0:A:h}/../.."   # repo root
 # Order = priority: the list lives in lanes/streamer/lane.json (inputs.watchlist, with the why).
 CHANNELS=("$@")
 (( $#CHANNELS )) || CHANNELS=(${=$(.venv/bin/python pipeline/lanes.py get streamer inputs.watchlist)})
-NATIVE=${NATIVE-}   # German streamers: none by default (23 Nov, user removed them); set NATIVE=a,b to bring some back
 mkdir -p output/live/logs
 LOG=output/live/logs/live-$(date +%Y%m%d-%H%M).log
 
@@ -26,9 +24,7 @@ caffeinate -dimsu -w $$ &   # no sleep (display, idle, disk, system) while this 
 echo "log: $LOG"
 while true; do
   cleanup   # recorders run in their own process group, so clear leftovers from a crashed run
-  CLIP_LANE=streamer .venv/bin/python lanes/streamer/live.py $CHANNELS --max ${MAX:-4} --min-score ${MIN_SCORE:-50} \
-    --langs "${LANGS-}" --lang-min-score ${LANG_MIN:-70} \
-    --native "$NATIVE" --native-max ${NATIVE_MAX:-1} > >(tee -a "$LOG") 2>&1   # 24 Nov: wait for live.py only, not for whoever still holds the pipe
+  CLIP_LANE=streamer .venv/bin/python lanes/streamer/live.py $CHANNELS --max ${MAX:-4} --min-score ${MIN_SCORE:-50} > >(tee -a "$LOG") 2>&1   # 24 Nov: wait for live.py only, not for whoever still holds the pipe
   echo "$(date +%T) live.py exited, restarting in 10 s (Ctrl-C to stop)" | tee -a "$LOG"
   sleep 10
 done

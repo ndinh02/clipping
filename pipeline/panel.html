@@ -3,132 +3,171 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111113">
 <title>Clip Panel</title>
 <meta name="description" content="Auditor-first live stream clipping workspace for reviewing drafts, fulfilling watcher clip requests, and tracking cross-platform performance.">
 <meta property="og:title" content="Clipping — Auditor Control Panel">
 <meta property="og:description" content="Auditor-first live stream clipping workspace for reviewing drafts, fulfilling watcher clip requests, and tracking cross-platform performance.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+/* Design system: pipeline/DESIGN.md (1 Dec). Zinc neutrals, one accent (Monitor Cyan), status colours for meaning only. */
 :root{
-  --bg:#0b0e14;
-  --surface:#121722;
-  --surface-2:#181e2c;
-  --surface-3:#1f2738;
-  --line:#242c3d;
-  --line-strong:#354059;
-  --ink:#f1f5f9;
-  --muted:#94a3b8;
-  --subtle:#64748b;
-  --accent:#3b82f6;
-  --accent-hover:#2563eb;
-  --ok:#16a34a;
-  --ok-bg:rgba(22,163,74,.14);
-  --ok-ink:#4ade80;
-  --warn:#d97706;
-  --warn-bg:rgba(217,119,6,.14);
-  --warn-ink:#fbbf24;
-  --bad:#dc2626;
-  --bad-bg:rgba(220,38,38,.14);
-  --bad-ink:#f87171;
-  --font-display:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,sans-serif;
-  --font-sans:"DM Sans",-apple-system,BlinkMacSystemFont,sans-serif;
-  --font-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+  --bg:#0c0c0e;
+  --rail:#111113;
+  --surface:#151518;
+  --surface-2:#1c1c20;
+  --surface-3:#232328;
+  --line:#26262b;
+  --line-strong:#3a3a41;
+  --ink:#f2f2f3;
+  --muted:#a1a1aa;
+  --subtle:#6e6e78;
+  --letterbox:#060607;
+  --accent:#67c3d3;
+  --accent-bg:rgba(103,195,211,.13);
+  --accent-line:rgba(103,195,211,.45);
+  --ok:#5cb97e;
+  --ok-ink:#5cb97e;
+  --ok-bg:rgba(92,185,126,.13);
+  --ok-line:rgba(92,185,126,.4);
+  --warn:#d8b04c;
+  --warn-ink:#d8b04c;
+  --warn-bg:rgba(216,176,76,.13);
+  --warn-line:rgba(216,176,76,.4);
+  --bad:#e1645c;
+  --bad-ink:#e1645c;
+  --bad-bg:rgba(225,100,92,.13);
+  --bad-line:rgba(225,100,92,.42);
+  --rose:#cf83b0;
+  --font-sans:"Geist",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --font-display:var(--font-sans);
+  --font-mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+  --r-sm:6px;
+  --r:10px;
+  --rail-w:216px;
 }
 *{box-sizing:border-box}
 html,body{
   margin:0;
   background:var(--bg);
   color:var(--ink);
-  font:14px/1.5 var(--font-sans);
+  font:13.5px/1.5 var(--font-sans);
   -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
 }
-h1,h2,h3,h4{font-family:var(--font-display);margin:0;font-weight:600;letter-spacing:-0.015em}
-a{color:#60a5fa;text-decoration:none}
-a:hover{text-decoration:underline}
+h1,h2,h3,h4{font-family:var(--font-sans);margin:0;font-weight:600;letter-spacing:-0.01em}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:2px}
 button,input,select,textarea{font:inherit;color:inherit}
+svg{flex-shrink:0}
+::selection{background:var(--accent-bg)}
+
+/* ---------- Buttons ---------- */
 button{
   cursor:pointer;
   background:var(--surface-2);
   border:1px solid var(--line);
-  border-radius:7px;
-  padding:7px 14px;
+  border-radius:var(--r-sm);
+  min-height:32px;
+  padding:5px 12px;
   font-size:13px;
   font-weight:500;
-  transition:border-color .14s, background-color .14s, color .14s;
+  line-height:1.3;
+  transition:border-color .16s var(--ease),background-color .16s var(--ease),color .16s var(--ease),transform .16s var(--ease);
   white-space:nowrap;
   flex-shrink:0;
 }
 button:hover{border-color:var(--line-strong);background:var(--surface-3)}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+button:active:not(:disabled){transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{
   outline:2px solid var(--accent);
-  outline-offset:1px;
+  outline-offset:2px;
 }
-button:disabled{opacity:.45;cursor:not-allowed}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
-button.btn-approve{background:var(--ok-bg);border-color:rgba(74,222,128,.35);color:var(--ok-ink);font-weight:600}
-button.btn-approve:hover{background:rgba(22,163,74,.25);border-color:var(--ok-ink)}
-button.btn-approve.is-active{background:var(--ok);border-color:var(--ok);color:#fff}
-button.btn-hold{background:var(--warn-bg);border-color:rgba(251,191,36,.3);color:var(--warn-ink);font-weight:600}
-button.btn-hold:hover{background:rgba(217,119,6,.24);border-color:var(--warn-ink)}
-button.btn-reject{background:var(--bad-bg);border-color:rgba(248,113,113,.32);color:var(--bad-ink);font-weight:600}
-button.btn-reject:hover{background:rgba(220,38,38,.26);border-color:var(--bad-ink)}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+button.primary:hover{background:#ffffff;border-color:#ffffff}
+button.btn-approve{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok-ink);font-weight:600}
+button.btn-approve:hover{background:rgba(92,185,126,.22);border-color:var(--ok)}
+button.btn-approve.is-active{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+button.btn-hold{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink);font-weight:600}
+button.btn-hold:hover{background:rgba(216,176,76,.22);border-color:var(--warn)}
+button.btn-reject{background:var(--bad-bg);border-color:var(--bad-line);color:var(--bad-ink);font-weight:600}
+button.btn-reject:hover{background:rgba(225,100,92,.22);border-color:var(--bad)}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 button.ghost:hover{color:var(--ink);background:var(--surface-2);border-color:var(--line)}
 
+/* ---------- Inputs ---------- */
 input[type="text"],input[type="number"],select,textarea{
   background:var(--bg);
   border:1px solid var(--line);
-  border-radius:7px;
-  padding:8px 11px;
-  font-size:13.5px;
+  border-radius:var(--r-sm);
+  min-height:32px;
+  padding:6px 10px;
+  font-size:13px;
   color:var(--ink);
   width:100%;
+  transition:border-color .16s var(--ease);
 }
+input::placeholder,textarea::placeholder{color:var(--subtle)}
+input:hover,select:hover,textarea:hover{border-color:var(--line-strong)}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+input:disabled{color:var(--muted);background:var(--surface)}
+select{
+  appearance:none;-webkit-appearance:none;
+  padding-right:28px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 10px center;
+}
+textarea{resize:vertical;line-height:1.45}
+input[type="checkbox"]{accent-color:var(--accent);width:14px;height:14px;margin:0}
 
-.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
-.num{font-variant-numeric:tabular-nums}
+/* ---------- Text helpers ---------- */
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
 .subtle{color:var(--subtle)}
 .ok-txt{color:var(--ok-ink)}
 .warn-txt{color:var(--warn-ink)}
 .bad-txt{color:var(--bad-ink)}
-.acc-txt{color:#60a5fa}
+.acc-txt{color:var(--accent)}
 .hidden{display:none!important}
 
-/* Strict 1-row 3-zone header */
-header{
+/* ---------- App shell: left rail + work area ---------- */
+.app{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);min-height:100dvh}
+.rail{
   position:sticky;
   top:0;
-  z-index:25;
-  background:rgba(11,14,20,.94);
-  backdrop-filter:blur(10px);
-  border-bottom:1px solid var(--line);
-}
-.topbar{
-  max-width:1480px;
-  margin:0 auto;
-  height:56px;
-  padding:0 20px;
+  height:100dvh;
+  background:var(--rail);
+  border-right:1px solid var(--line);
   display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:24px;
+  flex-direction:column;
+  padding:18px 12px 14px;
+  gap:22px;
 }
 .brand{
   display:flex;
   align-items:center;
-  gap:9px;
-  font-family:var(--font-display);
-  font-weight:700;
-  font-size:15.5px;
+  gap:10px;
+  padding:0 8px;
+  font-weight:600;
+  font-size:14.5px;
   letter-spacing:-0.015em;
   white-space:nowrap;
-  flex-shrink:0;
 }
+.brand-mark{
+  width:26px;height:26px;border-radius:7px;
+  display:grid;place-items:center;
+  background:var(--surface-3);
+  border:1px solid var(--line-strong);
+  color:var(--ink);
+}
+.brand-mark svg{width:14px;height:14px}
 .dot{
   display:inline-block;
   width:8px;
@@ -137,43 +176,74 @@ header{
   background:var(--subtle);
   flex-shrink:0;
 }
-.dot.on{
-  background:#ef4444;
-  box-shadow:0 0 0 0 rgba(239,68,68,.55);
-  animation:pulse 1.8s infinite;
-}
-@keyframes pulse{70%{box-shadow:0 0 0 6px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
+.dot.on{background:var(--bad);animation:liveDot 1.8s var(--ease) infinite}
+@keyframes liveDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
 
-.topnav{
-  display:flex;
-  align-items:stretch;
-  gap:6px;
-  height:100%;
-  overflow-x:auto;
-  scrollbar-width:none;
-}
-.topnav::-webkit-scrollbar{display:none}
+.topnav{display:flex;flex-direction:column;gap:2px}
 .topnav button{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  width:100%;
+  min-height:36px;
   background:transparent;
   border:0;
-  border-bottom:2px solid transparent;
-  border-radius:0;
-  padding:0 14px;
-  height:100%;
+  border-radius:var(--r-sm);
+  padding:0 10px;
   color:var(--muted);
   font-size:13.5px;
   font-weight:500;
+  text-align:left;
+  position:relative;
 }
-.topnav button:hover{color:var(--ink);background:transparent}
-.topnav button.active{
-  color:var(--ink);
-  font-weight:600;
-  border-bottom-color:var(--accent);
+.topnav button svg{width:16px;height:16px;opacity:.8}
+.topnav button:hover{color:var(--ink);background:var(--surface-2)}
+.topnav button.active{color:var(--ink);background:var(--surface-3)}
+.topnav button.active::before{
+  content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:var(--accent);
 }
-.top-cta{flex-shrink:0}
+.topnav button.active svg{opacity:1;color:var(--accent)}
+.topnav .nl{flex:1}
+.topnav .nc{
+  font-family:var(--font-mono);font-size:11px;font-variant-numeric:tabular-nums;
+  color:var(--muted);background:var(--surface);border:1px solid var(--line);
+  border-radius:99px;padding:0 7px;line-height:18px;min-width:22px;text-align:center;
+}
+.topnav .nc:empty{display:none}
+.topnav button.active .nc{color:var(--ink);border-color:var(--line-strong)}
+.topnav .nc.bad,.topnav button.active .nc.bad{color:var(--bad-ink);border-color:var(--bad-line);background:var(--bad-bg)}
 
-/* Main workspace */
-.wrap{max-width:1480px;margin:0 auto;padding:18px 20px 64px;overflow-x:clip}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:0 8px}
+.rail-live{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.rail-live .rl-row{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.rail-live .rl-sub{font-size:11.5px;color:var(--subtle);font-family:var(--font-mono)}
+
+.wrap{width:100%;max-width:1440px;margin:0 auto;padding:26px 32px 72px;min-width:0;overflow-x:clip}
+
+/* Page head: title + meta on the left, this view's actions on the right */
+.page-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px 24px;
+  flex-wrap:wrap;
+  margin-bottom:18px;
+}
+.page-head h1{font-size:22px;letter-spacing:-0.02em;line-height:1.2}
+.ph-title{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ph-meta{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);min-width:0}
+.ph-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+.st{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.st b{font-family:var(--font-mono);font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.st.ok b{color:var(--ok-ink)} .st.warn b{color:var(--warn-ink)} .st.bad b{color:var(--bad-ink)}
+
+.control-strip{
+  display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;
+  padding:10px 14px;margin-bottom:16px;
+  border:1px solid var(--line);border-radius:var(--r);background:var(--surface);
+}
+.cs-label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--subtle);font-weight:500}
+.cs-hint{font-size:12px;color:var(--subtle);margin-left:auto}
 
 .toolbar-bar{
   display:flex;
@@ -181,15 +251,11 @@ header{
   justify-content:space-between;
   gap:12px;
   flex-wrap:wrap;
-  padding:11px 16px;
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  margin-bottom:14px;
+  margin-bottom:16px;
   max-width:100%;
 }
 .toolbar-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);min-width:0;max-width:100%}
-.toolbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%}
+.toolbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
 
 .demand-banner{
   display:flex;
@@ -197,11 +263,11 @@ header{
   justify-content:space-between;
   gap:12px;
   flex-wrap:wrap;
-  padding:10px 16px;
-  background:var(--surface);
-  border:1px solid rgba(96,165,250,.35);
-  border-radius:8px;
-  margin-bottom:14px;
+  padding:10px 14px;
+  background:var(--accent-bg);
+  border:1px solid var(--accent-line);
+  border-radius:var(--r);
+  margin-bottom:16px;
   font-size:13px;
   max-width:100%;
 }
@@ -210,7 +276,7 @@ header{
   display:inline-flex;
   background:var(--bg);
   border:1px solid var(--line);
-  border-radius:7px;
+  border-radius:8px;
   padding:2px;
   gap:2px;
   max-width:100%;
@@ -222,22 +288,21 @@ header{
   border:0;
   background:transparent;
   color:var(--muted);
-  padding:5px 11px;
+  min-height:26px;
+  padding:3px 10px;
   font-size:12.5px;
   border-radius:5px;
 }
 .seg button:hover{color:var(--ink);background:transparent}
-.seg button.active{
-  background:var(--surface-3);
-  color:var(--ink);
-  font-weight:600;
-}
+.seg button.active{background:var(--surface-3);color:var(--ink);font-weight:500;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.seg button .mono{color:var(--subtle);margin-left:3px;font-size:11.5px}
+.seg button.active .mono{color:var(--accent)}
 
 .panel{
   background:var(--surface);
   border:1px solid var(--line);
-  border-radius:8px;
-  padding:16px;
+  border-radius:var(--r);
+  padding:18px;
 }
 .sec-head{
   display:flex;
@@ -245,576 +310,797 @@ header{
   justify-content:space-between;
   gap:12px;
   flex-wrap:wrap;
-  margin:20px 0 10px;
+  margin:22px 0 12px;
 }
-.sec-head h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.sub-title{font-size:15px;font-weight:600;color:var(--ink);font-family:var(--font-display)}
+.sec-head h2{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--subtle)}
+.sub-title{font-size:14.5px;font-weight:600;color:var(--ink);letter-spacing:-0.01em}
 
-/* Live cameras drawer */
-.live-drawer{margin-bottom:16px}
-.live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:10px}
-.cam{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  overflow:hidden;
-}
-.cam img,.cam video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
-.cam .lbl{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  padding:8px 11px;
-  font-size:12.5px;
-  border-top:1px solid var(--line);
-}
-.cam .lbl button{padding:4px 9px;font-size:11.5px}
+/* ---------- Live cameras drawer ---------- */
+.live-drawer{margin-bottom:18px}
+.live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
+.cam{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.cam img,.cam video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--letterbox)}
+.cam .lbl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;font-size:12.5px;border-top:1px solid var(--line)}
+.cam .lbl span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--bad);margin-right:7px;vertical-align:1px}
+.cam .lbl button{min-height:26px;padding:2px 9px;font-size:11.5px}
 
-/* Review Master-Detail Layout */
-.queue-bar{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  flex-wrap:wrap;
-  margin-bottom:14px;
-  max-width:100%;
-}
+/* ---------- Review: master-detail ---------- */
+.queue-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;max-width:100%}
 .queue-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%}
-input.queue-search{width:240px;max-width:100%}
+.queue-filters select{width:auto;min-width:150px}
+input.queue-search{width:250px;max-width:100%;padding-left:30px;
+  background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%236e6e78' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5L13 13'/%3E%3C/svg%3E") no-repeat 10px center}
 
-.review-split{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) 440px;
-  gap:16px;
-  align-items:start;
-}
+.review-split{display:grid;grid-template-columns:minmax(0,1fr) 432px;gap:18px;align-items:start}
 .review-split > *{min-width:0;max-width:100%}
-.clip-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(248px,1fr));
-  gap:14px;
-}
+.clip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
 .clip-card{
   background:var(--surface);
   border:1px solid var(--line);
-  border-radius:8px;
+  border-radius:var(--r);
   overflow:hidden;
   display:flex;
   flex-direction:column;
   cursor:pointer;
-  transition:border-color .14s;
+  transition:border-color .16s var(--ease),box-shadow .16s var(--ease);
 }
 .clip-card:hover{border-color:var(--line-strong)}
-.clip-card.sel{border-color:var(--accent);box-shadow:0 0 0 1px rgba(59,130,246,.35)}
-.clip-frame{
-  position:relative;
-  aspect-ratio:9/14;
-  max-height:290px;
-  background:#000;
-  overflow:hidden;
-}
-.clip-frame img,.clip-frame video{
+.clip-card.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.clip-frame{position:relative;aspect-ratio:9/14;max-height:280px;background:var(--letterbox);overflow:hidden}
+.clip-frame img,.clip-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--letterbox)}
+/* banner fallback under the cover: shows only if the cover image fails to load */
+.clip-frame .ph,.insp-video .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:14px;
+  background:linear-gradient(170deg,var(--surface-3),var(--letterbox) 75%);
+  color:var(--warn-ink);font-weight:600;font-size:13.5px;line-height:1.35;letter-spacing:-0.01em}
+.insp-video img{position:absolute;inset:0}
+.insp-head > span{white-space:nowrap;font-family:var(--font-mono);font-size:11px!important;font-weight:500!important;
+  letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.play-btn svg{width:18px;height:18px;margin-left:2px}
+.clip-frame .play-btn,.insp-video .play-btn{
   position:absolute;
   inset:0;
-  width:100%;
-  height:100%;
-  object-fit:contain;
-  background:#000;
-}
-.clip-frame .play-btn{
-  position:absolute;
-  inset:0;
-  background:rgba(0,0,0,.22);
+  width:100%;height:100%;
+  background:transparent;
   border:0;
   border-radius:0;
   display:grid;
   place-items:center;
-  font-size:30px;
-  color:rgba(255,255,255,.92);
+  color:var(--ink);
 }
-.clip-frame .play-btn:hover{background:rgba(0,0,0,.35);color:#fff}
-.clip-body{padding:12px 13px;display:flex;flex-direction:column;gap:5px;flex:1}
-.clip-kicker{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:8px;
-  font-size:12px;
-  color:var(--muted);
+.clip-frame .play-btn::before,.insp-video .play-btn::before{
+  content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  background:rgba(12,12,14,.72);border:1px solid rgba(242,242,243,.18);
+  transition:transform .2s var(--ease),background-color .2s var(--ease);
 }
+.clip-frame .play-btn svg,.insp-video .play-btn svg{position:relative}
+.clip-frame .play-btn:hover,.insp-video .play-btn:hover{background:rgba(6,6,7,.18)}
+.clip-frame .play-btn:hover::before,.insp-video .play-btn:hover::before{transform:scale(1.08);background:rgba(12,12,14,.88)}
+.clip-body{padding:11px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.clip-kicker{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+.clip-kicker .mono{color:var(--subtle)}
 .clip-title{
-  font-family:var(--font-display);
   font-weight:600;
-  font-size:14px;
+  font-size:13.5px;
   line-height:1.35;
+  letter-spacing:-0.005em;
   color:var(--ink);
   display:-webkit-box;
   -webkit-line-clamp:2;
   -webkit-box-orient:vertical;
   overflow:hidden;
 }
-.clip-sub{font-size:12.5px;color:var(--muted);line-height:1.35}
-.clip-acts{
-  display:flex;
-  gap:6px;
-  padding:10px 12px 12px;
-  border-top:1px solid var(--line);
-}
-.clip-acts button{flex:1;padding:6px 8px;font-size:12.5px}
+.clip-sub{font-size:12px;color:var(--muted);line-height:1.4}
+.clip-acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:0 12px 12px}
+.clip-acts a{display:block}
+.clip-acts button{width:100%;min-height:30px;padding:4px 6px;font-size:12px}
 
-/* Sticky Auditor Inspector */
+/* Sticky inspector */
 .inspector{
   position:sticky;
-  top:72px;
+  top:18px;
+  max-height:calc(100dvh - 36px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line-strong) transparent;
   background:var(--surface);
   border:1px solid var(--line);
-  border-radius:8px;
-  overflow:hidden;
+  border-radius:var(--r);
 }
-.insp-head{
-  padding:14px 16px;
-  border-bottom:1px solid var(--line);
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:10px;
-}
-.insp-video{
-  position:relative;
-  background:#000;
-  aspect-ratio:16/10;
-  max-height:260px;
-  width:100%;
-}
-.insp-video img,.insp-video video{
-  width:100%;
-  height:100%;
-  object-fit:contain;
-  display:block;
-  background:#000;
-}
-.insp-video .play-btn{
-  position:absolute;
-  inset:0;
-  border:0;
-  border-radius:0;
-  background:rgba(0,0,0,.22);
-  color:#fff;
-  font-size:32px;
-  display:grid;
-  place-items:center;
-}
-.insp-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.verdict-bar{
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:8px;
-}
-.verdict-bar button{padding:8px 10px;font-size:13px}
-.reject-row{
-  display:flex;
-  gap:8px;
-  align-items:center;
-}
+.inspector > *{animation:inspIn .24s var(--ease)}
+@keyframes inspIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.insp-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.insp-head .muted{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:4px}
+.insp-video{position:relative;background:var(--letterbox);aspect-ratio:16/10;max-height:280px;width:100%}
+.insp-video img,.insp-video video{width:100%;height:100%;object-fit:contain;display:block;background:var(--letterbox)}
+.insp-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.verdict-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.verdict-bar button{min-height:38px;font-size:13px}
+.reject-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .platform-preview-box{
   background:var(--bg);
   border:1px solid var(--line);
-  border-radius:7px;
+  border-radius:8px;
   padding:10px 12px;
   font-size:12.5px;
   display:flex;
   flex-direction:column;
   gap:4px;
 }
+.platform-preview-box.skip{border-color:var(--bad-line);background:var(--bad-bg)}
+
+/* Format router + per-platform fit */
+.fmt-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:500;line-height:18px;
+  padding:0 8px;border-radius:99px;
+  border:1px solid var(--line-strong);color:var(--muted);white-space:nowrap;background:var(--bg);
+}
+.fmt-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.fmt-chip.f-feed_short{color:var(--muted)}
+.fmt-chip.f-jank{color:var(--rose);border-color:rgba(207,131,176,.4)}
+.fmt-chip.f-easter_egg{color:var(--warn-ink);border-color:var(--warn-line)}
+.fmt-chip.f-search_mission{color:var(--accent);border-color:var(--accent-line)}
+.fmt-chip.f-ranking{color:var(--ok-ink);border-color:var(--ok-line)}
+.fmt-strip{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;font-size:12.5px}
+.fmt-strip .fmt-top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.fmt-strip .fmt-top > span:first-child{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fit-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.fit{border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 8px;font-size:11.5px;line-height:1.35;min-width:0;background:var(--bg)}
+.fit b{display:block;font-size:12px;font-weight:600}
+.fit.ok{border-color:var(--ok-line)} .fit.ok b{color:var(--ok-ink)}
+.fit.no{border-color:var(--bad-line);background:var(--bad-bg)} .fit.no b{color:var(--bad-ink)}
+.fit.forced{border-color:var(--warn-line);background:var(--warn-bg)} .fit.forced b{color:var(--warn-ink)}
+.fit span{color:var(--muted);overflow-wrap:anywhere}
+.check-row label.off{opacity:.5}
+.check-row label.forced{color:var(--warn-ink)}
+.plat-switch{display:inline-flex;gap:6px;flex-wrap:wrap}
+.plat-switch button{display:inline-flex;align-items:center;gap:7px;min-height:28px;padding:3px 11px;font-size:12.5px;border-radius:99px}
+.plat-switch button .dot{width:6px;height:6px;border-radius:50%;background:var(--bad)}
+.plat-switch button.on .dot{background:var(--ok)}
+.plat-switch button:not(.on){color:var(--bad-ink);border-color:var(--bad-line);background:var(--bad-bg)}
+@media (max-width:520px){.fit-row{grid-template-columns:1fr}}
 .insp-form{display:flex;flex-direction:column;gap:10px}
-.insp-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.insp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.check-row{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
-.check-row label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.insp-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.insp-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.check-row{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.check-row label{display:inline-flex;align-items:center;gap:7px;cursor:pointer;min-height:28px}
 .check-row input{width:auto}
 .trim-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.trim-row button{padding:5px 9px;font-size:12px}
-details.audit-details{
-  border-top:1px solid var(--line);
-  padding-top:10px;
-  font-size:12px;
-}
-details.audit-details summary{cursor:pointer;color:var(--muted);font-weight:500}
-.gate-list{
-  margin-top:8px;
-  display:flex;
-  flex-direction:column;
-  gap:4px;
-}
-.gate-item{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.trim-row button{padding:4px 9px;font-size:12px}
+#insp-note-presets button{min-height:26px;border-radius:99px;color:var(--muted)}
+#insp-note-presets button:hover{color:var(--ink)}
+details.audit-details{border-top:1px solid var(--line);padding-top:12px;font-size:12px}
+details.audit-details summary{cursor:pointer;color:var(--muted);font-weight:500;list-style:none;display:flex;align-items:center;gap:6px}
+details.audit-details summary::-webkit-details-marker{display:none}
+details.audit-details summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s var(--ease)}
+details.audit-details[open] summary::before{transform:rotate(45deg)}
+.gate-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.gate-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:baseline}
+.gate-item > span:first-child{font-family:var(--font-mono);font-size:11.5px;white-space:nowrap}
 
-/* Requests & Search Producer */
-.agent-flow-panel{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:16px;
-  margin-bottom:16px;
-  display:flex;
-  flex-direction:column;
-  gap:12px;
-}
-.agent-stage-grid{
-  display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
-  gap:10px;
-}
-.agent-stage-card{
-  background:var(--bg);
-  border:1px solid var(--line);
-  border-radius:7px;
-  padding:10px 12px;
-  display:flex;
-  flex-direction:column;
-  gap:4px;
-  min-width:0;
-}
-.agent-stage-head{
-  display:flex;
-  justify-content:space-between;
-  align-items:baseline;
-  gap:6px;
-  font-size:12px;
-}
-.trace-grid{
-  margin-top:10px;
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
-  gap:8px;
-}
-.trace-item{
-  background:var(--bg);
-  border:1px solid var(--line);
-  border-radius:6px;
-  padding:8px 10px;
-  font-size:12px;
-}
-.search-studio{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:16px;
-  margin-bottom:16px;
-  display:flex;
-  flex-direction:column;
-  gap:12px;
-}
-.search-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.search-row input[type="text"]{flex:1;min-width:220px}
-.search-opts-row{
-  display:flex;
-  gap:10px;
-  flex-wrap:wrap;
-  align-items:center;
-}
-.search-opts-row select{width:auto;min-width:150px}
-.custom-override-row{
-  display:grid;
-  grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
-  gap:10px;
-}
-.moment-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
-  gap:12px;
-}
-.moment-card{
-  background:var(--bg);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:13px 14px;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  gap:10px;
-}
-.demand-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(340px,1fr));
-  gap:12px;
-  margin-bottom:18px;
-}
-.demand-card{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:14px 16px;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  gap:10px;
-}
+/* ---------- Produce ---------- */
+.moment-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.demand-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;margin-bottom:18px}
 
-/* Omni Comments */
-.cmt-list{display:flex;flex-direction:column;gap:10px}
-.cmt-card{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:14px 16px;
-  display:flex;
-  flex-direction:column;
-  gap:8px;
-}
-.cmt-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
-.cmt-text{font-size:14px;color:var(--ink)}
-.cmt-reply-box{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
-
-/* KPIs & Insights */
-.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.kpi{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:14px 16px;
-}
-.kpi .l{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.kpi .v{font-family:var(--font-display);font-size:24px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
-.kpi .s{font-size:12.5px;color:var(--muted);margin-top:3px}
+/* ---------- KPIs & Insights ---------- */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.kpi{padding:16px 18px;border-left:1px solid var(--line);min-width:0}
+.kpi:first-child{border-left:0}
+.kpi .l{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.08em;color:var(--subtle)}
+.kpi .v{font-family:var(--font-mono);font-size:26px;font-weight:500;letter-spacing:-0.03em;margin-top:8px;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.4}
 
 .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.two-col > *,.three-col > *,.d3-demo-split > *{min-width:0;max-width:100%}
+.three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.two-col > *,.three-col > *{min-width:0;max-width:100%}
 
-.bar-row{display:flex;flex-direction:column;gap:4px;padding:7px 0;border-top:1px solid var(--line)}
+.bar-row{display:flex;flex-direction:column;gap:5px;padding:7px 0;border-top:1px solid var(--line)}
 .bar-row:first-child{border-top:0;padding-top:0}
 .bar-top{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}
-.bar-track{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
-.bar-fill{height:100%;background:var(--accent);border-radius:3px}
+.bar-top .mono{font-size:11.5px}
+.bar-track{height:4px;background:var(--surface-3);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;background:var(--accent);border-radius:2px;transform-origin:left;animation:hmGrowX .7s var(--ease) both}
 
 /* Tables */
-.tbl-wrap{overflow-x:auto}
-table.t{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.tbl-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
 table.t th{
-  color:var(--muted);
-  font-weight:600;
+  color:var(--subtle);
+  font-size:11px;
+  font-weight:500;
+  text-transform:uppercase;
+  letter-spacing:.06em;
   text-align:left;
-  padding:9px 10px;
-  border-bottom:1px solid var(--line);
+  padding:8px 10px;
+  border-bottom:1px solid var(--line-strong);
   cursor:pointer;
   white-space:nowrap;
   user-select:none;
 }
+table.t th:hover{color:var(--ink)}
 table.t th.n,table.t td.n{text-align:right}
+table.t td.n{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:12.5px}
 table.t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tbody tr:last-child td{border-bottom:0}
 table.t tbody tr:hover td{background:var(--surface-2)}
+table.t input[type="number"]{min-height:28px;padding:3px 8px;text-align:right;font-family:var(--font-mono)}
 
-/* Channels & Guardrails */
+/* ---------- Channels ---------- */
 .acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.acc-card{
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  padding:16px;
-  display:flex;
-  flex-direction:column;
-  gap:12px;
-}
-.acc-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.acc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.acc-fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.acc-checks{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
-.acc-checks label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.acc-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.acc-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.acc-head > span{font-family:var(--font-mono);font-size:11px!important;letter-spacing:.04em;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.acc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.acc-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.acc-fields input{font-family:var(--font-mono)}
+.acc-checks{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.acc-checks label{display:inline-flex;align-items:center;gap:7px;cursor:pointer;min-height:28px}
 .acc-checks input{width:auto}
-
-.rule-row{
-  display:flex;
-  justify-content:space-between;
-  gap:12px;
-  flex-wrap:wrap;
-  padding:10px 0;
-  border-top:1px solid var(--line);
-}
+.rule-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
 .rule-row:first-child{border-top:0;padding-top:0}
 
+/* ---------- Feedback ---------- */
 .empty{
-  padding:32px;
+  padding:28px 24px;
   text-align:center;
   color:var(--muted);
-  border:1px dashed var(--line);
-  border-radius:8px;
+  font-size:13px;
+  border:1px dashed var(--line-strong);
+  border-radius:var(--r);
+  background:repeating-linear-gradient(-45deg,transparent 0 10px,rgba(255,255,255,.012) 10px 20px);
 }
 .toast{
   position:fixed;
-  bottom:18px;
-  right:18px;
-  left:auto;
-  max-width:min(420px,calc(100vw - 36px));
+  bottom:20px;
+  right:20px;
+  max-width:min(420px,calc(100vw - 32px));
   background:var(--ink);
   color:var(--bg);
-  padding:9px 16px;
-  border-radius:7px;
+  padding:10px 16px;
+  border-radius:99px;
   font-size:13px;
-  font-weight:600;
+  font-weight:500;
   opacity:0;
-  transition:opacity .16s;
+  transform:translateY(8px);
+  transition:opacity .2s var(--ease),transform .24s var(--ease);
   pointer-events:none;
   z-index:50;
 }
-.toast.show{opacity:1}
+.toast.show{opacity:1;transform:none}
 
-/* D3.js Social Telemetry */
-.d3-dash{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
-.d3-toolbar{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  flex-wrap:wrap;
-  padding:11px 16px;
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:8px;
-  font-size:12.5px;
-}
-.d3-sources{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted)}
-.d3-chart-wrap{position:relative;width:100%}
-.d3-chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}
-.d3-axis path,.d3-axis line{stroke:var(--line)}
-.d3-axis text{fill:var(--muted);font-family:var(--font-mono);font-size:10.5px}
-.d3-grid line{stroke:var(--line);stroke-opacity:.7;stroke-dasharray:2,3}
-.d3-grid path{stroke:none}
-.d3-tip{
-  position:absolute;
-  pointer-events:none;
-  background:#0f141d;
-  border:1px solid var(--line-strong);
-  color:var(--ink);
-  font-size:12px;
-  padding:7px 10px;
-  border-radius:6px;
-  white-space:nowrap;
-  opacity:0;
-  transition:opacity .1s;
-  z-index:10;
-}
-.d3-demo-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
-.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-
-@media (max-width:1120px){
-  .review-split{grid-template-columns:1fr}
-  .inspector{position:static}
-  .agent-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media (max-width:900px){
-  .two-col,.three-col,.acc-grid,.d3-demo-split,.custom-override-row{grid-template-columns:1fr}
-}
-@media (max-width:720px){
-  .topbar{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:8px}
-  .brand{order:1}
-  .top-cta{order:2;padding:6px 11px;font-size:12.5px}
-  .topnav{
-    order:3;
-    width:100%;
-    height:40px;
-    border-top:1px solid var(--line);
-    justify-content:space-between;
-    gap:0;
-  }
-  .topnav button{padding:0 8px;font-size:12.5px}
-}
-@media (max-width:640px){
-  .wrap{padding:12px 12px 56px}
-  .clip-grid,.demand-grid,.moment-grid,.agent-stage-grid{grid-template-columns:1fr}
-  .acc-fields{grid-template-columns:1fr}
-  input.queue-search{width:100%}
-}
-</style>
-<style>
-/* 29 Nov port: additions on top of the AI Studio design */
-.clip-frame .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:14px;background:linear-gradient(160deg,#1e293b,#0b0e14 70%);
-  color:var(--warn-ink);font-family:var(--font-display);font-weight:700;font-size:14px;line-height:1.3}
-.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
-.ai-note{font-size:12.5px;line-height:1.45;border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px}
+.pill{display:inline-block;font-size:11px;line-height:18px;padding:0 8px;border-radius:99px;border:1px solid var(--line-strong);color:var(--muted);margin-left:6px;white-space:nowrap}
+.pill.ok-txt{color:var(--ok-ink);border-color:var(--ok-line)}
+.pill.warn-txt{color:var(--warn-ink);border-color:var(--warn-line)}
+.pill.bad-txt{color:var(--bad-ink);border-color:var(--bad-line)}
+.pill.acc-txt{color:var(--accent);border-color:var(--accent-line)}
+.ai-note{font-size:12.5px;line-height:1.5;max-width:65ch;border-left:2px solid var(--warn);padding:7px 11px;background:var(--warn-bg);border-radius:0 var(--r-sm) var(--r-sm) 0}
 .ai-note.bad{border-color:var(--bad);background:var(--bad-bg)}
 .ai-note.ok{border-color:var(--ok);background:var(--ok-bg)}
+.ai-note a{overflow-wrap:anywhere}
 .soon{padding:28px;text-align:left;line-height:1.6}
-.soon h2{font-size:17px;margin-bottom:6px}
-.acc-stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:12.5px}
-.acc-stat div{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
-.acc-stat b{display:block;font-size:16px;font-family:var(--font-display)}
+.soon h2{font-size:16px;margin-bottom:6px}
 .in-stack{display:flex;flex-direction:column;gap:14px}
+
+/* Charts */
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
-.chart .ax{fill:var(--muted);font-family:var(--font-mono);font-size:10.5px}
-.chart .grid{stroke:var(--line);stroke-dasharray:2,3}
+.chart .ax{fill:var(--subtle);font-family:var(--font-mono);font-size:10.5px}
+.chart .grid{stroke:var(--line);stroke-dasharray:2,4}
 .chart{position:relative}
-.chart .tip{position:absolute;pointer-events:none;background:#0f141d;border:1px solid var(--line-strong);font-size:12px;
-  padding:6px 9px;border-radius:6px;white-space:nowrap;opacity:0;transition:opacity .1s;z-index:5}
-.src{font-size:11.5px;color:var(--subtle);margin-top:8px}
-.lesson{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
-.lesson:first-child{border-top:0}
-.lesson .why{color:var(--muted);font-size:12px;margin-top:2px}
-.funnel{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
-.funnel div{flex:1;min-width:90px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
-.funnel b{display:block;font-size:17px;font-family:var(--font-display)}
-.pr-stages{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.pr-stages div{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}
-.pr-stages b{display:block;font-size:12.5px;color:var(--ink);margin-bottom:2px}
-.pr-stages span{color:var(--muted)}
-@media (max-width:900px){.pr-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.pr-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.pr-form #pr-q{flex:1;min-width:220px}
-.pr-sugg{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.pr-sugg button{padding:3px 9px;font-size:12px;border-radius:99px}
-.pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.pr-card{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
-.pr-card .img{aspect-ratio:16/9;background:#000 center/cover no-repeat;position:relative}
-.pr-card .img span{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.75);font:11px var(--font-mono);padding:1px 6px;border-radius:4px}
-.pr-card .b{padding:10px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
-.pr-card .t{font-weight:600;font-size:13.5px}
+.chart .tip{position:absolute;pointer-events:none;background:var(--surface-3);border:1px solid var(--line-strong);font-size:12px;
+  padding:7px 10px;border-radius:var(--r-sm);white-space:nowrap;opacity:0;transition:opacity .12s;z-index:5;font-family:var(--font-mono)}
+.src{font-size:11.5px;color:var(--subtle);margin-top:10px;line-height:1.5}
+.lesson{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:11px 0;border-top:1px solid var(--line);font-size:13px}
+.lesson:first-of-type{border-top:0}
+.lesson .why{color:var(--muted);font-size:12px;margin-top:3px;max-width:75ch}
+.funnel{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12px}
+.funnel div{padding:12px 14px;border-left:1px solid var(--line);background:var(--bg)}
+.funnel div:first-child{border-left:0}
+.funnel b{display:block;font:500 20px var(--font-mono);letter-spacing:-0.03em;margin-top:4px}
+
+/* Produce: on-demand pipeline stepper */
+.pr-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.pr-form select{width:auto;min-width:150px}
+.pr-opts{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}
+.pr-opts label{font-size:12px;display:inline-flex;gap:7px;align-items:center;min-height:24px}
+.pr-sugg{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.pr-sugg button{min-height:26px;padding:2px 10px;font-size:12px;border-radius:99px;color:var(--muted)}
+.pr-sugg button:hover{color:var(--ink)}
+.pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.pr-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:border-color .16s var(--ease)}
+.pr-card:hover{border-color:var(--line-strong)}
+.pr-card .img{aspect-ratio:16/9;background:var(--letterbox) center/cover no-repeat;position:relative}
+.pr-card .img span{position:absolute;right:8px;bottom:8px;background:rgba(12,12,14,.82);font:11px var(--font-mono);padding:1px 7px;border-radius:4px;color:var(--ink)}
+.pr-card .b{padding:11px 12px;display:flex;flex-direction:column;gap:5px;flex:1}
+.pr-card .t{font-weight:600;font-size:13.5px;line-height:1.35}
 .pr-card .alt{font-size:11.5px;color:var(--subtle)}
-.pr-card .acts{display:flex;gap:6px;padding:0 12px 12px}
-.job{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
+.pr-card .acts{display:flex;gap:6px;padding:0 12px 12px;flex-wrap:wrap}
+.pr-card .acts select{width:auto;flex:1;min-width:120px}
+.pr-done{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.pr-done .vid{aspect-ratio:9/16;max-height:380px;background:var(--letterbox);display:flex;align-items:center;justify-content:center}
+.pr-done .vid video{width:100%;height:100%;object-fit:contain;background:var(--letterbox)}
+.pr-done .vid.gone{background:var(--surface-2);color:var(--subtle);font-size:12px;padding:16px;text-align:center;aspect-ratio:auto;min-height:120px;
+  background-image:repeating-linear-gradient(-45deg,transparent 0 10px,rgba(255,255,255,.015) 10px 20px)}
+.pr-done .why{font-size:11.5px;color:var(--muted)}
+.pr-done .why summary{cursor:pointer;color:var(--subtle)}
+.pr-done .links a{font-size:12px;margin-right:10px}
+.job{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line);font-size:12.5px}
 .job:first-child{border-top:0}
-.job .st{font-weight:600}
-.job .stg{color:var(--muted);font-size:12px}
-.cm-list{display:flex;flex-direction:column;gap:10px}
-.cm{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;display:flex;flex-direction:column;gap:7px}
+.job .st{font-family:var(--font-mono);font-size:11.5px;font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+.job .stg{color:var(--muted);font-size:12px;margin-top:2px}
+.cm-list{display:flex;flex-direction:column}
+.cm{padding:14px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.cm:first-child{border-top:0;padding-top:4px}
 .cm .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
-.cm .tx{font-size:14px}
+.cm .tx{font-size:13.5px;max-width:75ch;line-height:1.5}
 .cm .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.cm textarea{min-height:52px}
+.cm textarea{min-height:56px}
+
+/* ---------- Home ---------- */
+.hm-top{display:grid;grid-template-columns:minmax(260px,.9fr) 2fr;gap:14px;margin-bottom:14px}
+.hm-status{display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:190px}
+.hm-big{display:flex;align-items:baseline;gap:10px}
+.hm-big b{font:500 60px/1 var(--font-mono);letter-spacing:-0.05em;font-variant-numeric:tabular-nums}
+.hm-big span{color:var(--muted);font-size:13px}
+.hm-state{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.hm-dot{width:7px;height:7px;border-radius:50%;background:var(--subtle)}
+.hm-dot.ok{background:var(--ok)}
+.hm-dot.run{background:var(--accent);animation:hmPulse 1.4s var(--ease) infinite}
+.hm-dot.bad{background:var(--bad)}
+@keyframes hmPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.6);opacity:.45}}
+.hm-acts{display:flex;gap:8px;flex-wrap:wrap}
+.hm-acts button{display:inline-flex;align-items:center;gap:7px}
+.hm-acts svg{width:14px;height:14px}
+.hm-run.busy svg{animation:hmSpin 1s linear infinite}
+@keyframes hmSpin{to{transform:rotate(360deg)}}
+.hm-err{font-size:12px;color:var(--bad-ink)}
+.hm-strip{display:flex;flex-direction:column;gap:12px}
+.hm-strip .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hm-strip .hd h2,.hm-col h2{margin:0;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--subtle)}
+.hm-legend{display:flex;gap:12px;font-size:11.5px;color:var(--muted);font-family:var(--font-mono)}
+.hm-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:0}
+.hm-bars{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(8px,1fr);align-items:end;gap:4px;height:124px;padding-top:6px;border-bottom:1px solid var(--line-strong)}
+.hm-bars a{position:relative;display:block;height:100%}
+.hm-bars a span{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0;transform-origin:bottom;transform:scaleY(0);animation:hmGrow .7s var(--ease) forwards;animation-delay:calc(var(--i) * 30ms);opacity:.88}
+.hm-bars a:hover span{opacity:1}
+@keyframes hmGrow{to{transform:scaleY(1)}}
+.hm-med{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);opacity:.5;pointer-events:none}
+.hm-med em{position:absolute;right:0;top:-18px;font:11px var(--font-mono);color:var(--muted);font-style:normal}
+.c-hit{background:var(--ok)} .c-mid{background:var(--warn)} .c-dead{background:var(--bad)}
+.hm-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hm-nums div{font-size:11.5px;color:var(--subtle)}
+.hm-nums b{display:block;font:500 18px var(--font-mono);letter-spacing:-0.02em;color:var(--ink);font-variant-numeric:tabular-nums;margin-bottom:2px}
+.hm-mid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-bottom:14px}
+.hm-drv{display:grid;grid-template-columns:minmax(120px,auto) 1fr 48px;gap:7px 12px;align-items:center;font-size:12.5px}
+.hm-drv .lb{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-drv .lb b{color:var(--ink);font-weight:500}
+.hm-drv .tr{position:relative;height:8px}
+.hm-drv .tr::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1px solid var(--line-strong)}
+.hm-drv .tr span{position:absolute;top:0;bottom:0;border-radius:2px;transform:scaleX(0);animation:hmGrowX .7s var(--ease) forwards;animation-delay:calc(var(--i) * 40ms)}
+.hm-drv .tr span.up{left:50%;transform-origin:left;background:var(--ok)}
+.hm-drv .tr span.dn{right:50%;transform-origin:right;background:var(--bad)}
+@keyframes hmGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.hm-drv .x{font:12px var(--font-mono);text-align:right}
+.hm-axis{display:grid;grid-template-columns:minmax(120px,auto) 1fr 48px;gap:12px;font-size:10.5px;color:var(--subtle);margin-top:6px;font-family:var(--font-mono)}
+.hm-axis div:nth-child(2){display:flex;justify-content:space-between}
+.hm-take{display:flex;flex-direction:column;gap:10px}
+.hm-take .one{font-size:15px;line-height:1.55;max-width:62ch;letter-spacing:-0.005em}
+.hm-take details{font-size:12.5px;color:var(--muted);line-height:1.55}
+.hm-take summary{cursor:pointer;color:var(--accent);list-style:none;font-size:12.5px}
+.hm-take summary::-webkit-details-marker{display:none}
+.hm-take ul{margin:8px 0 0;padding-left:16px}
+.hm-take li{margin:5px 0}
+.hm-take li.w::marker{color:var(--ok)} .hm-take li.d::marker{color:var(--bad)}
+.hm-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.hm-col h2{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.hm-col h2 svg{width:14px;height:14px}
+.hm-col h2 span{color:var(--subtle)!important}
+.hv{display:grid;grid-template-columns:42px 1fr;gap:12px;padding:11px 0;border-top:1px solid var(--line);opacity:0;transform:translateY(6px);animation:hmIn .5s var(--ease) forwards;animation-delay:calc(var(--i) * 45ms)}
+.hv:first-of-type{border-top:0}
+@keyframes hmIn{to{opacity:1;transform:none}}
+.hv .cv{width:42px;aspect-ratio:9/16;border-radius:5px;background:var(--surface-2) center/cover no-repeat;border:1px solid var(--line)}
+.hv .t{font-weight:500;font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.hv .t a{color:inherit;text-decoration:none}
+.hv .t a:hover{text-decoration:underline}
+.hv .row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin-top:7px}
+.hv .bar{height:4px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.hv .bar span{display:block;height:100%;border-radius:99px;transform-origin:left;transform:scaleX(0);animation:hmGrowX .8s var(--ease) forwards;animation-delay:calc(var(--i) * 45ms + 120ms)}
+.hv .n{font:500 12.5px var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hv .n small{color:var(--subtle);font-weight:400}
+.hv .marks{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center}
+.mk{display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:18px;padding:0 7px 0 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.mk svg{width:10px;height:10px}
+.mk.up{color:var(--ok-ink);border-color:var(--ok-line)}
+.mk.dn{color:var(--bad-ink);border-color:var(--bad-line)}
+.mk.who{color:var(--ink)}
+.hv .say{font-size:12px;color:var(--muted);margin-top:6px;display:none;max-width:62ch;line-height:1.5}
+.hv.open .say{display:block}
+.hv .why-btn{border:0;background:none;padding:0 4px;min-height:0;color:var(--subtle);cursor:pointer;font-size:11px}
+.hv .why-btn:hover{color:var(--accent);background:none}
+.hm-skel{height:178px;border-radius:8px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--surface-3) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:hmShim 1.4s linear infinite}
+@keyframes hmShim{to{background-position:-200% 0}}
+
+/* ---------- 2 Dec v2: control room (Home), Pipelines, Produce jobs, inspector tabs ---------- */
+body{background:
+  radial-gradient(900px 520px at 12% -8%,rgba(103,195,211,.055),transparent 62%),
+  radial-gradient(700px 480px at 100% 0%,rgba(207,131,176,.03),transparent 60%),var(--bg);
+  background-attachment:fixed}
+.ph-actions button{display:inline-flex;align-items:center;gap:7px}
+.ph-actions button svg{width:14px;height:14px}
+.hm-run.busy svg{animation:hmSpin 1s linear infinite}
+.ph-note{font-size:12px;color:var(--subtle);max-width:42ch;text-align:right;line-height:1.45}
+.rv{will-change:auto}
+
+/* Chapters: one surface per job-to-be-done, generous air between them */
+.block{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:22px}
+.block-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:16px}
+.block-head h2{font-size:15px;font-weight:600;letter-spacing:-0.015em;color:var(--ink);text-transform:none}
+.block-head > span{font-size:12.5px}
+.seg-scroll{max-width:100%;overflow-x:auto}
+
+/* Status dot used everywhere a thing can be up / down / manual */
+.sd{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--subtle);flex-shrink:0}
+.sd.on{background:var(--ok);box-shadow:0 0 0 3px rgba(92,185,126,.14)}
+.sd.on.busy{animation:liveDot 1.8s var(--ease) infinite}
+.sd.off{background:transparent;border:1.5px solid var(--subtle)}
+.sd.bad{background:var(--bad);box-shadow:0 0 0 3px rgba(225,100,92,.14)}
+.sd.man{background:var(--warn)}
+
+/* Toggle switch (posting on / off) */
+.switch{position:relative;width:44px;height:24px;min-height:24px;padding:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-3);flex-shrink:0}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:transform .24s var(--ease),background-color .24s var(--ease)}
+.switch.on{background:rgba(92,185,126,.22);border-color:var(--ok-line)}
+.switch.on::after{transform:translateX(20px);background:var(--ok)}
+.switch:hover{border-color:var(--muted)}
+
+/* ---------- Home: gapless bento (12 columns, dense) ---------- */
+.hm-alerts:empty{display:none}
+.hm-alerts{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense;gap:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0;display:flex;flex-direction:column;gap:14px;
+  transition:border-color .2s var(--ease)}
+.tile:hover{border-color:var(--line-strong)}
+.t-queue{grid-column:span 4}
+.t-pipes{grid-column:span 8}
+.t-feed{grid-column:span 8}
+.t-post{grid-column:span 4}
+.t-verdict{grid-column:span 12}
+.tile-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tile-head h2{font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--subtle)}
+.tile-link{border:0;background:none;min-height:0;padding:2px 0;color:var(--accent);font-size:12.5px;font-weight:500}
+.tile-link:hover{background:none;color:var(--ink)}
+.tile-link svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;transition:transform .2s var(--ease)}
+.tile-link:hover svg{transform:translateX(3px)}
+
+.q-big{display:flex;align-items:baseline;gap:12px}
+.q-big b{font:500 clamp(56px,6vw,76px)/.9 var(--font-mono);letter-spacing:-0.06em;font-variant-numeric:tabular-nums}
+.q-big span{color:var(--muted);font-size:13.5px;max-width:14ch;line-height:1.35}
+.q-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);padding-top:12px;margin-top:auto}
+.q-split div{font-size:11.5px;color:var(--subtle)}
+.q-split b{display:block;font:500 17px var(--font-mono);color:var(--ink);margin-bottom:2px}
+
+.pipe-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pipe-mini{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
+  text-align:left;min-height:0;font-weight:400;white-space:normal}
+.pipe-mini:hover{background:var(--surface-2)}
+.pipe-mini .pm-top{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;color:var(--ink);line-height:1.25}
+.pipe-mini .pm-sub{font:11.5px var(--font-mono);color:var(--subtle);display:flex;justify-content:space-between;gap:6px}
+.pipe-mini.is-off .pm-top{color:var(--muted)}
+.pipe-sum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pipe-sum b{font:500 26px var(--font-mono);letter-spacing:-0.04em}
+.pipe-sum span{color:var(--muted);font-size:12.5px}
+.pipe-sum .warn-txt,.pipe-sum .bad-txt{font-size:12.5px}
+
+.feed-row{display:grid;grid-auto-flow:column;grid-auto-columns:112px;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.feed-item{scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.feed-item .fi-cv{position:relative;aspect-ratio:9/16;border-radius:9px;overflow:hidden;background:var(--letterbox) center/cover no-repeat;border:1px solid var(--line)}
+.feed-item .fi-cv i{position:absolute;inset:0;background:inherit;background-size:cover;background-position:center;transition:transform .7s var(--ease)}
+.feed-item:hover .fi-cv i{transform:scale(1.06)}
+.feed-item .fi-cv em{position:absolute;left:6px;top:6px;font:500 10px var(--font-mono);font-style:normal;padding:1px 6px;border-radius:99px;background:rgba(12,12,14,.8);color:var(--ink)}
+.feed-item .fi-t{font-size:11.5px;line-height:1.3;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.feed-item .fi-s{font:10.5px var(--font-mono);color:var(--subtle)}
+
+.post-rows{display:flex;flex-direction:column}
+.post-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.post-row:first-child{border-top:0;padding-top:0}
+.post-row .pr-n{font-size:13px;font-weight:500}
+.post-row .pr-s{font-size:11.5px;color:var(--subtle);margin-top:1px}
+.post-row .pr-v{font:500 14px var(--font-mono);text-align:right;white-space:nowrap}
+.post-row .pr-v small{display:block;font-size:10.5px;color:var(--subtle);font-weight:400}
+
+.verdict-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.vr{display:flex;flex-direction:column;gap:10px;padding:2px 20px;border-left:1px solid var(--line);min-width:0;text-align:left;
+  background:none;border-top:0;border-right:0;border-bottom:0;border-radius:0;min-height:0;font-weight:400;white-space:normal;cursor:pointer}
+.vr:first-child{border-left:0;padding-left:0}
+.vr:hover{background:none}
+.vr:hover .vr-n{color:var(--accent)}
+.vr-n{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;transition:color .2s var(--ease)}
+.vr-n i{width:8px;height:8px;border-radius:50%}
+.vr-nums{display:flex;gap:18px;flex-wrap:wrap}
+.vr-nums div{font-size:11px;color:var(--subtle)}
+.vr-nums b{display:block;font:500 20px var(--font-mono);letter-spacing:-0.03em;color:var(--ink)}
+.vr-say{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:56ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vr-mini{display:flex;align-items:end;gap:3px;height:34px}
+.vr-mini span{flex:1;border-radius:2px 2px 0 0;min-height:2px;opacity:.9}
+
+/* ---------- Pipelines page ---------- */
+.post-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.post-card{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.post-card.is-off{border-color:var(--bad-line);background:linear-gradient(180deg,rgba(225,100,92,.06),transparent 70%),var(--bg)}
+.pc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pc-name{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600}
+.pc-name i{width:9px;height:9px;border-radius:50%}
+.pc-state{font-size:12.5px;color:var(--muted);line-height:1.45}
+.pc-state b{color:var(--ink);font-weight:500}
+.pc-nums{display:flex;gap:18px;border-top:1px solid var(--line);padding-top:10px;margin-top:auto}
+.pc-nums div{font-size:11px;color:var(--subtle)}
+.pc-nums b{display:block;font:500 17px var(--font-mono);color:var(--ink)}
+
+.pl-table{display:flex;flex-direction:column}
+.pl-row{display:grid;grid-template-columns:118px minmax(0,1fr) 210px 84px 220px;gap:16px;align-items:center;
+  padding:14px 4px;border-top:1px solid var(--line);transition:background-color .2s var(--ease)}
+.pl-row:hover{background:rgba(255,255,255,.015)}
+.pl-row.head{border-top:0;padding-top:0;padding-bottom:8px;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--subtle)}
+.pl-row.head:hover{background:none}
+.pl-st2{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.pl-name{font-size:13.5px;font-weight:600;line-height:1.3}
+.pl-what{font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px}
+.pl-svcs{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.pl-svcs code{font:11px var(--font-mono);color:var(--subtle);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.pl-svcs code.on{color:var(--ok-ink);border-color:var(--ok-line)}
+.pl-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pl-nums div{font-size:10.5px;color:var(--subtle)}
+.pl-nums b{display:block;font:500 15px var(--font-mono);color:var(--ink)}
+.pl-last{font:12px var(--font-mono);color:var(--muted)}
+.pl-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.pl-acts button{min-height:30px;padding:4px 11px;font-size:12px}
+button.btn-stop{color:var(--bad-ink);border-color:var(--bad-line);background:transparent}
+button.btn-stop:hover{background:var(--bad-bg);border-color:var(--bad)}
+button.btn-start{color:var(--ok-ink);border-color:var(--ok-line);background:transparent}
+button.btn-start:hover{background:var(--ok-bg);border-color:var(--ok)}
+
+.svc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.svc-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.svc-item .si-n{font-size:12.5px;font-weight:500;line-height:1.3}
+.svc-item .si-c{font:11px var(--font-mono);color:var(--subtle)}
+.svc-item button{min-height:28px;padding:3px 10px;font-size:11.5px}
+
+.out-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:12px}
+.out-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;min-width:0;transition:border-color .2s var(--ease)}
+.out-card:hover{border-color:var(--line-strong)}
+.out-card .vid{position:relative;aspect-ratio:9/16;max-height:330px;background:var(--letterbox);overflow:hidden}
+.out-card .vid video{width:100%;height:100%;object-fit:contain;background:var(--letterbox);display:block}
+.out-card .vid.gone{display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-size:12px;color:var(--subtle);aspect-ratio:auto;min-height:110px;
+  background:repeating-linear-gradient(-45deg,transparent 0 10px,rgba(255,255,255,.015) 10px 20px),var(--surface-2)}
+.out-card .b{padding:11px 12px;display:flex;flex-direction:column;gap:5px;flex:1}
+.out-card .tag{font:500 10.5px var(--font-mono);letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.out-card .t{font-weight:600;font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.out-card .m{font-size:11.5px;color:var(--muted)}
+.out-card .why{font-size:11.5px;color:var(--muted)}
+.out-card .why summary{cursor:pointer;color:var(--subtle)}
+.out-card .links a{font-size:12px;margin-right:10px}
+.out-card .acts{display:flex;gap:6px;padding:0 12px 12px;flex-wrap:wrap}
+.out-card .acts button{min-height:30px;padding:4px 10px;font-size:12px}
+
+/* ---------- Produce: job progress track ---------- */
+.job-legend,.job-track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.job-legend{font-size:10.5px;color:var(--subtle);letter-spacing:.03em;margin:0 0 10px;padding-left:calc(260px + 16px)}
+.job2{display:grid;grid-template-columns:260px minmax(0,1fr) auto;gap:16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.job2:first-child{border-top:0}
+.job2 .jt{font-size:13px;font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.job2 .js{font:11.5px var(--font-mono);color:var(--subtle);margin-top:3px}
+.job2 .jm{font-size:12px;color:var(--muted);margin-top:7px;line-height:1.4}
+.job-track span{height:6px;border-radius:99px;background:var(--surface-3)}
+.job-track span.done{background:var(--ok)}
+.job-track span.now{background:var(--accent);animation:trackPulse 1.6s var(--ease) infinite}
+.job-track span.fail{background:var(--bad)}
+.job-track span.skip{background:var(--warn)}
+@keyframes trackPulse{50%{opacity:.4}}
+.job2 .ja{display:flex;gap:6px}
+.job2 .ja button{min-height:30px;padding:4px 10px;font-size:12px}
+
+/* ---------- Review: inspector in tabs ---------- */
+.insp-tabs{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+.insp-tabs button{justify-content:center}
+.insp-pane{display:none;flex-direction:column;gap:12px}
+.insp-pane.on{display:flex;animation:inspIn .22s var(--ease)}
+.insp-video{max-height:250px}
+
+@media (max-width:1180px){
+  .pl-row{grid-template-columns:110px minmax(0,1fr) auto;grid-template-areas:"st nm ac" "st nu ac" "st la ac"}
+  .pl-row > :nth-child(1){grid-area:st} .pl-row > :nth-child(2){grid-area:nm} .pl-row > :nth-child(3){grid-area:nu}
+  .pl-row > :nth-child(4){grid-area:la} .pl-row > :nth-child(5){grid-area:ac}
+  .pl-row.head{display:none}
+  .pl-nums{max-width:280px}
+}
+@media (max-width:1060px){
+  .t-queue,.t-post{grid-column:span 6}
+  .t-pipes,.t-feed,.t-verdict{grid-column:span 12}
+  .post-grid{grid-template-columns:1fr}
+  .verdict-row{grid-template-columns:1fr}
+  .vr{border-left:0;border-top:1px solid var(--line);padding:14px 0}
+  .vr:first-child{border-top:0;padding-top:0}
+  .job-legend{display:none}
+  .job2{grid-template-columns:minmax(0,1fr) auto;gap:10px 16px}
+  .job2 > :nth-child(1){grid-area:1/1}
+  .job2 > :nth-child(3){grid-area:1/2}
+  .job2 > :nth-child(2){grid-area:2/1/3/3}
+}
+@media (max-width:640px){
+  .t-queue,.t-post{grid-column:span 12}
+  .pl-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"st" "nm" "nu" "la" "ac";gap:8px}
+  .pl-acts{justify-content:flex-start}
+  .out-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .block{padding:16px;border-radius:12px}
+  .ph-note{text-align:left}
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1240px){
+  .review-split{grid-template-columns:1fr}
+  .inspector{position:static;max-height:none;overflow:visible}
+}
+@media (max-width:1060px){
+  .two-col,.three-col,.acc-grid,.hm-top,.hm-mid,.hm-cols{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi:nth-child(odd){border-left:0}
+  .kpi:nth-child(n+3){border-top:1px solid var(--line)}
+  .hm-nums{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Phone: rail turns into a slim top bar, views move to a bottom tab bar */
+@media (max-width:899px){
+  .app{grid-template-columns:1fr}
+  .rail{
+    position:sticky;top:0;z-index:30;height:auto;
+    flex-direction:row;align-items:center;justify-content:space-between;
+    padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));
+    border-right:0;border-bottom:1px solid var(--line);gap:12px;
+  }
+  .brand{padding:0}
+  .rail-foot{margin:0;padding:0;flex-direction:row;align-items:center}
+  .rail-live{flex-direction:row;align-items:center;gap:10px;padding:5px 10px;border-radius:99px}
+  .rail-live .rl-row{font-size:12px}
+  .topnav{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    flex-direction:row;gap:0;
+    background:var(--rail);border-top:1px solid var(--line);
+    padding:4px 4px max(4px,env(safe-area-inset-bottom));
+  }
+  .topnav button{
+    flex:1;flex-direction:column;justify-content:center;gap:3px;
+    min-height:52px;padding:4px 2px;font-size:10.5px;text-align:center;border-radius:8px;
+  }
+  .topnav button svg{width:19px;height:19px}
+  .topnav button.active{background:transparent}
+  .topnav button.active::before{left:30%;right:30%;top:0;bottom:auto;width:auto;height:2px;border-radius:0 0 2px 2px}
+  .topnav .nl{flex:none}
+  .topnav .nc{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;padding:0 5px;line-height:16px;font-size:10px;background:var(--surface-3)}
+  .wrap{padding:18px 16px calc(84px + env(safe-area-inset-bottom))}
+  .page-head{align-items:flex-start}
+  .page-head h1{font-size:20px}
+  .toast{bottom:calc(76px + env(safe-area-inset-bottom));right:16px;left:16px;max-width:none;border-radius:12px}
+  button{min-height:40px}
+  .seg button,.plat-switch button,.check-row label,.acc-checks label{min-height:36px}
+  .clip-acts button{min-height:40px}
+  .cs-hint{margin-left:0;width:100%}
+}
+@media (max-width:640px){
+  .clip-grid,.demand-grid,.moment-grid,.pr-grid{grid-template-columns:1fr}
+  .clip-frame{max-height:360px}
+  .acc-fields{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:1fr}
+  .kpi{border-left:0!important;border-top:1px solid var(--line)}
+  .kpi:first-child{border-top:0}
+  input.queue-search,.queue-filters select,.queue-filters{width:100%}
+  .queue-filters select{min-width:0}
+  .pr-form{grid-template-columns:1fr 1fr}
+  .pr-form #pr-q{grid-column:1/-1}
+  .pr-form .seg{grid-column:1/-1}
+  .pr-form select{width:100%;min-width:0}
+  .reject-row{grid-template-columns:1fr}
+  .job{grid-template-columns:1fr;gap:4px}
+  .hm-big b{font-size:52px}
+  .rail-live .rl-sub{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .hv,.hm-bars a span,.hm-drv .tr span,.hv .bar span,.bar-fill{opacity:1!important;transform:none!important}
+}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
 </head>
 <body>
-<header>
-  <div class="topbar">
-    <div class="brand"><span class="dot" id="livedot"></span><span>Clip Panel</span></div>
-    <nav class="topnav" aria-label="Primary navigation">
-      <button type="button" data-view="review" class="active">Review</button>
-      <button type="button" data-view="requests" id="nav-requests">Produce</button>
-      <button type="button" data-view="insights">Insights</button>
-      <button type="button" data-view="channels">Channels</button>
-    </nav>
-    <a href="/classic" class="muted" style="font-size:12.5px">Classic panel ↗</a>
+<div class="app">
+<aside class="rail">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="4.5" r="2"/><circle cx="4.5" cy="11.5" r="2"/><path d="M6.2 5.6 14 12M6.2 10.4 14 4"/></svg></span>
+    <span>Clip Panel</span>
   </div>
-</header>
+  <nav class="topnav" aria-label="Primary navigation">
+    <button type="button" data-view="home"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="5" height="6" rx="1"/><rect x="9" y="2" width="5" height="3.5" rx="1"/><rect x="9" y="7.5" width="5" height="6.5" rx="1"/><rect x="2" y="10" width="5" height="4" rx="1"/></svg><span class="nl">Home</span></button>
+    <button type="button" data-view="review" class="active"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.5" y="1.5" width="8" height="13" rx="1.5"/><path d="M13.5 4v8" stroke-linecap="round"/><path d="M5.5 6.2v3.6L8.6 8z" fill="currentColor" stroke="none"/></svg><span class="nl">Review</span><span class="nc" id="nav-review-count"></span></button>
+    <button type="button" data-view="pipelines"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="4" height="3" rx="1"/><rect x="10.5" y="6.5" width="4" height="3" rx="1"/><rect x="1.5" y="10.5" width="4" height="3" rx="1"/><path d="M5.5 4h2.5v8H5.5M8 8h2.5"/></svg><span class="nl">Pipelines</span><span class="nc" id="nav-pipes-count"></span></button>
+    <button type="button" data-view="requests" id="nav-requests"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4" cy="4.5" r="2"/><circle cx="4" cy="11.5" r="2"/><path d="M5.6 5.6 14 12.5M5.6 10.4 14 3.5"/></svg><span class="nl">Produce</span><span class="nc" id="nav-produce-count"></span></button>
+    <button type="button" data-view="insights"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13.5h12"/><path d="M3.5 10.5 6.5 7l2.5 2 4-5"/></svg><span class="nl">Insights</span></button>
+    <button type="button" data-view="channels"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="10" cy="4" r="1.6" fill="var(--rail)"/><circle cx="5.5" cy="8" r="1.6" fill="var(--rail)"/><circle cx="11" cy="12" r="1.6" fill="var(--rail)"/></svg><span class="nl">Channels</span></button>
+  </nav>
+  <div class="rail-foot">
+    <div class="rail-live" id="rail-live">
+      <div class="rl-row"><span class="dot" id="livedot"></span><span id="rail-live-txt">Connecting…</span></div>
+      <div class="rl-sub" id="rail-live-sub"></div>
+    </div>
+  </div>
+</aside>
 
 <main class="wrap">
+  <section id="v-home" class="hidden">
+    <div class="page-head">
+      <div class="ph-title"><h1>Right now</h1><div class="ph-meta" id="hm-meta">What needs you, what is running, what was made and posted.</div></div>
+    </div>
+    <div class="hm-alerts" id="hm-alerts"></div>
+    <div class="bento" id="hm-bento">
+      <div class="tile t-queue rv" id="hm-queue"><div class="hm-skel"></div></div>
+      <div class="tile t-pipes rv" id="hm-pipes"><div class="hm-skel"></div></div>
+      <div class="tile t-feed rv" id="hm-feed"><div class="hm-skel"></div></div>
+      <div class="tile t-post rv" id="hm-post"><div class="hm-skel"></div></div>
+      <div class="tile t-verdict rv" id="hm-verdict"><div class="hm-skel"></div></div>
+    </div>
+  </section>
+
+  <section id="v-pipelines" class="hidden">
+    <div class="page-head">
+      <div class="ph-title"><h1>Pipelines</h1><div class="ph-meta" id="pl-meta">Loading…</div></div>
+      <div class="ph-actions"><span class="ph-note">Stop takes a service off the restart list until you start it again.</span></div>
+    </div>
+
+    <div class="block rv">
+      <div class="block-head"><h2>Posting</h2><span class="muted">A switch holds every clip for that platform. Nothing is lost; clips wait.</span></div>
+      <div class="post-grid" id="pl-posting"></div>
+    </div>
+
+    <div class="block rv">
+      <div class="block-head"><h2>Making clips</h2><span class="muted" id="pl-make-meta"></span></div>
+      <div class="pl-table" id="pl-grid"><div class="hm-skel" style="height:240px"></div></div>
+    </div>
+
+    <div class="block rv">
+      <div class="block-head"><h2>Support services</h2><span class="muted">Review, learning, cleanup and the helpers the pipelines lean on.</span></div>
+      <div class="svc-grid" id="pl-helpers"></div>
+    </div>
+
+    <div class="block rv" id="pl-output">
+      <div class="block-head"><h2>Latest output</h2><span class="mono muted" id="pr-done-meta"></span></div>
+      <div class="seg seg-scroll" id="pl-filter" style="margin-bottom:14px"></div>
+      <div class="out-grid" id="pr-done"></div>
+    </div>
+  </section>
+
   <section id="v-review">
-    <div class="toolbar-bar">
-      <div class="toolbar-left" id="ws-summary">Loading queue…</div>
-      <div class="toolbar-right">
-        <button type="button" id="toggle-live-btn">Live Cams</button>
+    <div class="page-head">
+      <div class="ph-title"><h1>Review</h1><div class="ph-meta" id="ws-summary">Loading queue…</div></div>
+      <div class="ph-actions toolbar-right">
+        <button type="button" id="toggle-live-btn">Live cams</button>
         <div class="seg" role="group" aria-label="Posting mode">
-          <button type="button" data-mode="awake" title="Only clips you approve are posted">Manual Audit</button>
+          <button type="button" data-mode="awake" title="Only clips you approve are posted">Manual audit</button>
           <button type="button" data-mode="sleep" title="Clips that passed the 3 reviewers and the rights gate post on their own">Auto (sleep)</button>
         </div>
       </div>
+    </div>
+
+    <div class="control-strip">
+      <span class="cs-label">Platforms</span>
+      <div class="plat-switch" id="plat-switch" role="group" aria-label="Platforms on or off for every clip"></div>
+      <span class="cs-hint">Switching one off holds it for every clip until you switch it back on.</span>
     </div>
 
     <div class="demand-banner hidden" id="demand-alert-bar"></div>
 
     <div class="live-drawer hidden" id="live-drawer">
       <div class="sec-head" style="margin-top:0">
-        <h2>Live Stream Recorders</h2>
+        <h2>Live stream recorders</h2>
         <span class="mono muted" id="liveinfo" style="font-size:12px"></span>
       </div>
       <div class="live-grid" id="live"></div>
@@ -823,59 +1109,32 @@ table.t tbody tr:hover td{background:var(--surface-2)}
     <div class="queue-bar">
       <div class="seg" id="tabs" role="tablist" aria-label="Clip status filter"></div>
       <div class="queue-filters">
-        <select id="streamer-filter" aria-label="Filter by streamer" style="width:auto">
-          <option value="all">All Streamers</option>
+        <select id="streamer-filter" aria-label="Filter by streamer">
+          <option value="all">All streamers</option>
         </select>
-        <input type="text" class="queue-search" id="clip-search" placeholder="Search title, streamer, mission…">
+        <input type="text" class="queue-search" id="clip-search" placeholder="Search title, streamer, mission" aria-label="Search clips">
       </div>
     </div>
 
     <div class="review-split">
       <div><div class="clip-grid" id="grid"></div></div>
       <aside class="inspector" id="inspector" aria-label="Clip inspector">
-        <div class="panel" style="border:0">Select a clip to audit.</div>
+        <div class="insp-body"><div class="hm-skel" style="height:220px"></div></div>
       </aside>
     </div>
   </section>
 
   <section id="v-requests" class="hidden">
-    <div class="panel" style="margin-bottom:14px">
-      <div class="sec-head" style="margin-top:0">
-        <h2>On-demand pipeline</h2>
-        <span class="mono muted" id="pr-worker" style="font-size:12px"></span>
-      </div>
-      <div class="pr-stages">
-        <div><b>1 · Find</b><span>Viewer clips + mission cards from known VODs</span></div>
-        <div><b>2 · Cut</b><span>vod.py downloads only those minutes</span></div>
-        <div><b>3 · Context gate</b><span>moment.py: is there a setup and a payoff?</span></div>
-        <div><b>4 · Render</b><span>render_seam.py: facecam, captions, title, cover</span></div>
-        <div><b>5 · 3 reviewers</b><span>review.py: visual, text, sense</span></div>
-        <div><b>6 · Rights + you</b><span>rights gate, then Review tab</span></div>
-      </div>
-      <div id="pr-jobs" style="margin-top:12px"></div>
+    <div class="page-head">
+      <div class="ph-title"><h1>Produce</h1><div class="ph-meta">Turn a moment from a past stream into a clip. It goes through the same gates as live clips, then lands in Review.</div></div>
+      <div class="ph-actions"><button type="button" class="ghost hidden" id="pr-jobs-jump"></button></div>
     </div>
 
-    <div class="panel" style="margin-bottom:14px">
-      <div class="sec-head" style="margin-top:0">
-        <h2>Watcher comments</h2>
-        <span style="display:flex;gap:8px;align-items:center">
-          <span class="mono muted" id="cm-meta" style="font-size:12px"></span>
-          <button type="button" id="cm-sync">Sync now</button>
-        </span>
-      </div>
-      <div class="seg" id="cm-filter" style="margin-bottom:10px">
-        <button type="button" data-c="request" class="active">Clip requests</button>
-        <button type="button" data-c="open">Needs a reply</button>
-        <button type="button" data-c="all">All</button>
-      </div>
-      <div id="cm-list" class="cm-list"></div>
-    </div>
-
-    <div class="panel">
-      <div class="sec-head" style="margin-top:0"><h2>Search moments</h2><span class="mono muted" id="pr-meta" style="font-size:12px"></span></div>
+    <div class="block rv">
+      <div class="block-head"><h2>Find a moment</h2><span class="mono muted" id="pr-meta"></span></div>
       <form id="pr-form" class="pr-form">
-        <input type="text" id="pr-q" placeholder="What happened? e.g. crash, heist, breakfast run, cops…" autocomplete="off">
-        <select id="pr-streamer" aria-label="Streamer" style="width:auto"><option value="">All streamers</option></select>
+        <input type="text" id="pr-q" placeholder="What happened? crash, heist, breakfast run, cops" autocomplete="off" aria-label="Search moments">
+        <select id="pr-streamer" aria-label="Streamer"><option value="">All streamers</option></select>
         <div class="seg" id="pr-source">
           <button type="button" data-src="all" class="active">All</button>
           <button type="button" data-src="viewer">Viewer clips</button>
@@ -883,39 +1142,67 @@ table.t tbody tr:hover td{background:var(--surface-2)}
         </div>
         <button type="submit" class="primary">Search</button>
       </form>
+      <div class="pr-opts">
+        <label class="muted"><input type="checkbox" id="pr-all"> Show streamers without a rights record (they can't be produced)</label>
+        <label class="muted"><input type="checkbox" id="pr-anygame"> Any game (default: GTA 6 only)</label>
+      </div>
       <div class="pr-sugg" id="pr-sugg"></div>
-      <label class="muted" style="font-size:12px;display:inline-flex;gap:6px;align-items:center;margin-top:6px">
-        <input type="checkbox" id="pr-all" style="width:auto"> Show streamers without a rights record (they can't be produced)</label>
-      <label class="muted" style="font-size:12px;display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px">
-        <input type="checkbox" id="pr-anygame" style="width:auto"> Any game (default: GTA 6 only)</label>
-      <div class="pr-grid" id="pr-results" style="margin-top:12px"></div>
+      <div class="pr-grid" id="pr-results" style="margin-top:16px"></div>
+    </div>
+
+    <div class="block rv" id="pr-jobs-block">
+      <div class="block-head"><h2>Your jobs</h2><span class="mono muted" id="pr-worker"></span></div>
+      <div class="job-legend" aria-hidden="true"><span>Queued</span><span>Cut</span><span>Context gate</span><span>Render</span><span>3 reviewers</span><span>You</span></div>
+      <div id="pr-jobs"></div>
+    </div>
+
+    <div class="block rv">
+      <div class="block-head">
+        <h2>Viewer requests</h2>
+        <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="mono muted" id="cm-meta"></span>
+          <button type="button" id="cm-sync">Sync now</button>
+        </span>
+      </div>
+      <div class="seg" id="cm-filter" style="margin-bottom:6px">
+        <button type="button" data-c="request" class="active">Clip requests</button>
+        <button type="button" data-c="open">Needs a reply</button>
+        <button type="button" data-c="all">All</button>
+      </div>
+      <div id="cm-list" class="cm-list"></div>
     </div>
   </section>
 
   <section id="v-insights" class="hidden">
-    <div class="toolbar-bar">
-      <div class="seg" id="in-subtabs" role="tablist" aria-label="Insights view">
-        <button type="button" data-sub="all" class="active">All Platforms</button>
-        <button type="button" data-sub="youtube">YouTube</button>
-        <button type="button" data-sub="instagram">Instagram</button>
-        <button type="button" data-sub="tiktok">TikTok</button>
-        <button type="button" data-sub="cost">Pipeline Cost</button>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <span class="mono muted" id="in-sync-meta" style="font-size:12px"></span>
-        <button type="button" class="primary" id="in-pull-btn" title="Runs perf.py collect + analyze now (the perf service does it every few hours)">Pull fresh numbers</button>
+    <div class="page-head">
+      <div class="ph-title"><h1>Insights</h1><div class="ph-meta"><span class="mono" id="in-sync-meta"></span></div></div>
+      <div class="ph-actions">
+        <button type="button" id="in-pull-btn" title="Runs perf.py collect + analyze now (the perf service does it every few hours)">Refresh numbers</button>
+        <button type="button" class="primary hm-run" id="hm-run" title="Pull real views, then explain winners and losers per platform (about 5-10 min)">Run analysis</button>
       </div>
     </div>
-    <div id="in-body"><div class="empty">Loading insights…</div></div>
+    <div class="toolbar-bar">
+      <div class="seg" id="in-subtabs" role="tablist" aria-label="Insights view">
+        <button type="button" data-sub="youtube" class="active">YouTube</button>
+        <button type="button" data-sub="instagram">Instagram</button>
+        <button type="button" data-sub="tiktok">TikTok</button>
+        <button type="button" data-sub="all">All platforms</button>
+        <button type="button" data-sub="cost">Pipeline cost</button>
+      </div>
+      <span class="mono muted" id="in-run-state" style="font-size:12px"></span>
+    </div>
+    <div id="in-verdicts"></div>
+    <div id="in-body"><div class="hm-skel"></div></div>
   </section>
 
   <section id="v-channels" class="hidden">
-    <div class="toolbar-bar">
-      <div class="toolbar-left muted">Posting limits, saved where each publisher reads them. Changes are checked before they are written.</div>
+    <div class="page-head">
+      <div class="ph-title"><h1>Channels</h1><div class="ph-meta">Posting limits, saved where each publisher reads them. Changes are checked before they are written.</div></div>
     </div>
     <div class="acc-grid" id="channels"></div>
   </section>
 </main>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -924,13 +1211,13 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 let S = null;
-let view = "review", filter = "review", streamerFilter = "all", searchQuery = "", selFile = null;
+let view = "home", filter = "review", streamerFilter = "all", searchQuery = "", selFile = null;
 let liveDrawerOpen = false, playbackRate = 1;
 const viewPlat = {}, drafts = {}, camState = {};
 
 try {
   const v = localStorage.getItem("panel.view.v4");
-  if (["review","requests","insights","channels"].includes(v)) view = v;
+  if (["home","review","pipelines","requests","insights","channels"].includes(v)) view = v;
   const f = localStorage.getItem("panel.filter.v4");
   if (["review","hold","approved","posted","rejected","all"].includes(f)) filter = f;
 } catch {}
@@ -981,8 +1268,9 @@ function aiLine(c){
   const r = c.review || {};
   if (r.status === "pending") return { cls:"", text:"AI review running" + (r.second ? " (second try with the reviewers' fixes)" : "") + ". Posting waits for it." };
   if (r.status === "hold") return { cls:"", text:`AI review: on hold, owner decides (score ${r.score ?? "–"}). ${r.reason || ""}` +
-      (r.delete_at ? ` Auto-deletes in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
-  if (r.status === "rejected") return { cls:"bad", text:"AI review rejected: " + (r.reason || "") + (r.delete_at ? ` Deleted in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
+      (r.delete_at ? (r.delete_at > Date.now()/1000 ? ` Auto-deletes in ${mins(r.delete_at - Date.now()/1000)}.`
+        : ` Its hold window ended ${mins(Date.now()/1000 - r.delete_at)} ago, but it was not auto-deleted.`) : "") };
+  if (r.status === "rejected") return { cls:"bad", text:"AI review rejected: " + (r.reason || "") + (r.delete_at && r.delete_at > Date.now()/1000 ? ` Deleted in ${mins(r.delete_at - Date.now()/1000)}.` : "") };
   if (r.status === "kept") return { cls:"", text:"Kept after an AI reject: " + (r.reason || "") };
   if (r.status === "approved") return { cls:"ok", text:`AI review passed${r.score != null ? " (score " + r.score + ")" : ""}${r.second ? " on the second try" : ""}.` };
   return null;
@@ -996,7 +1284,7 @@ function visibleClips(){
     if (filter === "all" ? st === "rejected" : st !== filter) return false;
     if (streamerFilter !== "all" && c.streamer !== streamerFilter) return false;
     if (!q) return true;
-    return `${c.streamer} ${disp(c.streamer)} ${c.title} ${c.banner} ${c.search_term || ""} ${c.type || ""}`.toLowerCase().includes(q);
+    return `${c.streamer} ${disp(c.streamer)} ${c.title} ${c.banner} ${c.search_term || ""} ${c.type || ""} ${c.format || ""} ${FMT[fmtOf(c)].label}`.toLowerCase().includes(q);
   });
 }
 
@@ -1013,10 +1301,29 @@ function setView(v){
   view = v;
   try { localStorage.setItem("panel.view.v4", v); } catch {}
   $$(".topnav button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
-  ["review","requests","insights","channels"].forEach(k => $("#v-" + k).classList.toggle("hidden", k !== v));
+  ["home","review","pipelines","requests","insights","channels"].forEach(k => $("#v-" + k).classList.toggle("hidden", k !== v));
+  if (v === "home") { loadHome(); loadPipelines(); }
+  if (v === "pipelines") loadPipelines();
   if (v === "channels") renderChannels();
-  if (v === "insights") loadInsights(false);
+  if (v === "insights") { loadInsights(false); loadHome(); }
   if (v === "requests") { loadProduce(); loadComments(); }
+  reveal($("#v-" + v));
+}
+/* 2 Dec: GSAP stagger when a view opens (blocks rise in), count-up on big numbers. Without GSAP nothing moves. */
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function reveal(root){
+  if (!window.gsap || calm || !root) return;
+  gsap.fromTo(root.querySelectorAll(".rv"), { y: 14, opacity: 0 },
+    { y: 0, opacity: 1, duration: .6, ease: "expo.out", stagger: .05, clearProps: "transform,opacity" });
+}
+function countUp(el){
+  if (!el) return;
+  const to = Number(el.dataset.to);
+  if (!window.gsap || calm || !isFinite(to) || el.dataset.done === String(to)) { el.textContent = el.dataset.txt ?? to; return; }
+  el.dataset.done = String(to);
+  const o = { v: Number(el.dataset.from || 0) };
+  gsap.to(o, { v: to, duration: .9, ease: "expo.out", onUpdate: () => { el.textContent = Math.round(o.v); },
+    onComplete: () => { el.textContent = el.dataset.txt ?? to; el.dataset.from = String(to); } });
 }
 $$(".topnav button").forEach(b => b.onclick = () => setView(b.dataset.view));
 
@@ -1031,16 +1338,21 @@ function renderWorkspaceBar(){
   const L = S.live;
   $("#livedot").className = "dot " + (L.running ? "on" : "");
   const rec = Object.values(L.channels || {}).filter(x => x === "REC").length;
-  $("#toggle-live-btn").textContent = liveDrawerOpen ? "Hide Live Cams" : `Live Cams (${rec})`;
+  $("#toggle-live-btn").textContent = liveDrawerOpen ? "Hide live cams" : `Live cams (${rec})`;
   const n = counts();
   const en = S.accounts?.en;
-  const quota = en ? ` <span class="subtle">·</span> <span class="muted">YouTube <b class="num" style="color:var(--ink)">${en.used}/${en.cap}</b> today${en.next > 0 ? ", next in " + mins(en.next) : ""}</span>` : "";
+  const quota = en ? `<span class="st"><b>${en.used}/${en.cap}</b> YouTube today${en.next > 0 ? " · next in " + mins(en.next) : ""}</span>` : "";
   $("#ws-summary").innerHTML = `
-    <span><b style="color:var(--ink)" class="num">${n.review}</b> to audit</span><span class="subtle">·</span>
-    <span><b style="color:var(--ok-ink)" class="num">${n.approved}</b> ready to post</span><span class="subtle">·</span>
-    <span><b style="color:var(--warn-ink)" class="num">${n.hold}</b> on hold</span><span class="subtle">·</span>
-    <span><b style="color:var(--ink)" class="num">${n.posted}</b> posted</span>${quota}`;
+    <span class="st"><b>${n.review}</b> to audit</span>
+    <span class="st ok"><b>${n.approved}</b> ready to post</span>
+    <span class="st warn"><b>${n.hold}</b> on hold</span>
+    <span class="st"><b>${n.posted}</b> posted</span>${quota}`;
+  // rail: queue count on Review, recorder + posting mode at the bottom
+  $("#nav-review-count").textContent = n.review || "";
+  $("#rail-live-txt").textContent = L.running ? (rec ? `Recording ${rec}` : "Recorder idle") : "Recorder offline";
+  $("#rail-live-sub").textContent = S.mode === "sleep" ? "auto posting" : "manual audit";
   $$(".toolbar-right .seg button[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === S.mode));
+  renderPlatSwitch();
 
   const sel = $("#streamer-filter");
   const streamers = [...new Set(S.clips.map(c => c.streamer))].sort((a, b) => disp(a).localeCompare(disp(b)));
@@ -1050,6 +1362,23 @@ function renderWorkspaceBar(){
     sel.innerHTML = `<option value="all">All Streamers</option>` +
       streamers.map(s => `<option value="${esc(s)}" ${s === streamerFilter ? "selected" : ""}>${esc(disp(s))}</option>`).join("");
   }
+}
+
+/* 30 Nov: global on/off per platform (ownergate._platforms): every publisher checks it before each post, live */
+function renderPlatSwitch(){
+  const on = S.platforms || { youtube:true, instagram:true, tiktok:true };
+  const box = $("#plat-switch"), sig = JSON.stringify(on);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = ["youtube","tiktok","instagram"].map(p => `<button type="button" data-p="${p}" class="${on[p] ? "on" : ""}"
+    title="${on[p] ? `Posting to ${PNAME[p]}. Click to stop ${PNAME[p]} for every clip.` : `${PNAME[p]} is off for every clip. Click to turn it back on.`}">
+    <span class="dot"></span>${PNAME[p]}${on[p] ? "" : " off"}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const p = b.dataset.p, next = !on[p];
+    if (!next && !confirm(`Stop posting to ${PNAME[p]} for every clip? Nothing is lost: clips wait until you switch it back on.`)) return;
+    const r = await postJson("/api/platform", { platform: p, on: next });
+    if (r) { toast(next ? `${PNAME[p]} is on again` : `${PNAME[p]} is off: no clip posts there until you switch it back on`); await refreshState(true); }
+  });
 }
 
 $("#streamer-filter").onchange = e => { streamerFilter = e.target.value; renderQueueGrid(true); renderInspector(true); };
@@ -1144,6 +1473,37 @@ function topicNote(c){
   return c.search_term ? `Search: ${c.search_term}` : (c.type ? c.type.replace(/_/g, " ") : "feed highlight");
 }
 
+/* 30 Nov: render_seam.choose_format waterfall: explicit > jank > easter_egg > search_mission > feed_short */
+const FMT = {
+  feed_short:     { label:"Feed short",     desc:"Facecam + captions + tease · 24 s aim, 32 s cap" },
+  search_mission: { label:"Search mission", desc:"Mission stamp + captions · 36 s aim, 48 s cap · YouTube only" },
+  easter_egg:     { label:"Easter egg",     desc:"Gameplay only, no captions, 3 s stamp · 30 s cap" },
+  jank:           { label:"Jank",           desc:"Gameplay meme, no captions · 22 s cap" },
+  ranking:        { label:"Ranking",        desc:"Daily 5-to-1 compilation · TikTok up to 55 s" },
+};
+const fmtOf = c => FMT[c.format] ? c.format : "feed_short";
+function fmtChip(c){
+  const k = fmtOf(c), m = FMT[k];
+  return `<span class="fmt-chip f-${k}" title="${esc(m.desc)}">${m.label}</span>`;
+}
+function routeWhy(c){
+  const r = c.format_route || {}, k = fmtOf(c);
+  if (r.auto === false) return "set by hand (--format)";
+  if (k === "jank") return /_jk(\.[a-z]{2})?\.mp4$/.test(c.file || "") ? "jank lane render"
+    : (c.legible >= 8 ? `game acted weird, legible ${c.legible}` : "meme render");
+  if (k === "easter_egg") return r.kind === "sidequest" ? `side quest${r.term ? ": " + r.term : ""}` : (r.term ? `side quest: ${r.term}` : "no usable facecam");
+  if (k === "search_mission") return r.term ? `searched mission: ${r.term}` : "trailer callback";
+  if (k === "ranking") return "daily compilation";
+  return "no special route";
+}
+function fitHTML(c){
+  const P = c.platform_variants || {};
+  return `<div class="fit-row">${["youtube","tiktok","instagram"].map(p => {
+    const v = P[p] || {}, ok = v.fits !== false, cls = !ok ? "no" : (v.forced && !v.rule_ok ? "forced" : "ok");
+    return `<div class="fit ${cls}"><b>${ok ? "✓" : "✕"} ${PNAME[p]}</b><span>${esc(v.note || "")}</span></div>`;
+  }).join("")}</div>`;
+}
+
 function frameHTML(c){
   // cover image, or a still grabbed from the clip; the banner shows if neither loads
   return `<div class="ph">${esc(c.banner || c.title)}</div>
@@ -1161,14 +1521,14 @@ function cardHTML(c){
     <button type="button" class="btn-hold act-hold">${st === "hold" && c.owner?.hold ? "Resume" : "Hold"}</button>
     <button type="button" class="btn-reject act-reject">Reject</button>`;
   return `<article class="clip-card ${c.file === selFile ? "sel" : ""}" data-file="${encodeURIComponent(c.file)}">
-    <div class="clip-frame">${frameHTML(c)}<button type="button" class="play-btn" aria-label="Play clip">▶</button></div>
+    <div class="clip-frame">${frameHTML(c)}<button type="button" class="play-btn" aria-label="Play clip">${ICO.play}</button></div>
     <div class="clip-body">
       <div class="clip-kicker">
         <span class="${sm.cls}" style="font-weight:600">${sm.label} · ${c.duration_secs ? Math.round(c.duration_secs) + "s" : "–"}</span>
         <span class="mono">Score ${c.score ?? "–"}</span>
       </div>
       <div class="clip-title">${esc(pv?.title || c.title || "(no title yet)")}</div>
-      <div class="clip-sub">${esc(disp(c.streamer))} · ${esc(topicNote(c))} · ${ago(c.ready)} ago</div>
+      <div class="clip-sub" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${fmtChip(c)}${pv && pv.fits === false ? `<span class="bad-txt" style="font-size:11px" title="${esc(pv.note)}">✕ not for ${PNAME[activePlat(c)]}</span>` : ""}<span>${esc(disp(c.streamer))} · ${esc(topicNote(c))} · ${ago(c.ready)} ago</span></div>
     </div>
     <div class="clip-acts">${acts}</div>
   </article>`;
@@ -1179,7 +1539,7 @@ function renderQueueGrid(force){
   if (!S) return;
   const list = visibleClips();
   selectedClip();
-  const sig = [filter, streamerFilter, searchQuery, selFile, ...list.map(c => c.file + stateOf(c) + c.title + (c.thumb || "") + (viewPlat[c.file] || ""))].join("|");
+  const sig = [filter, streamerFilter, searchQuery, selFile, ...list.map(c => c.file + stateOf(c) + c.title + (c.thumb || "") + (viewPlat[c.file] || "") + (c.format || "") + (c.platform_variants?.[activePlat(c)]?.fits === false ? "x" : ""))].join("|");
   if (!force && sig === lastGridSig) return;
   if ($("#grid video") && !force) return;   // never yank a playing preview on the 5 s refresh
   lastGridSig = sig;
@@ -1240,17 +1600,18 @@ async function runPublish(clip){
   }
 }
 
-let lastInspSig = "";
+let lastInspSig = "", inspTab = "decide";
 function renderInspector(force){
   const c = selectedClip();
   const box = $("#inspector");
   if (!c) {
     lastInspSig = "";
-    box.innerHTML = `<div class="panel" style="border:0"><div class="empty">Select a clip from the queue to audit.</div></div>`;
+    box.innerHTML = `<div class="insp-body"><div class="empty">Nothing selected. Pick a clip from the queue, or use j / k to step through it.</div></div>`;
     return;
   }
   const plat = activePlat(c), st = stateOf(c), sm = statusMeta(st);
-  const sig = [c.file, plat, st, c.title, c.caption, JSON.stringify(c.targets), c.note?.status, c.review?.status, c.thumb].join("|");
+  const sig = [c.file, plat, st, c.title, c.caption, JSON.stringify(c.targets), c.note?.status, c.review?.status, c.thumb,
+    c.format, c.legible, JSON.stringify(c.platform_variants)].join("|");
   const busy = document.activeElement && box.contains(document.activeElement) && document.activeElement.matches("input,textarea,select");
   if (!force && (sig === lastInspSig || busy || $("#insp-vid-el"))) return;
   lastInspSig = sig;
@@ -1267,14 +1628,14 @@ function renderInspector(force){
     <div class="insp-head">
       <div>
         <div class="sub-title">${esc(disp(c.streamer))} · <span class="mono">${secs(c.duration_secs)}</span></div>
-        <div class="muted" style="font-size:12px">Score <span class="mono">${c.score ?? "–"}</span> · ${esc(topicNote(c))}${c.vod ? ` · <a href="${esc(c.vod)}" target="_blank" rel="noopener">VOD</a>` : ""}</div>
+        <div class="muted" style="font-size:12px">${fmtChip(c)} Score <span class="mono">${c.score ?? "–"}</span> · ${esc(topicNote(c))}${c.vod ? ` · <a href="${esc(c.vod)}" target="_blank" rel="noopener">VOD</a>` : ""}</div>
       </div>
       <span class="${sm.cls}" style="font-weight:600;font-size:13px">${sm.label}</span>
     </div>
 
     <div class="insp-video" id="insp-player">
       ${frameHTML(c)}
-      <button type="button" class="play-btn" id="insp-play-btn" aria-label="Play preview">▶</button>
+      <button type="button" class="play-btn" id="insp-play-btn" aria-label="Play preview">${ICO.play}</button>
     </div>
 
     <div class="insp-body">
@@ -1287,11 +1648,21 @@ function renderInspector(force){
         </div>
       </div>
 
-      ${pv ? `<div class="platform-preview-box">
+      <div class="seg insp-tabs" id="insp-tabs" role="tablist" aria-label="Inspector">
+        ${[["decide", "Decide"], ["text", "Text"], ["details", "Details"]].map(([k, l]) =>
+          `<button type="button" role="tab" data-tab="${k}" class="${inspTab === k ? "active" : ""}">${l}${k === "details" && verdicts.some(v => !v.pass) ? ` <span class="bad-txt mono">${verdicts.filter(v => !v.pass).length}</span>` : ""}</button>`).join("")}
+      </div>
+
+      <div class="insp-pane ${inspTab === "decide" ? "on" : ""}" data-pane="decide">
+      ${pv ? `<div class="platform-preview-box ${pv.fits === false ? "skip" : ""}">
         <div style="display:flex;justify-content:space-between;gap:8px">
-          <b>${esc(pv.label)}</b><span class="mono muted">${secs(pv.durationSecs)} · ${esc(pv.note)}</span>
+          <b>${esc(pv.label)}</b><span class="mono ${pv.fits === false ? "bad-txt" : "muted"}">${secs(pv.durationSecs)} · ${esc(pv.note)}</span>
         </div>
-        <div style="color:var(--ink)">${esc(pv.title)}</div>
+        <div style="color:var(--ink)${pv.fits === false ? ";opacity:.6;text-decoration:line-through" : ""}">${esc(pv.title)}</div>
+        ${pv.fits === false ? `<div class="bad-txt" style="font-size:11.5px">${pv.on === false
+          ? `${PNAME[plat]} is switched off for every clip. Turn it back on in the bar at the top.`
+          : pv.forced ? `Instagram can't upload a clip this long, even as your pick.`
+          : `The ${esc(FMT[fmtOf(c)].label.toLowerCase())} rule skips it. Tick ${PNAME[plat]} under “Post to” to post it anyway.`}</div>` : ""}
       </div>` : ""}
 
       ${ai ? `<div class="ai-note ${ai.cls}">${esc(ai.text)}</div>` : ""}
@@ -1322,11 +1693,22 @@ function renderInspector(force){
       <div style="border-top:1px solid var(--line);padding-top:10px">
         <div class="check-row" id="insp-targets">
           <span style="color:var(--ink);font-weight:500">Post to:</span>
-          ${["youtube","tiktok","instagram"].map(p => `<label><input type="checkbox" data-t="${p}" ${targets[p]?"checked":""}> ${{youtube:"YouTube",tiktok:"TikTok",instagram:"Instagram"}[p]}</label>`).join("")}
+          ${["youtube","tiktok","instagram"].map(p => {
+            const v = c.platform_variants?.[p] || {}, globalOff = v.on === false;
+            const checked = targets[p] && (v.rule_ok !== false || v.forced);
+            const tag = globalOff ? " (off for all)" : v.forced && !v.rule_ok ? " (your pick)" : v.rule_ok === false ? " (rule skips)" : "";
+            const tip = globalOff ? "Switched off for every clip in the top bar"
+              : v.rule_ok === false && !v.forced ? `Rule: ${v.note}. Tick to post it anyway; review and rights still apply.` : (v.note || "");
+            return `<label class="${globalOff || (v.rule_ok === false && !v.forced) ? "off" : ""} ${v.forced && !v.rule_ok ? "forced" : ""}" title="${esc(tip)}">
+              <input type="checkbox" data-t="${p}" ${checked ? "checked" : ""} ${globalOff ? "disabled" : ""}> ${PNAME[p]}${tag}</label>`; }).join("")}
         </div>
       </div>
 
-      <form class="insp-form" id="insp-edit-form" style="border-top:1px solid var(--line);padding-top:10px">
+      ${fitHTML(c)}
+      </div>
+
+      <div class="insp-pane ${inspTab === "text" ? "on" : ""}" data-pane="text">
+      <form class="insp-form" id="insp-edit-form">
         <label>Title <input type="text" name="title" value="${esc(c.title)}" maxlength="100"></label>
         <label>On-screen banner <span class="subtle">(burned into the video: change it with a note)</span>
           <input type="text" value="${esc(c.banner)}" disabled></label>
@@ -1349,7 +1731,18 @@ function renderInspector(force){
         </div>
       </div>
 
-      <details class="audit-details" ${verdicts.some(v => !v.pass) ? "open" : ""}>
+      </div>
+
+      <div class="insp-pane ${inspTab === "details" ? "on" : ""}" data-pane="details">
+      <div class="fmt-strip">
+        <div class="fmt-top">
+          <span>${fmtChip(c)} <span class="muted">${esc(routeWhy(c))}</span></span>
+          <span class="mono muted" title="Context gate: does a stranger get it? IG/TikTok feed shorts need 7+">legible ${c.legible ?? "–"}/10</span>
+        </div>
+        <div class="muted" style="font-size:11.5px">${esc(FMT[fmtOf(c)].desc)}${c.format_route?.stamp ? ` · stamp “${esc(c.format_route.stamp)}”` : ""}</div>
+      </div>
+
+      <details class="audit-details" open>
         <summary>Reviewers &amp; decision (${verdicts.filter(v => v.pass).length}/${verdicts.length} passed)</summary>
         <div class="gate-list">
           ${verdicts.length ? verdicts.map(v => `<div class="gate-item">
@@ -1360,10 +1753,16 @@ function renderInspector(force){
         ${c.decision ? `<div style="margin-top:8px"><button type="button" id="insp-dec-btn" style="padding:4px 9px;font-size:12px">Why this cut?</button></div>
         <div class="muted hidden" id="insp-decbox" style="margin-top:8px;line-height:1.45"></div>` : ""}
       </details>
+      </div>
     </div>`;
 
+  box.querySelectorAll("#insp-tabs button").forEach(b => b.onclick = () => {
+    inspTab = b.dataset.tab;
+    box.querySelectorAll("#insp-tabs button").forEach(x => x.classList.toggle("active", x === b));
+    box.querySelectorAll(".insp-pane").forEach(x => x.classList.toggle("on", x.dataset.pane === inspTab));
+  });
   $("#insp-play-btn").onclick = () => {
-    $("#insp-player").innerHTML = `<video id="insp-vid-el" src="${media(c.file)}" controls autoplay playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video>`;
+    $("#insp-player").innerHTML = `<video id="insp-vid-el" src="${media(c.file)}" controls autoplay playsinline style="width:100%;height:100%;object-fit:contain;background:var(--letterbox)"></video>`;
     $("#insp-vid-el").playbackRate = playbackRate;
     $("#insp-vid-el").onended = () => { lastInspSig = ""; };
   };
@@ -1383,9 +1782,10 @@ function renderInspector(force){
   $("#insp-publish-btn")?.addEventListener("click", () => runPublish(c));
 
   box.querySelectorAll("#insp-targets input").forEach(cb => cb.onchange = async () => {
-    const t = {};
-    box.querySelectorAll("#insp-targets input").forEach(x => t[x.dataset.t] = x.checked);
-    if (await postJson("/api/clip/update", { file: c.file, targets: t })) { toast("Platforms updated"); await refreshState(true); }
+    const p = cb.dataset.t, v = c.platform_variants?.[p] || {};
+    const msg = cb.checked ? (v.rule_ok === false ? `${PNAME[p]}: your pick, posts despite the format rule` : `${PNAME[p]} on for this clip`)
+                           : `${PNAME[p]} off for this clip`;
+    if (await postJson("/api/clip/update", { file: c.file, target: p, on: cb.checked })) { toast(msg); await refreshState(true); }
   });
 
   $("#insp-edit-form").onsubmit = async e => {
@@ -1420,6 +1820,7 @@ function renderInspector(force){
     const g = d.gate || {}, f = d.final || {}, t = d.trigger || {};
     d0.innerHTML = d.error ? esc(d.error) : `
       <div><b>Trigger:</b> ${esc(t.source || t.kind || "–")}${t.score != null ? " · score " + esc(t.score) : ""}</div>
+      <div style="margin-top:4px"><b>Format:</b> ${esc(FMT[fmtOf(c)].label)} · ${esc(routeWhy(c))}</div>
       ${g.why ? `<div style="margin-top:4px"><b>Moment:</b> ${esc(g.why)}</div>` : ""}
       <div style="margin-top:4px"><b>Cut:</b> ${secs(f.duration)}${f.moment_in_clip != null ? ", payoff at " + secs(f.moment_in_clip) : ""}${d.boundary?.rationale ? " · " + esc(d.boundary.rationale) : ""}</div>
       ${d.review?.reason ? `<div style="margin-top:4px"><b>Review:</b> ${esc(d.review.reason)}</div>` : ""}`;
@@ -1429,8 +1830,9 @@ function renderInspector(force){
 
 
 /* ---------------- Insights (phase 2: perf.py stats, Studio export, analytics cost) ---------------- */
-let IN = null, inSub = "all", inSort = { key: "views", dir: -1 };
-const PCOL = { youtube: "#3b82f6", instagram: "#ec4899", tiktok: "#10b981" };
+let IN = null, inSub = "youtube", inSort = { key: "views", dir: -1 };
+const PCOL = { youtube: "#e07862", instagram: "#cf83b0", tiktok: "#67c3d3" };   // DESIGN.md chart series
+const ECOL = { likes: "#67c3d3", comments: "#d8b04c", shares: "#5cb97e" };
 const PNAME = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
 const fmtN = x => x == null ? "–" : x >= 1e6 ? (x/1e6).toFixed(1) + "M" : x >= 1e4 ? (x/1e3).toFixed(1) + "k" : Math.round(x).toLocaleString();
 const usd = (x, d = 2) => x == null ? "–" : "$" + Number(x).toFixed(d);
@@ -1450,10 +1852,10 @@ async function loadInsights(force){
   renderInsights();
 }
 
+function syncInTabs(){ $$("#in-subtabs button").forEach(x => x.classList.toggle("active", x.dataset.sub === inSub)); }
 $$("#in-subtabs button").forEach(b => b.onclick = () => {
-  inSub = b.dataset.sub;
-  $$("#in-subtabs button").forEach(x => x.classList.toggle("active", x === b));
-  renderInsights();
+  inSub = b.dataset.sub; syncInTabs();
+  renderInsights(); renderVerdicts();
 });
 
 $("#in-pull-btn").onclick = async () => {
@@ -1468,7 +1870,7 @@ $("#in-pull-btn").onclick = async () => {
     const d = await fetch("/api/insights").then(x => x.json()).catch(() => null);
     if (d && (d.platforms?.youtube?.updated || 0) > t0) { IN = d; renderInsights(); toast("Fresh numbers in"); break; }
   }
-  b.disabled = false; b.textContent = "Pull fresh numbers";
+  b.disabled = false; b.textContent = "Refresh numbers";
 };
 
 function plats(){ return inSub === "all" ? ["youtube", "instagram", "tiktok"] : [inSub]; }
@@ -1484,7 +1886,7 @@ function renderInsights(){
   $("#in-sync-meta").textContent = upd ? `Numbers from ${when(upd)} (${ago(upd)} ago)` : "No numbers collected yet";
   if (inSub === "cost") return renderCost();
   if (inSub === "tiktok" && !P.tiktok?.connected) {
-    $("#in-body").innerHTML = `<div class="panel soon"><h2>TikTok: no numbers yet</h2><div class="muted">${esc(P.tiktok?.note || "")}</div></div>`;
+    $("#in-body").innerHTML = "";   // the verdicts block above says why and how to connect
     return;
   }
   const ps = plats().filter(p => P[p]?.connected);
@@ -1516,7 +1918,7 @@ function renderInsights(){
 
   const engBox = `<div class="panel">
     <div class="sec-head" style="margin-top:0"><h2>Engagement split</h2><span class="mono muted" style="font-size:11.5px">% of views</span></div>
-    <div class="legend"><span><i style="background:#3b82f6"></i>Likes</span><span><i style="background:#f59e0b"></i>Comments</span><span><i style="background:#10b981"></i>Shares</span></div>
+    <div class="legend"><span><i style="background:${ECOL.likes}"></i>Likes</span><span><i style="background:${ECOL.comments}"></i>Comments</span><span><i style="background:${ECOL.shares}"></i>Shares</span></div>
     <div class="chart" id="ch-eng"></div>
     <div class="src">YouTube's API has no share count, so YouTube shows likes + comments only.</div>
   </div>`;
@@ -1546,7 +1948,7 @@ function renderInsights(){
       <div class="sec-head" style="margin-top:0"><h2>Audience</h2><span class="mono muted" style="font-size:11.5px">YouTube Analytics · ${esc(A.start)} → ${esc(A.end)}</span></div>
       <div class="three-col">
         <div><div class="muted" style="font-size:12px;margin-bottom:6px">Age (male ${pct(male)} · female ${pct(female)})</div>
-          ${bars(ageRows, r => r.v, r => r.name, r => `${pct(r.v)} · ♂ ${pct(r.m)} ♀ ${pct(r.f)}`)}</div>
+          ${bars(ageRows, r => r.v, r => r.name, r => `${pct(r.v)} · M ${pct(r.m)} · F ${pct(r.f)}`)}</div>
         <div><div class="muted" style="font-size:12px;margin-bottom:6px">Top countries</div>
           ${bars((A.countries || []).slice(0, 8), r => r.views, r => r.country, r => `${fmtN(r.views)} · ${pct(100 * r.views / totC)}`)}</div>
         <div><div class="muted" style="font-size:12px;margin-bottom:6px">Traffic sources</div>
@@ -1659,7 +2061,7 @@ function engChart(el, ps){
   if (!el) return;
   if (!ps.length) { el.innerHTML = `<div class="muted">No data.</div>`; return; }
   const W = 600, H = 230, L = 40, B = 26, T = 22;
-  const parts = [["likes_pct", "#3b82f6"], ["comments_pct", "#f59e0b"], ["shares_pct", "#10b981"]];
+  const parts = [["likes_pct", ECOL.likes], ["comments_pct", ECOL.comments], ["shares_pct", ECOL.shares]];
   const tot = p => parts.reduce((a, [k]) => a + (P[p][k] || 0), 0);
   const hi = Math.max(0.5, ...ps.map(tot)) * 1.2;
   const bw = Math.min(110, (W - L) / ps.length * 0.5);
@@ -1781,33 +2183,257 @@ function renderResults(){
   });
 }
 
+/* 2 Dec: each job as one row with a 6-step track: queued > cut > context gate > render > 3 reviewers > you */
+const JOB_STEPS = ["Queued", "Cut", "Context gate", "Render", "3 reviewers", "You"];
+function jobStep(j, c){
+  let reached = 0;
+  for (const s of j.stages || []) {
+    const x = s.text || "";
+    if (/^Rendered/i.test(x)) reached = Math.max(reached, 4);
+    else if (/Downloaded the minutes/i.test(x)) reached = Math.max(reached, 3);
+    else if (/download|looked up/i.test(x)) reached = Math.max(reached, 1);
+  }
+  if (j.status === "queued") return { at: 0, kind: "now" };
+  if (j.status === "cancelled") return { at: reached, kind: "skip" };
+  if (j.status === "skipped") return { at: 2, kind: "skip" };
+  if (j.status === "failed") return { at: Math.max(1, reached), kind: "fail" };
+  if (j.status === "running") return { at: Math.max(1, reached), kind: "now" };
+  // done: the clip exists; where it is now decides the last two steps
+  if (!c) return { at: 4, kind: "done" };
+  const st = stateOf(c);
+  if (c.review?.status === "pending") return { at: 4, kind: "now" };
+  if (st === "rejected") return { at: 4, kind: "fail" };
+  if (st === "approved" || st === "posted") return { at: 5, kind: "done" };
+  return { at: 5, kind: "now" };   // waiting for you in Review
+}
+
 async function prJobs(){
   const d = await fetch("/api/produce/jobs").then(r => r.json()).catch(() => null);
   if (!d) return;
   PR.jobs = d.jobs; PR.worker = d.worker;
   const active = d.jobs.filter(j => ["queued", "running"].includes(j.status)).length;
-  $("#nav-requests").textContent = active ? `Produce (${active})` : "Produce";
-  $("#pr-worker").textContent = d.worker ? "worker running" : active ? "worker starting…" : "idle";
-  const col = { queued: "muted", running: "acc-txt", done: "ok-txt", failed: "bad-txt", cancelled: "subtle" };
+  $("#nav-produce-count").textContent = active || "";
+  $("#pr-worker").textContent = d.worker ? `worker running · ${active} active` : active ? "worker starting…" : "worker idle";
+  const jump = $("#pr-jobs-jump");
+  jump.classList.toggle("hidden", !active);
+  jump.textContent = `${active} job${active === 1 ? "" : "s"} running`;
+  jump.onclick = () => $("#pr-jobs-block").scrollIntoView({ behavior: "smooth", block: "start" });
+  const sig = JSON.stringify(d.jobs.slice(0, 10).map(j => [j.id, j.status, (j.stages || []).length, j.file && S?.clips?.find(c => c.file === j.file)?.review?.status]));
+  if (sig === prJobs.sig) return;
+  prJobs.sig = sig;
   const clip = f => S?.clips?.find(c => c.file === f);
-  $("#pr-jobs").innerHTML = d.jobs.length ? d.jobs.slice(0, 8).map(j => {
+  const word = { queued: "Queued", running: "Running", done: "Done", skipped: "Skipped", failed: "Failed", cancelled: "Cancelled" };
+  const col = { queued: "muted", running: "acc-txt", done: "ok-txt", skipped: "warn-txt", failed: "bad-txt", cancelled: "subtle" };
+  $("#pr-jobs").innerHTML = d.jobs.length ? d.jobs.slice(0, 10).map(j => {
+    const c = j.file && clip(j.file), s = jobStep(j, c);
     const last = (j.stages || []).slice(-1)[0];
-    const c = j.file && clip(j.file);
-    const rv = c ? statusMeta(stateOf(c)).label + (c.review?.status === "pending" ? " · AI review running" : "") : "";
-    return `<div class="job">
-      <div><div class="st ${col[j.status] || ""}">${esc(j.status)}</div><div class="subtle mono" style="font-size:11px">${ago(j.created)} ago</div></div>
-      <div><div>${esc(disp(j.streamer))} · ${esc(j.at)} · ${esc(j.title || "")}</div>
-        <div class="stg">${esc(j.error || last?.text || "")}${rv ? " · " + esc(rv) : ""}</div></div>
-      <div>${j.status === "queued" ? `<button type="button" data-cancel="${esc(j.id)}">Cancel</button>`
-        : j.file ? `<button type="button" data-open="${esc(j.file)}">Open in Review</button>` : ""}</div>
+    const now = c && j.status === "done" ? statusMeta(stateOf(c)).label + (c.review?.status === "pending" ? ": AI review running" : "") : "";
+    const track = JOB_STEPS.map((n, i) => `<span class="${i < s.at ? "done" : i === s.at ? s.kind : ""}" title="${n}"></span>`).join("");
+    return `<div class="job2">
+      <div style="min-width:0"><div class="jt">${esc(j.title || "(untitled moment)")}</div>
+        <div class="js"><span class="${col[j.status] || ""}">${word[j.status] || esc(j.status)}</span> · ${esc(disp(j.streamer))} · ${esc(j.at)} · ${ago(j.created)} ago</div></div>
+      <div style="min-width:0"><div class="job-track" aria-label="Step ${s.at + 1} of 6: ${JOB_STEPS[s.at]}">${track}</div>
+        <div class="jm">${esc(j.error || now || last?.text || "Waiting for the worker")}</div></div>
+      <div class="ja">${j.status === "queued" ? `<button type="button" class="btn-stop" data-cancel="${esc(j.id)}">Cancel</button>`
+        : j.file && c ? `<button type="button" data-open="${esc(j.file)}">Open in Review</button>` : ""}</div>
     </div>`;
-  }).join("") : `<div class="muted" style="font-size:12.5px">No jobs yet: search below and press Produce.</div>`;
-  $$("#pr-jobs [data-cancel]").forEach(b => b.onclick = async () => { await postJson("/api/produce/cancel", { id: b.dataset.cancel }); prJobs(); });
-  $$("#pr-jobs [data-open]").forEach(b => b.onclick = () => {
-    selFile = b.dataset.open; filter = "all"; streamerFilter = "all"; searchQuery = ""; $("#clip-search").value = "";
-    setView("review"); renderFilterTabs(); renderQueueGrid(true); renderInspector(true);
-  });
+  }).join("") : `<div class="empty">No jobs yet. Search for a moment above and press Produce.</div>`;
+  $$("#pr-jobs [data-cancel]").forEach(b => b.onclick = async () => { await postJson("/api/produce/cancel", { id: b.dataset.cancel }); prJobs.sig = ""; prJobs(); });
+  $$("#pr-jobs [data-open]").forEach(b => b.onclick = () => openInReview(b.dataset.open));
 }
+
+/* 2 Dec: Pipelines page. Data: /api/pipelines (pipelines.py, owned by the Produce-videos session: keep its shape).
+   Start / stop: POST /api/pipelines/service -> ./launch.sh start|stop <svc>. Posting switches: /api/platform. */
+let PL = { d: null, filter: "all", ch: null };
+
+async function loadPipelines(){
+  const [d, ch] = await Promise.all([
+    fetch("/api/pipelines").then(r => r.json()).catch(e => ({ error: String(e) })),
+    fetch("/api/channels").then(r => r.ok ? r.json() : null).catch(() => null)]);
+  if (ch && !ch.error) PL.ch = ch;
+  if (d.error) {
+    if (view === "pipelines") $("#pl-grid").innerHTML = `<div class="empty bad-txt">Could not read the pipelines: ${esc(d.error)}</div>`;
+    return;
+  }
+  PL.d = d;
+  renderNavPipes();
+  if (view === "pipelines") { renderPipelines(); prDone(); }
+  if (view === "home") renderHomeNow();
+}
+setInterval(() => { if (view === "pipelines" || view === "home") loadPipelines(); }, 15000);
+
+const pipeOn = p => p.services.some(s => s.running);
+function pipeState(p){
+  if (!p.services.length) return { cls: "man", label: "Manual" };
+  if (p.services.every(s => s.running)) return { cls: "on busy", label: "Running" };
+  if (pipeOn(p)) return { cls: "bad", label: "Partly down" };
+  if (p.services.some(s => s.listed)) return { cls: "bad", label: "Down" };   // on the restart list but not up
+  return { cls: "off", label: p.lane_default === false ? "Lane off" : "Stopped" };
+}
+function svcAll(d){
+  const m = new Map();
+  d.pipelines.forEach(p => p.services.forEach(s => m.set(s.name, s)));
+  d.helpers.forEach(h => m.set(h.name, h));
+  return [...m.values()];
+}
+function renderNavPipes(){
+  const d = PL.d; if (!d) return;
+  const down = svcAll(d).filter(s => s.listed && !s.running).length, el = $("#nav-pipes-count");
+  el.textContent = down || "";
+  el.classList.toggle("bad", !!down);
+  el.title = down ? `${down} service${down > 1 ? "s" : ""} should be running but ${down > 1 ? "are" : "is"} down` : "";
+}
+
+async function svcAction(name, on){
+  const shared = (PL.d?.pipelines || []).filter(p => p.services.some(s => s.name === name)).map(p => p.label);
+  const msg = on ? `Start ${name}?\n\nIt keeps running, and restarts itself after a crash, until you stop it here. It uses API calls.`
+    : `Stop ${name}?${shared.length > 1 ? `\n\nThis service also feeds: ${shared.join(", ")}.` : ""}\n\nIt stays stopped until you start it again here.`;
+  if (!confirm(msg)) return;
+  if (await postJson("/api/pipelines/service", { service: name, on })) toast(`${on ? "Starting" : "Stopping"} ${name}: the list updates in a few seconds`);
+  setTimeout(loadPipelines, 2500); setTimeout(loadPipelines, 8000);
+}
+
+async function setPlatform(p, on){
+  if (!on && !confirm(`Stop posting to ${PNAME[p]} for every clip?\n\nNothing is lost: clips wait until you switch it back on.`)) return false;
+  const r = await postJson("/api/platform", { platform: p, on });
+  if (!r) return false;
+  toast(on ? `${PNAME[p]} is on again` : `${PNAME[p]} is off: no clip posts there until you switch it back on`);
+  await refreshState(true);
+  return true;
+}
+
+/* what each platform's publisher is doing, from /api/state (S) and /api/channels (PL.ch) */
+function postingInfo(){
+  const on = S?.platforms || { youtube: true, instagram: true, tiktok: true };
+  const en = S?.accounts?.en, ig = S?.ig, tt = PL.ch?.tiktok, igc = PL.ch?.instagram;
+  const ready = S ? counts().approved : 0;
+  return {
+    youtube: { on: on.youtube, running: !!en, name: "YouTube",
+      state: en ? (S.mode === "sleep" ? "Auto: clips that pass the reviewers and the rights gate post on their own."
+        : "Manual: only clips you approve are posted.") : "No YouTube account signed in.",
+      nums: [[en ? `${en.used}/${en.cap}` : "–", "posted today"], [en ? (en.next > 0 ? mins(en.next) : "now") : "–", "next slot"], [ready, "ready to post"]] },
+    instagram: { on: on.instagram, running: !!(ig?.running ?? igc?.running), name: "Instagram",
+      state: ig ? `Reels from @${esc(ig.user)}. ${ig.running ? "Publisher running." : "<b>Publisher stopped.</b>"}` : "Not signed in.",
+      nums: [[ig ? `${ig.used}/${ig.cap}` : "–", "in 24 h"], [ig ? ig.waiting : "–", "waiting"], [ig ? (ig.next == null ? "cap" : ig.next > 0 ? mins(ig.next) : "now") : "–", "next"]] },
+    tiktok: { on: on.tiktok, running: !!tt?.running, name: "TikTok",
+      state: tt ? `Drafts land in your TikTok inbox; you post them from the app. ${tt.running ? "Publisher running." : "<b>Publisher stopped.</b>"}` : "Status unknown.",
+      nums: [[tt?.mode || "–", "mode"], [tt?.privacy || "–", "privacy"], [tt ? (tt.running ? "up" : "down") : "–", "publisher"]] },
+  };
+}
+
+function renderPipelines(){
+  const d = PL.d; if (!d) return;
+  const all = svcAll(d), up = all.filter(s => s.running).length, down = all.filter(s => s.listed && !s.running);
+  const live = S?.live, rec = live ? Object.values(live.channels || {}).filter(x => x === "REC").length : 0;
+  $("#pl-meta").innerHTML = `<span class="st"><b>${up}/${all.length}</b> services up</span>` +
+    (down.length ? `<span class="st bad"><b>${down.length}</b> down: ${down.map(s => esc(s.name)).join(", ")}</span>` : `<span class="st ok"><b>0</b> down</span>`) +
+    `<span class="st"><b>${rec}</b> streams recording</span>` +
+    `<span class="st"><b>${fmtN(d.pipelines.reduce((a, p) => a + p.d7, 0))}</b> videos in 7 days</span>`;
+
+  // posting: one card per platform, switch = global on/off for every clip
+  const P = postingInfo();
+  const pbox = $("#pl-posting"), psig = JSON.stringify(P);
+  if (pbox.dataset.sig !== psig) {
+    pbox.dataset.sig = psig;
+    pbox.innerHTML = ["youtube", "instagram", "tiktok"].map(k => { const x = P[k]; return `
+      <div class="post-card ${x.on ? "" : "is-off"}">
+        <div class="pc-top"><span class="pc-name"><i style="background:${PCOL[k]}"></i>${x.name}</span>
+          <button type="button" class="switch ${x.on ? "on" : ""}" data-plat="${k}" role="switch" aria-checked="${x.on}"
+            aria-label="Posting to ${x.name}" title="${x.on ? "Posting. Click to hold every clip for " + x.name : x.name + " is off for every clip. Click to turn it on."}"></button></div>
+        <div class="pc-state">${x.on ? "" : `<b class="bad-txt">Off for every clip.</b> `}${x.state}</div>
+        <div class="pc-nums">${x.nums.map(([v, l]) => `<div><b>${esc(v)}</b>${l}</div>`).join("")}</div>
+      </div>`; }).join("");
+    pbox.querySelectorAll(".switch").forEach(b => b.onclick = async () => {
+      const k = b.dataset.plat;
+      if (await setPlatform(k, !P[k].on)) renderPipelines();
+    });
+  }
+
+  // making clips: one row per pipeline
+  const rows = d.pipelines.map(p => {
+    const st = pipeState(p);
+    const rec1 = p.key === "live" && rec ? ` · recording ${rec}` : "";
+    return `<div class="pl-row">
+      <div><span class="pl-st2"><span class="sd ${st.cls}"></span>${st.label}</span></div>
+      <div><div class="pl-name">${esc(p.label)}</div><div class="pl-what">${esc(p.what)}${rec1}</div>
+        ${p.services.length ? `<div class="pl-svcs">${p.services.map(s => `<code class="${s.running ? "on" : ""}" title="service ${esc(s.name)}: ${s.running ? "running" : "stopped"}${s.listed ? "" : ", not on the restart list"}">${esc(s.name)}</code>`).join("")}</div>` : ""}</div>
+      <div class="pl-nums"><div><b>${fmtN(p.d1)}</b>24 h</div><div><b>${fmtN(p.d7)}</b>7 days</div><div><b>${fmtN(p.posted)}</b>posted</div></div>
+      <div class="pl-last">${p.last ? ago(p.last) + " ago" : "never"}</div>
+      <div class="pl-acts">
+        ${p.total ? `<button type="button" class="ghost" data-show="${esc(p.key)}">Videos</button>` : ""}
+        ${p.services.length ? (pipeOn(p)
+          ? p.services.filter(s => s.running).map(s => `<button type="button" class="btn-stop" data-svc="${esc(s.name)}" data-on="0">Stop${p.services.length > 1 ? " " + esc(s.name) : ""}</button>`).join("")
+          : p.services.map(s => `<button type="button" class="btn-start" data-svc="${esc(s.name)}" data-on="1">Start${p.services.length > 1 ? " " + esc(s.name) : ""}</button>`).join(""))
+          : `<button type="button" data-goto="requests">Produce</button>`}
+      </div>
+    </div>`;
+  }).join("");
+  $("#pl-make-meta").textContent = `${d.pipelines.filter(pipeOn).length} of ${d.pipelines.filter(p => p.services.length).length} running`;
+  $("#pl-grid").innerHTML = `<div class="pl-row head"><div>Status</div><div>Pipeline</div><div>Videos</div><div>Last video</div><div></div></div>` + rows;
+
+  $("#pl-helpers").innerHTML = d.helpers.map(h => `<div class="svc-item">
+      <span class="sd ${h.running ? "on" : h.listed ? "bad" : "off"}"></span>
+      <div style="min-width:0"><div class="si-n">${esc(h.label)}</div><div class="si-c">${esc(h.name)} · ${h.running ? "running" : h.listed ? "down" : "stopped"}</div></div>
+      <button type="button" class="${h.running ? "btn-stop" : "btn-start"}" data-svc="${esc(h.name)}" data-on="${h.running ? 0 : 1}">${h.running ? "Stop" : "Start"}</button>
+    </div>`).join("");
+
+  $$("#v-pipelines [data-svc]").forEach(b => b.onclick = () => svcAction(b.dataset.svc, b.dataset.on === "1"));
+  $$("#pl-grid [data-show]").forEach(b => b.onclick = () => {
+    PL.filter = b.dataset.show; prDone(true);
+    $("#pl-output").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $$("#pl-grid [data-goto]").forEach(b => b.onclick = () => setView(b.dataset.goto));
+}
+
+function openInReview(file){
+  selFile = file; filter = "all"; streamerFilter = "all"; searchQuery = ""; $("#clip-search").value = "";
+  setView("review"); renderFilterTabs(); renderQueueGrid(true); renderInspector(true);
+}
+
+function prDone(force){
+  const d = PL.d; if (!d) return;
+  const label = Object.fromEntries(d.pipelines.map(p => [p.key, p.label]));
+  const rows = d.videos.filter(v => PL.filter === "all" || v.pipeline === PL.filter);
+  $("#pl-filter").innerHTML = `<button type="button" data-f="all" class="${PL.filter === "all" ? "active" : ""}">All<span class="mono">${fmtN(d.pipelines.reduce((a, p) => a + p.total, 0))}</span></button>` +
+    d.pipelines.filter(p => p.total).map(p => `<button type="button" data-f="${esc(p.key)}" class="${PL.filter === p.key ? "active" : ""}">${esc(p.label)}<span class="mono">${fmtN(p.total)}</span></button>`).join("");
+  $$("#pl-filter button").forEach(b => b.onclick = () => { PL.filter = b.dataset.f; prDone(true); });
+  const key = JSON.stringify([PL.filter, rows.map(r => [r.file, r.exists, r.review?.status, r.posted?.length,
+    r.exists && S?.clips?.find(c => c.file === r.file) ? stateOf(S.clips.find(c => c.file === r.file)) : ""])]);
+  if (!force && key === prDone.key) return;   // refreshed every 15 s: don't restart a playing video
+  if (!force && $("#pr-done video") && [...$$("#pr-done video")].some(v => !v.paused)) return;
+  prDone.key = key;
+  const tot = PL.filter === "all" ? d.pipelines.reduce((a, p) => a + p.total, 0) : d.pipelines.find(p => p.key === PL.filter)?.total || 0;
+  $("#pr-done-meta").textContent = rows.length ? `newest ${rows.length} of ${fmtN(tot)} · ${rows.filter(r => r.exists).length} still on disk` : "";
+  const cls = { approve: "ok-txt", hold: "warn-txt", reject: "bad-txt", error: "bad-txt" };
+  $("#pr-done").innerHTML = rows.length ? rows.map(r => {
+    const c = r.exists && S?.clips?.find(x => x.file === r.file);
+    const st = c ? statusMeta(stateOf(c)) : null;
+    const verdict = st ? `<span class="${st.cls}">${esc(st.label)}</span>`
+      : `<span class="${cls[r.review.status] || "muted"}">AI review: ${esc(r.review.label)}</span>`;
+    const score = r.review.score != null ? ` · score ${Number(r.review.score).toFixed(1)}` : "";
+    const fmt = FMT[r.format]?.label || r.format;
+    return `<div class="out-card">
+      ${r.exists ? `<div class="vid"><video controls preload="none" playsinline poster="/cover?f=${encodeURIComponent(r.file)}" src="${media(r.file)}"></video></div>`
+        : `<div class="vid gone">${esc(r.gone || "file deleted")}</div>`}
+      <div class="b">
+        <div class="tag">${esc(label[r.pipeline] || r.pipeline)}</div>
+        <div class="t">${esc(r.title || r.banner || "(no title)")}</div>
+        <div class="m">${esc(disp(r.streamer))}${r.duration ? " · " + secs(r.duration) : ""}${fmt ? " · " + esc(fmt) : ""}${r.when ? " · " + ago(r.when) + " ago" : ""}</div>
+        <div style="font-size:12px">${verdict}${esc(score)}</div>
+        ${r.review.reason && r.review.status !== "approve" ? `<details class="why"><summary>Why</summary>${esc(r.review.reason)}</details>` : ""}
+        ${r.posted.length ? `<div class="links">${r.posted.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.where)} ↗</a>`).join("")}</div>`
+          : `<div class="subtle" style="font-size:12px">Not posted</div>`}
+      </div>
+      <div class="acts">
+        ${r.exists ? `<button type="button" class="primary" data-open="${esc(r.file)}">Open in Review</button>` : ""}
+        ${r.vod && /^\d+$/.test(r.vod) ? `<a href="https://www.twitch.tv/videos/${esc(r.vod)}${r.at ? "?t=" + esc(r.at) : ""}" target="_blank" rel="noopener"><button type="button">VOD ↗</button></a>`
+          : /^https?:/.test(r.vod || "") ? `<a href="${esc(r.vod)}${r.at ? "?t=" + esc(r.at) : ""}" target="_blank" rel="noopener"><button type="button">VOD ↗</button></a>` : ""}
+      </div>
+    </div>`;
+  }).join("") : `<div class="empty" style="grid-column:1/-1">No videos from this pipeline yet.</div>`;
+  $$("#pr-done [data-open]").forEach(b => b.onclick = () => openInReview(b.dataset.open));
+}
+
 
 $("#pr-form").onsubmit = e => { e.preventDefault(); PR.q = $("#pr-q").value.trim(); prSearch(); };
 $("#pr-streamer").onchange = e => { PR.streamer = e.target.value; prSearch(); };
@@ -1843,7 +2469,7 @@ function renderComments(){
   }
   const pillCls = { request: "acc-txt", question: "warn-txt", critique: "bad-txt", praise: "ok-txt", spam: "subtle", other: "muted" };
   $("#cm-list").innerHTML = rows.slice(0, 30).map(c => `<div class="cm" data-id="${esc(c.id)}">
-    <div class="h"><span><b style="color:var(--ink)">${esc(c.author)}</b> · ${c.platform === "youtube" ? "YouTube" : "Instagram"} · ${c.published ? when(Date.parse(c.published) / 1000) : ""}${c.likes ? ` · 👍 ${c.likes}` : ""}</span>
+    <div class="h"><span><b style="color:var(--ink)">${esc(c.author)}</b> · ${c.platform === "youtube" ? "YouTube" : "Instagram"} · ${c.published ? when(Date.parse(c.published) / 1000) : ""}${c.likes ? ` · ${c.likes} like${c.likes === 1 ? "" : "s"}` : ""}</span>
       <span><span class="pill ${pillCls[c.category] || ""}">${esc(c.category)}</span>${c.status !== "new" ? ` <span class="pill">${esc(c.status)}</span>` : ""}</span></div>
     <div class="tx">${esc(c.text)}</div>
     <div class="muted" style="font-size:12px">on <a href="${esc(c.video_url)}" target="_blank" rel="noopener">${esc(c.video_title || c.video_id)}</a></div>
@@ -2013,6 +2639,229 @@ document.addEventListener("keydown", e => {
   else if (e.key === " ") { e.preventDefault(); $("#insp-play-btn")?.click(); }
 });
 
+/* ---------------- Home (2 Dec): "right now" board. 7-day verdicts per platform live in Insights. ---------------- */
+let HOME = null;
+const FEAT = { streamer:"Streamer", source:"Source", length:"Length", post_et:"Posted", crowd_2h:"Upload crowd",
+  kind:"Moment", score:"Score", format:"Format", title_name:"Title", search_desk:"Search desk", late_stream:"Stream part",
+  tease:"Tease" };
+const ICO = {
+  up:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>',
+  dn:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>',
+  run:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
+  play:'<svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.2v9.6L12.6 8z"/></svg>',
+  trophy:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 2.5h6v3.5a3 3 0 0 1-6 0zM5 4H2.5c0 2 1 3 2.6 3.2M11 4h2.5c0 2-1 3-2.6 3.2M8 9v3M5.5 13.5h5"/></svg>',
+  sink:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5 6 8.5l2.5-2.5L14 11.5M10.5 11.5H14V8"/></svg>',
+  clock:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>',
+  arrow:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>' };
+const logw = (v, max) => max > 0 ? Math.max(.04, Math.log10(v + 1) / Math.log10(max + 1)) : 0;
+const PKEY = { youtube: "youtube", instagram: "instagram", tiktok: "tiktok" };
+const plain = s => String(s || "").replace(/^[^\p{L}\p{N}(]+/u, "").replace(/^(DATA|GUESS):\s*/, "");
+
+async function loadHome(){
+  const d = await fetch("/api/home").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!d) { if (view === "home") $("#hm-queue").innerHTML = `<div class="hm-state"><span class="hm-dot bad"></span>Panel server unreachable</div>`; return; }
+  const wasRunning = HOME?.run?.running;
+  HOME = d;
+  if (view === "home") renderHomeNow();
+  if (view === "insights") { renderRunState(); renderVerdicts(); }
+  if (wasRunning && !d.run.running) toast(d.run.ok ? "Analysis done" : "Analysis failed: " + (d.run.error || "see perf-panel.log"));
+}
+
+const tileHead = (title, go, label) => `<div class="tile-head"><h2>${title}</h2>${go ? `<button type="button" class="tile-link" data-go="${go}">${label}${ICO.arrow}</button>` : ""}</div>`;
+
+function renderHomeNow(){
+  if (view !== "home") return;
+  const n = S ? counts() : null;
+
+  // alerts the learner raised (copyright blocks, age restriction)
+  $("#hm-alerts").innerHTML = (HOME?.alerts || []).slice(0, 3).map(a => `<div class="ai-note bad">${esc(plain(a))}</div>`).join("");
+
+  // 1. needs you
+  if (n) {
+    const q = HOME?.queue ?? n.review, box = $("#hm-queue");
+    const sig = [q, n.hold, n.approved, S.accounts?.en?.used].join("|");
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = tileHead("Needs you", "review", "Open review") + `
+        <div class="q-big"><b data-to="${q}" data-from="${box.dataset.last || 0}">${q}</b><span>${q ? (q === 1 ? "clip waits for your verdict" : "clips wait for your verdict") : "Nothing to review right now"}</span></div>
+        <div class="q-split"><div><b class="warn-txt">${n.hold}</b>on hold</div><div><b class="ok-txt">${n.approved}</b>ready to post</div><div><b>${S.accounts?.en ? S.accounts.en.used : "–"}</b>posted today</div></div>`;
+      countUp(box.querySelector("b[data-to]"));
+      box.dataset.last = q;
+    }
+  }
+
+  // 2. pipelines: what is running
+  const d = PL.d, pbox = $("#hm-pipes");
+  if (d) {
+    const all = svcAll(d), up = all.filter(s => s.running).length, down = all.filter(s => s.listed && !s.running);
+    const rec = S?.live ? Object.values(S.live.channels || {}).filter(x => x === "REC").length : 0;
+    pbox.innerHTML = tileHead("Pipelines", "pipelines", "Start / stop") + `
+      <div class="pipe-sum"><b>${up}/${all.length}</b><span>services up</span>
+        ${down.length ? `<span class="bad-txt">${down.length} down: ${down.map(s => esc(s.name)).join(", ")}</span>` : `<span class="ok-txt">nothing down</span>`}
+        <span>· ${rec ? `recording ${rec} stream${rec > 1 ? "s" : ""}` : "no stream live"}</span></div>
+      <div class="pipe-strip">${d.pipelines.map(p => { const st = pipeState(p); return `
+        <button type="button" class="pipe-mini ${pipeOn(p) || !p.services.length ? "" : "is-off"}" data-go="pipelines" title="${esc(p.what)}">
+          <span class="pm-top"><span class="sd ${st.cls}"></span>${esc(p.label)}</span>
+          <span class="pm-sub"><span>${fmtN(p.d1)} today</span><span>${p.last ? ago(p.last) : "never"}</span></span>
+        </button>`; }).join("")}</div>`;
+  }
+
+  // 3. latest videos across every pipeline
+  const fbox = $("#hm-feed");
+  if (d) {
+    const label = Object.fromEntries(d.pipelines.map(p => [p.key, p.label]));
+    const vids = d.videos.slice().sort((a, b) => (b.when || 0) - (a.when || 0)).slice(0, 14);
+    const sig = vids.map(v => v.file + v.review?.status + v.posted?.length).join("|");
+    if (fbox.dataset.sig !== sig) {
+      fbox.dataset.sig = sig;
+      const short = { approve: "passed", hold: "hold", reject: "rejected", repair: "repair", error: "error", pending: "reviewing", none: "new" };
+      fbox.innerHTML = tileHead("Just made", "pipelines", "All output") + (vids.length ? `<div class="feed-row">${vids.map(v => `
+        <div class="feed-item" data-file="${esc(v.exists ? v.file : "")}" title="${esc(v.title || v.banner || "")}">
+          <div class="fi-cv"><i style="${v.exists ? `background-image:url('/cover?f=${encodeURIComponent(v.file)}')` : ""}"></i>
+            <em>${v.posted?.length ? "posted" : short[v.review?.status] || "new"}</em></div>
+          <div class="fi-t">${esc(v.title || v.banner || "(no title)")}</div>
+          <div class="fi-s">${esc(label[v.pipeline] || v.pipeline)} · ${v.when ? ago(v.when) : "–"}</div>
+        </div>`).join("")}</div>` : `<div class="empty">No videos made yet.</div>`);
+      fbox.querySelectorAll(".feed-item").forEach(el => el.onclick = () => el.dataset.file ? openInReview(el.dataset.file) : setView("pipelines"));
+    }
+  }
+
+  // 4. posting today
+  if (S) {
+    const P = postingInfo();
+    $("#hm-post").innerHTML = tileHead("Posting", "pipelines", "Switches") + `<div class="post-rows">${["youtube", "instagram", "tiktok"].map(k => {
+      const x = P[k];
+      const sub = !x.on ? `<span class="bad-txt">off for every clip</span>` : k === "youtube" ? (S.mode === "sleep" ? "auto" : "manual") + ` · next ${x.nums[1][0]}`
+        : k === "instagram" ? `${x.nums[1][0]} waiting` : "drafts to your inbox";
+      const val = k === "tiktok" ? (x.running ? "up" : "down") : x.nums[0][0];
+      return `<div class="post-row"><span class="sd ${!x.on ? "bad" : x.running ? "on" : "off"}"></span>
+        <div><div class="pr-n">${x.name}</div><div class="pr-s">${sub}</div></div>
+        <div class="pr-v">${esc(val)}<small>${k === "youtube" ? "today" : k === "instagram" ? "24 h" : "publisher"}</small></div></div>`; }).join("")}</div>`;
+  }
+
+  // 5. last 7-day verdict per platform
+  if (HOME) {
+    const B = HOME.by_platform || { youtube: { connected: true, posts_7d: HOME.posts_7d, explain: HOME.explain } };
+    $("#hm-verdict").innerHTML = tileHead("7-day verdicts", "insights", "Full analysis") + `<div class="verdict-row">${["youtube", "instagram", "tiktok"].map(k => {
+      const b = B[k] || {}, p = b.posts_7d || {}, all = [...(p.top || []), ...(p.bottom || []).slice().reverse()];
+      const max = Math.max(1, ...all.map(x => x.views_7d));
+      const say = plain(String(b.explain?.summary || "").split(/(?<=\.)\s+/)[0]);
+      return `<button type="button" class="vr" data-vplat="${k}">
+        <span class="vr-n"><i style="background:${PCOL[k]}"></i>${PNAME[k]}</span>
+        ${b.connected && p.n ? `<div class="vr-nums"><div><b>${fmtN(p.median)}</b>median at 7 d</div><div><b class="ok-txt">${b.channel?.hits ?? 0}</b>hits</div><div><b class="bad-txt">${b.channel?.dead ?? 0}</b>dead</div><div><b>${p.n}</b>judged</div></div>
+          <div class="vr-mini">${all.slice(0, 24).map(x => `<span class="c-${x.label}" style="height:${(logw(x.views_7d, max) * 100).toFixed(0)}%"></span>`).join("")}</div>
+          <div class="vr-say">${say ? esc(say) : "No reasons yet: run the analysis in Insights."}</div>`
+        : `<div class="vr-say">${esc(b.why_empty || (b.connected ? "No post is 7 days old yet." : "No numbers yet."))}</div>`}
+      </button>`; }).join("")}</div>`;
+    $$("#hm-verdict [data-vplat]").forEach(b => b.onclick = () => { inSub = b.dataset.vplat; syncInTabs(); setView("insights"); });
+  }
+  $$("#v-home [data-go]").forEach(b => b.onclick = () => setView(b.dataset.go));
+  const meta = $("#hm-meta");
+  if (HOME?.analysed_at) meta.textContent = `What needs you, what is running, what was made and posted. Views last analysed ${ago(HOME.analysed_at)} ago.`;
+}
+
+/* ---- Insights: 7-day verdicts for one platform (strip, what moves views, takeaway, best / worst) ---- */
+function renderRunState(){
+  const run = HOME?.run || {}, b = $("#hm-run");
+  if (!b) return;
+  b.disabled = !!run.running;
+  b.classList.toggle("busy", !!run.running);
+  b.innerHTML = `${ICO.run}${run.running ? "Analysing…" : "Run analysis"}`;
+  $("#in-run-state").innerHTML = run.running ? `<span class="hm-state"><span class="hm-dot run"></span>analysing · started ${ago(run.started)} ago</span>`
+    : run.error && !run.ok ? `<span class="bad-txt">last run failed: ${esc(run.error)}</span>`
+    : HOME?.analysed_at ? `analysed ${ago(HOME.analysed_at)} ago` : "";
+}
+
+function renderVerdicts(){
+  const box = $("#in-verdicts");
+  if (!box) return;
+  if (!PKEY[inSub]) { box.innerHTML = ""; return; }
+  if (!HOME) { box.innerHTML = `<div class="hm-skel" style="margin-bottom:14px"></div>`; return; }
+  const b = (HOME.by_platform || {})[inSub] || (inSub === "youtube" ? HOME : {});
+  const name = PNAME[inSub];
+  if (!b.connected && inSub !== "youtube") {
+    box.innerHTML = `<div class="block"><div class="block-head"><h2>${name}: 7-day verdicts</h2></div>
+      <div class="empty" style="text-align:left">${esc(b.why_empty || `No ${name} numbers yet.`)}
+        ${b.connect_cmd ? `<div style="margin-top:10px">Run this once in the project folder, sign in, then press Run analysis:</div>
+        <pre class="mono" style="margin:8px 0 0;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)">${esc(b.connect_cmd)}</pre>
+        <div style="margin-top:8px">The TikTok developer app must have the Display API (video.list) added, or TikTok refuses that permission.</div>` : ""}</div></div>`;
+    return;
+  }
+  const p7 = b.posts_7d || {}, ch = b.channel || {}, ex = b.explain || {};
+  const all = [...(p7.top || []), ...(p7.bottom || []).slice().reverse()];
+  const max = Math.max(1, ...all.map(p => p.views_7d));
+  const medY = logw(p7.median || 0, max) * 100;
+  const dr = b.drivers || [], span = 2;
+  const li = (a, c) => (a || []).map(x => `<li class="${c}">${esc(plain(x))}</li>`).join("");
+  const first = plain(String(ex.summary || "").split(/(?<=\.)\s+/)[0]);
+  const vmax = Math.max(1, ...all.map(p => p.views_7d));
+  const row = (p, i) => {
+    const per = ex.per_video?.[p.key];
+    const cov = p.file ? `style="background-image:url('/cover?f=${encodeURIComponent(p.file)}')"` : "";
+    const marks = (p.why || []).slice(0, 3).map(w => `<span class="mk ${w.lift >= 1 ? "up" : "dn"}"
+        title="${esc(FEAT[w.feature] || w.feature)} ${esc(w.value)}: ×${w.lift} vs average (${w.n} posts)">${w.lift >= 1 ? ICO.up : ICO.dn}${esc(disp(w.value))}</span>`).join("");
+    return `<div class="hv" style="--i:${i}"><div class="cv" ${cov}></div><div style="min-width:0">
+      <div class="t"><a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.title)}">${esc((p.title || "").replace(/\s*#shorts?\b/i, ""))}</a></div>
+      <div class="row"><div class="bar"><span class="c-${p.label}" style="width:${(logw(p.views_7d, vmax) * 100).toFixed(1)}%"></span></div>
+        <div class="n">${fmtN(p.views_7d)} <small>${p.snap_age_h ? "" : "now"}</small></div></div>
+      <div class="marks"><span class="mk who">${esc(disp(p.streamer))}</span>${p.secs ? `<span class="mk">${ICO.clock}${secs(p.secs)}</span>` : ""}${marks}
+        ${per ? `<button type="button" class="why-btn" data-why>why?</button>` : ""}</div>
+      ${per ? `<div class="say">${esc(per.replace(/^\d[\d,]* views at 7 days:\s*/i, ""))}</div>` : ""}
+    </div></div>`;
+  };
+  const none = `<div class="empty">No ${name} post is 7 days old yet.</div>`;
+  box.innerHTML = `<div class="block-head" style="margin:4px 0 14px"><h2>${name}: 7-day verdicts</h2>
+      <span class="muted">Each post judged on its views at 7 days. hit ≥ ${p7.hit_views ?? 100}, dead ≤ ${p7.dead_views ?? 5}.</span></div>
+    <div class="hm-top">
+      <div class="panel hm-status">
+        <div><div class="hm-big"><b>${fmtN(p7.median || 0)}</b><span>median views at 7 days</span></div>
+          <div class="hm-state" style="margin-top:10px">${p7.n ?? 0} judged · ${fmtN(ch.views)} views in total · ${ch.posts ?? 0} posts tracked</div></div>
+        <div class="hm-nums" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div><b>${ch.settled ?? 0}</b>posts older than a day</div><div><b class="ok-txt">${ch.hits ?? 0}</b>of them hits</div><div><b class="bad-txt">${ch.dead ?? 0}</b>of them dead</div></div>
+      </div>
+      <div class="panel hm-strip">${all.length ? `
+        <div class="hd"><h2>Every judged post, best to worst</h2>
+          <div class="hm-legend"><span><i class="c-hit"></i>hit</span><span><i class="c-mid"></i>mid</span><span><i class="c-dead"></i>dead</span></div></div>
+        <div class="hm-bars">
+          <div class="hm-med" style="bottom:${medY}%"><em>median ${fmtN(p7.median)}</em></div>
+          ${all.map((p, i) => `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="--i:${i}"
+              title="${esc(fmtN(p.views_7d))} views · ${esc(disp(p.streamer))} · ${esc((p.title || "").replace(/\s*#shorts?\b/i, ""))}">
+              <span class="c-${p.label}" style="height:${(logw(p.views_7d, max) * 100).toFixed(1)}%"></span></a>`).join("")}
+        </div>` : none}</div>
+    </div>
+    <div class="hm-mid">
+      <div class="panel"><div class="sec-head" style="margin-top:0"><h2>What moves views on ${name}</h2><span class="muted" style="font-size:11.5px">vs this account's average</span></div>
+        ${dr.length ? `<div class="hm-drv">${dr.map((x, i) => {
+          const w = (Math.min(span, Math.abs(Math.log2(x.lift))) / span * 50).toFixed(1), up = x.lift >= 1;
+          return `<div class="lb" title="${x.n} posts · ${Math.round((x.hit_rate || 0) * 100)}% hits · avg ${x.avg} views">${esc(FEAT[x.feature] || x.feature)} <b>${esc(disp(x.value))}</b></div>
+            <div class="tr"><span class="${up ? "up" : "dn"}" style="width:${w}%;--i:${i}"></span></div>
+            <div class="x ${up ? "ok-txt" : "bad-txt"}">×${x.lift}</div>`; }).join("")}</div>
+          <div class="hm-axis"><div></div><div><span>fewer views</span><span>more views</span></div><div></div></div>`
+          : `<div class="empty">Not enough settled ${name} posts per group yet.</div>`}</div>
+      <div class="panel hm-take"><div class="sec-head" style="margin-top:0"><h2>Why, in one line</h2>
+          <span class="mono muted" style="font-size:11.5px">${ex.at ? ago(ex.at) + " ago" : ""}</span></div>
+        ${first ? `<div class="one">${esc(first)}</div>
+          <details><summary>Full reasoning</summary><p>${esc(plain(ex.summary))}</p><ul>${li(ex.why_winners, "w")}${li(ex.why_dead, "d")}</ul></details>`
+          : `<div class="empty">No ${name} reasons yet. Press Run analysis: it explains ${name} on its own.</div>`}</div>
+    </div>
+    <div class="hm-cols" style="margin-bottom:22px">
+      <div class="panel hm-col"><h2 class="ok-txt">${ICO.trophy}<span>Best at 7 days</span></h2>${(p7.top || []).map(row).join("") || none}</div>
+      <div class="panel hm-col"><h2 class="bad-txt">${ICO.sink}<span>Worst at 7 days</span></h2>${(p7.bottom || []).map(row).join("") || none}</div>
+    </div>`;
+  box.querySelectorAll("[data-why]").forEach(x => x.onclick = () => { const h = x.closest(".hv"); h.classList.toggle("open"); x.textContent = h.classList.contains("open") ? "hide" : "why?"; });
+}
+
+async function runAnalysis(){
+  if (!confirm("Run the analysis now?\n\nIt pulls fresh views from YouTube, Instagram and TikTok, then asks the LLM why posts won or died, once per platform. About 5-10 minutes.")) return;
+  const r = await postJson("/api/analysis/run", {});
+  if (!r) return;
+  toast(r.started ? "Analysis started (about 5-10 min)" : "An analysis is already running");
+  loadHome();
+}
+$("#hm-run").onclick = runAnalysis;
+setInterval(() => { if ((view === "home" || view === "insights") && (HOME?.run?.running || !HOME)) loadHome(); }, 5000);
+setInterval(() => { if (view === "home" || view === "insights") loadHome(); }, 60000);
+
 /* ---------------- Polling & boot ---------------- */
 async function refreshState(force){
   try {
@@ -2030,6 +2879,8 @@ async function refreshState(force){
   renderWorkspaceBar();
   renderDemandBanner();
   renderLiveDrawer();
+  if (view === "home") renderHomeNow();
+  if (view === "pipelines" && PL.d) renderPipelines();
   renderFilterTabs();
   renderQueueGrid(!!force);
   renderInspector(!!force);

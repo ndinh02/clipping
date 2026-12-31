@@ -35,10 +35,17 @@ def _names(streamer):
 
 def mentions(text, streamer):
     """The handle anywhere (spaces/punctuation ignored), or a nickname: a word of 4+ letters the handle starts with
-    ('cohh' for cohhcarnage, 'ludwig' for ludwigahgren)."""
+    ('cohh' for cohhcarnage, 'ludwig' for ludwigahgren), or a 3-letter exact first-name token ('kai' for kaicenat)."""
     low = (text or "").lower()
     t = re.sub(r"[^a-z0-9]", "", low)
     names = _names(streamer)
+    try:
+        import titler
+        disp = titler.DISPLAY.get((streamer or "").lower().lstrip("@"), "")
+        for part in re.findall(r"[a-z0-9]{3,}", disp.lower()):
+            names.add(part)
+    except Exception:
+        pass
     if any(re.sub(r"[^a-z0-9]", "", n) in t for n in names):
         return True
     return any(len(w) >= 4 and any(re.sub(r"[^a-z0-9]", "", n).startswith(w) for n in names)
@@ -94,7 +101,7 @@ Write ONE line (max {maxlen} characters) that a stranger scrolling Instagram get
 streamer is. Make the game or the absurd moment the joke, like a viewer reacting: "GTA 6 has snitching teslas 😭",
 "Rockstar what in the loony tunes is this 💀", "bro really thought the bike would make it 😭".
 Rules:
-- never the streamer's name or handle ({who}); "bro" / "he" / "this man" is fine
+- never the streamer's name or handle ({who}); {pronoun_hint}
 - only facts from the text above, same objects and colours; never add an event that is not there
 - no question, no hashtags, no "wait for it", no call to action
 - lowercase is fine, 1 emoji at most
@@ -119,8 +126,17 @@ def opener(video, streamer, write=True):
     try:
         sys.path.insert(0, HERE)
         import llm
+        pronoun_hint = '"bro" / "he" / "this man" is fine'
+        try:
+            import clipcfg
+            she = {s.lower() for s in (clipcfg.get("streamer_pronouns") or {}).get("she") or []}
+            if (streamer or "").lower().lstrip("@") in she:
+                pronoun_hint = 'the streamer is a woman: use "she" / "her" (never "he", "him", "this man", or "bro")'
+        except Exception:
+            pass
         out, how = llm.ask(PROMPT.format(title=meta.get("title", ""), banner=meta.get("banner", ""),
-                                         caption=meta.get("caption", ""), maxlen=MAXLEN, who=streamer or "?"),
+                                         caption=meta.get("caption", ""), maxlen=MAXLEN, who=streamer or "?",
+                                         pronoun_hint=pronoun_hint),
                            60, ok=lambda o: '"line"' in (o or ""))
         m = re.search(r"\{.*\}", out or "", re.S)
         cand = (json.loads(m.group(0)).get("line") or "").strip() if m else ""

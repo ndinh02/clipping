@@ -48,7 +48,9 @@ def chat_points(ratio, msgs, react):
 
 
 def audio_points(jump_db):
-    return 0.0 if jump_db is None else min(max(jump_db - 3, 0) / 9, 1.0) * 40  # +3 dB -> 0, +12 dB -> 40 (tuned on Ludwig spikes vs random xQc, 18 Nov)
+    # Recalibrated for OBS-compressed/limited stream audio: +1.5 dB -> 0, +7.5 dB -> 40
+    # (old +3..+12 dB gave 37.5% of live spikes 0.0 pts and median 3.8/40).
+    return 0.0 if jump_db is None else min(max(jump_db - 1.5, 0) / 6.0, 1.0) * 40
 
 
 def moment_score(ev, src=None, start=0.0, length=None, spike=None):
